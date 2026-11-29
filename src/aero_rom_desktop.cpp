@@ -32,7 +32,8 @@ std::string supported_message(bool japan) {
 Selection select_startup_rom(const std::optional<std::filesystem::path>& explicit_path,
                              const recomp::GameEntry& usa,
                              const recomp::GameEntry* japan,
-                             bool interactive) {
+                             bool interactive,
+                             const std::optional<std::filesystem::path>& executable_dir) {
     const auto support = supported_message(japan != nullptr);
     const auto validate = [&](const std::filesystem::path& path) -> Validation {
         // Check the size before librecomp reads/inspects the file. In particular,
@@ -80,11 +81,29 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
         std::error_code error;
         if (std::filesystem::exists(path, error) && !error) candidates.push_back(path);
     };
-    for (const auto* name : {"AeroGauge (USA).z64", "AeroGauge (USA).n64", "AeroGauge (USA).v64"})
-        append_existing(name);
-    if (japan) {
-        for (const auto* name : {"AeroGauge (Japan) (Rev A).z64", "AeroGauge (Japan) (Rev A).n64",
-                                 "AeroGauge (Japan) (Rev A).v64"}) append_existing(name);
+    std::error_code current_error;
+    auto working_dir = std::filesystem::current_path(current_error);
+    if (current_error) working_dir = ".";
+    std::vector<std::filesystem::path> directories{working_dir};
+    if (executable_dir) {
+        const auto same_directory = [](const std::filesystem::path& a, const std::filesystem::path& b) {
+            if (a == b) return true;
+            std::error_code error;
+            const bool same = std::filesystem::equivalent(a, b, error);
+            return !error && same;
+        };
+        if (!same_directory(working_dir, *executable_dir)) directories.push_back(*executable_dir);
+    }
+    // Directory order is the fallback contract: the launch working directory,
+    // then beside the executable, then verified imports. Region order stays
+    // USA before Japan inside each directory, matching the pre-existing cache rule.
+    for (const auto& directory : directories) {
+        for (const auto* name : {"AeroGauge (USA).z64", "AeroGauge (USA).n64", "AeroGauge (USA).v64"})
+            append_existing(directory / name);
+        if (japan) {
+            for (const auto* name : {"AeroGauge (Japan) (Rev A).z64", "AeroGauge (Japan) (Rev A).n64",
+                                     "AeroGauge (Japan) (Rev A).v64"}) append_existing(directory / name);
+        }
     }
     append_existing(recomp::get_config_path() / usa.stored_filename());
     if (japan) append_existing(recomp::get_config_path() / japan->stored_filename());
@@ -95,8 +114,22 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
     if (interactive) {
         pick = [&](const std::string& error) -> std::optional<std::filesystem::path> {
             const auto message = error + (error.find(support) == std::string::npos ? "\n\n" + support : "") +
-                                 "\n\nChoose your ROM in the next dialog, or Cancel to exit.";
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "AeroGauge ROM setup", message.c_str(), nullptr);
+                                 "\n\nChoose Browse… to select your ROM, or Quit to exit.";
+            constexpr SDL_MessageBoxButtonData buttons[] = {
+                {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Browse…"},
+                {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"},
+            };
+            const SDL_MessageBoxData prompt{
+                SDL_MESSAGEBOX_INFORMATION, nullptr, "AeroGauge ROM setup", message.c_str(), 2, buttons, nullptr,
+            };
+            int button = 0;
+            if (SDL_ShowMessageBox(&prompt, &button) != 0) {
+                picker_failed = true;
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cannot open ROM picker",
+                    "The ROM setup prompt could not open. Pass your ROM path as the program's first argument.", nullptr);
+                return {};
+            }
+            if (button != 1) return {};
             if (NFD_Init() != NFD_OKAY) {
                 picker_failed = true;
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cannot open ROM picker",

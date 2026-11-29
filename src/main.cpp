@@ -63,6 +63,7 @@
 #include "aero_devkeys.h"   // developer warp chord: Ctrl+Shift+1..6
 #include "aero_crash.h"   // native crash reporting and symbol lookup
 #include "aero_log.h"     // levelled logging and the Windows console policy
+#include "aero_paths.h"
 #include "aero_controller_db.h"
 #include "aero_rom_desktop.h"
 #include "recompinput/input_events.h"
@@ -1080,6 +1081,16 @@ static int application_main(int argc, char** argv) {
 #endif
 
     const char* rom_argument = rom_path_argument(argc, argv);
+    std::optional<std::filesystem::path> executable_dir;
+#if !defined(__ANDROID__)
+    if (char* base_path = SDL_GetBasePath(); base_path != nullptr) {
+        if (const auto parsed = aero::paths::from_utf8(base_path)) executable_dir = *parsed;
+        SDL_free(base_path);
+    }
+    const bool interactive_rom_setup = aero_rt64::enabled();
+#else
+    constexpr bool interactive_rom_setup = false;
+#endif
     const auto selected_rom = aero::rom::select_startup_rom(
         rom_argument != nullptr
             ? std::optional<std::filesystem::path>(
@@ -1091,11 +1102,8 @@ static int application_main(int argc, char** argv) {
 #else
         nullptr,
 #endif
-#if defined(__ANDROID__)
-        false
-#else
-        aero_rt64::enabled()
-#endif
+        interactive_rom_setup,
+        executable_dir
     );
     if (!selected_rom.region) {
         aero_log_shutdown();

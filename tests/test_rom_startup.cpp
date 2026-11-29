@@ -48,7 +48,8 @@ int main() {
     assert(!result.region && !result.cancelled && result.error == "unsupported file");
     assert(seen == invalid);
     result = resolve({}, {}, validate);
-    assert(!result.region && !result.cancelled && !result.error.empty());
+    assert(!result.region && !result.cancelled);
+    assert(result.error == "The game could not find an AeroGauge ROM.");
 
     prompts = 0;
     seen.clear();
