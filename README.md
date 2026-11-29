@@ -47,13 +47,13 @@ The archive contains the program and its support files. It does not contain the
 game ROM. A validated ROM copy is kept in the application data directory and
 reused on later launches. You can also place `AeroGauge (USA).z64` or
 `AeroGauge (Japan) (Rev A).z64` beside the program (either `.n64` or `.v64`
-also works). The program checks those names in the working directory before
-cached copies, preferring USA within each group. Pass a ROM path as the
-program's first argument to select a specific version; an invalid explicit
-path reports an error without choosing another ROM. Japanese Rev A retains its
-original title, vehicle/course/difficulty names, announcer, and game behavior.
-Each region has separate game saves. Other revisions, including the original
-Japanese release, are not supported.
+also works). The program checks those names in the working directory, then
+beside the executable, before cached copies, preferring USA within each
+directory. Pass a ROM path as the program's first argument to select a specific
+version; an invalid explicit path reports an error without choosing another
+ROM. Japanese Rev A retains its original title, vehicle/course/difficulty
+names, announcer, and game behavior. Each region has separate game saves.
+Other revisions, including the original Japanese release, are not supported.
 
 ## Build from source
 

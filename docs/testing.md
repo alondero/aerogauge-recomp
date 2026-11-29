@@ -305,7 +305,8 @@ The current CMake file registers these tests:
 | full_track_policy | Host | No ROM |
 | startup_mode | Host | No ROM; asserts the desktop startup default and the AERO_LAUNCHER=1 opt-in |
 | rom_startup | Host | No ROM; explicit-path precedence, local/cache ordering, noninteractive failure, picker retry and cancellation |
-| rom_picker_init_failure and rom_picker_open_failure | Host | Real startup adapter with SDL/NFD fixtures that fail picker calls; checks stderr, non-cancel failure status, and dialog/cleanup counts; dependency headers, no ROM or desktop |
+| rom_picker_init_failure, rom_picker_open_failure, and rom_picker_prompt_failure | Host | Real startup adapter with SDL/NFD fixtures that fail the prompt or picker; checks stderr, non-cancel failure status, and dialog/cleanup counts; dependency headers, no ROM or desktop |
+| rom_picker_quit, rom_picker_browse_cancel, rom_picker_browse_success, rom_picker_retry_quit, rom_picker_exe_fallback, and rom_picker_working_before_exe | Host | Real startup adapter with scripted SDL/NFD fixtures; checks Browse/Quit, picker cancel, a Unicode selection that imports successfully, invalid-pick retry, executable-directory fallback, and working-directory precedence; dependency headers, no ROM or desktop |
 | full_track_registration and full_track_registration_jp | Host | Synthetic sparse course tables and 150-object registration in both regional address layouts; runtime headers, no ROM |
 | turbo_boost_gate | Host | No ROM |
 | logging_policy | Host | No ROM. Checks the logging switches: an invalid `--log-level` is rejected, the console threshold follows the requested level, the session file keeps `info` and above even when the console is narrowed, and records below the file threshold never reach the file. It also checks that a logging switch and the value of a space-separated `--log-level` are never reported as the port's own argument, so neither can become the ROM path |
@@ -582,9 +583,11 @@ ROM, select an arbitrarily named supported ROM; reject a short file, wrong
 game/revision and corrupt dump, retry, and cancel. Repeat with `.z64`, `.n64`
 and `.v64` input, then remove the external source and relaunch using the cached
 copy. Check both regions in a dual-region build, local-ROM precedence over a
-cached other region, and USA-only rejection of Japan. An explicit invalid path
-must fail without fallback; a headless run must never show a dialog. Check a
-read-only or full import directory fails before gameplay. The dependency-free
+cached other region, and USA-only rejection of Japan. Launch from another
+directory with only an executable-adjacent conventional ROM to check that
+fallback, then confirm a working-directory ROM still wins. An explicit invalid
+path must fail without fallback; a headless run must never show a dialog. Check
+a read-only or full import directory fails before gameplay. The dependency-free
 `rom_startup` test checks policy only, not physical dialogs or runtime hashing.
 
 Run the real startup/cache regression with a supported executable and ROM:
@@ -609,10 +612,14 @@ Compile the actual `src/main.cpp` in both configurations: the policy-only host
 test cannot detect an unguarded reference to a Japanese-only global.
 
 The full desktop build also provides `test_rom_picker`. Run
-`ctest --test-dir build -R "^rom_picker_.*_failure$" --output-on-failure` to
-exercise initialization and open failures through the real startup adapter.
-Both checks require the error on stderr as well as correct failure and cleanup
-behavior; native dialogs and runtime calls are fixtures in these tests.
+`ctest --test-dir build -R "^rom_picker_" --output-on-failure` to exercise the
+real startup adapter with scripted native dialogs. The initialization and open
+failure checks require the error on stderr as well as correct failure and
+cleanup behavior. The other checks cover Quit before opening the picker, a
+cancelled picker, a Unicode selection that imports successfully, an invalid
+selection followed by Quit, executable-directory fallback, and
+working-directory precedence; native dialogs and runtime calls are fixtures in
+these tests.
 
 `cheats_us` and `cheats_jp` execute extracted damage arithmetic and complete
 standings updates with production hooks. `frontend_settings` and its Japanese

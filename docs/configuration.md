@@ -39,16 +39,19 @@ contents are ignored. Run the executable from that directory.
 
 With no ROM argument, startup checks conventional `AeroGauge (USA)` filenames
 in `.z64`, `.n64`, then `.v64` order, followed by the same extensions for
-`AeroGauge (Japan) (Rev A)` in dual-region builds. It then tries cached USA,
+`AeroGauge (Japan) (Rev A)` in dual-region builds. It checks that ordered set
+in the working directory, then beside the executable. It then tries cached USA,
 then cached Japan Rev A. Only a successfully validated candidate is selected.
 The first valid local ROM takes precedence over any cached ROM.
 
-When none validates, desktop launches offer a native file picker with retry
-and cancel. An explicit first argument is authoritative: a bad argument reports
-an error without trying a different ROM or opening the picker. Headless and
-Android startup never open desktop dialogs; Android retains its launcher import.
-If the desktop picker cannot start, pass the full ROM path as the first argument
-or use one of the conventional filenames in the working directory.
+When none validates, desktop launches offer **Browse…** and **Quit**. Browse
+opens a native file picker. An invalid selection explains the reason and offers
+Browse again; Quit or cancelling the picker exits successfully. An explicit
+first argument is authoritative: a bad argument reports an error without trying
+a different ROM or opening the picker. Headless and Android startup never open
+desktop dialogs; Android retains its launcher import. If the desktop picker
+cannot start, pass the full ROM path as the first argument or use one of the
+conventional filenames in the working directory or beside the executable.
 
 The runtime normalizes and hashes the complete ROM before keeping an imported
 copy in the application data directory as `aerogauge.us.z64` or

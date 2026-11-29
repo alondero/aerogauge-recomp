@@ -36,7 +36,7 @@ inline Selection resolve(
         auto result = validate(*explicit_path);
         return {result.region, false, result.error};
     }
-    std::string error = "Select your own AeroGauge ROM to play.";
+    std::string error = "The game could not find an AeroGauge ROM.";
     for (const auto& path : candidates) {
         auto result = validate(path);
         if (result.region) return {result.region, false, {}};

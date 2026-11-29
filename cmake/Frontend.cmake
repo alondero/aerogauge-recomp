@@ -66,7 +66,14 @@ target_compile_definitions(test_rom_picker PRIVATE SDL_MAIN_HANDLED)
 target_link_libraries(test_rom_picker PRIVATE aero_log)
 add_test(NAME rom_picker_init_failure COMMAND test_rom_picker init)
 add_test(NAME rom_picker_open_failure COMMAND test_rom_picker open)
-set_tests_properties(rom_picker_init_failure rom_picker_open_failure PROPERTIES
+add_test(NAME rom_picker_prompt_failure COMMAND test_rom_picker prompt-failure)
+add_test(NAME rom_picker_quit COMMAND test_rom_picker quit)
+add_test(NAME rom_picker_browse_cancel COMMAND test_rom_picker browse-cancel)
+add_test(NAME rom_picker_browse_success COMMAND test_rom_picker browse-success)
+add_test(NAME rom_picker_retry_quit COMMAND test_rom_picker retry-quit)
+add_test(NAME rom_picker_exe_fallback COMMAND test_rom_picker exe-fallback)
+add_test(NAME rom_picker_working_before_exe COMMAND test_rom_picker working-before-exe)
+set_tests_properties(rom_picker_init_failure rom_picker_open_failure rom_picker_prompt_failure PROPERTIES
     PASS_REGULAR_EXPRESSION "\\[rom\\] Native ROM picker failed")
 
 add_executable(test_gyro_sdl tests/test_gyro_sdl.cpp src/aero_gyro_sdl.cpp)
