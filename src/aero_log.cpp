@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include "aero_log.h"
+#include "aero_cli.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -193,6 +194,11 @@ extern "C" bool aero_log_parse_args(int argc, char** argv) {
                 g_error = "--log-level requires error, warn, info, debug, or trace";
                 valid = false;
             }
+        } else if (aero::cli::separate_value_option(arg)) {
+            // Launcher path options share argv with logging options. Consume
+            // their values here as well; the port validates their contents in
+            // aero::cli::parse before startup selects a data root or ROM.
+            if (i + 1 < argc) ++i;
         } else if (arg[0] != '-') {
             // Not a switch and not switch-shaped: this argument belongs to
             // the port. The first one is the ROM path.

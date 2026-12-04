@@ -25,7 +25,7 @@ Plume `51b1ad4`, N64ModernRuntime `cdf5abb` and RecompFrontend `b1a1477`.
 The desktop used Windows 11 Pro Insider Preview build 28120, Ryzen 9 3900X
 and GeForce RTX 3080 on NVIDIA driver 630.20. The single attached LG display
 reported 3840×2160 at nominal 120 Hz. All runs used windowed D3D12 and
-fresh portable profiles. Shader and driver caches were left as the system
+fresh isolated data directories. Shader and driver caches were left as the system
 had them.
 
 ## Windows visual coverage

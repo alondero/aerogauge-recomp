@@ -67,22 +67,25 @@ int main() {
     const auto tmp = std::filesystem::temp_directory_path() /
                      ("aero-user-data-dir-" + std::to_string(
                           std::chrono::steady_clock::now().time_since_epoch().count()));
-    std::filesystem::create_directories(tmp);
-    const auto previous = std::filesystem::current_path();
-    std::filesystem::current_path(tmp);
+    const auto executable_dir = tmp / "install";
+    const auto override_dir = tmp / "launcher data";
+    std::filesystem::create_directories(executable_dir);
+    aero::paths::configure_data_root(std::nullopt, executable_dir);
     {
         std::error_code ec;
-        assert(!std::filesystem::exists("portable.txt", ec));
+        assert(!std::filesystem::exists(executable_dir / "portable.txt", ec));
         const auto dir = app_data_dir();
         assert(dir.filename() == kAppFolderName);
         assert(dir.filename() != "aerogauge-recomp");
     }
     {
-        std::ofstream marker(tmp / "portable.txt");
+        std::ofstream marker(executable_dir / "portable.txt");
         marker << '\n';
     }
-    assert(app_data_dir() == tmp);
-    std::filesystem::current_path(previous);
+    assert(app_data_dir() == executable_dir / "recompdata");
+    aero::paths::configure_data_root(override_dir, executable_dir);
+    assert(app_data_dir() == override_dir);
+    aero::paths::configure_data_root(std::nullopt, std::nullopt);
     std::error_code ec;
     std::filesystem::remove_all(tmp, ec);
     return 0;

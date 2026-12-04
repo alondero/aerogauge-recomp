@@ -1,0 +1,193 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "AeroGauge: Recompiled",
+  "repo": "alondero/aerogauge-recomp",
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": { "d3d12": "12" }
+    },
+    "linux": {
+      "graphics": { "vulkan": "1.2" }
+    }
+  },
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your unmodified 8 MiB AeroGauge USA or Japan Rev A ROM (.z64, .n64, or .v64)",
+      "formats": [
+        { "type": "file", "extensions": ["z64", "n64", "v64"] }
+      ],
+      "check": { "ids": ["NAGE", "NAGJ"] },
+      "dumps": [
+        { "name": "USA (.z64)", "size": 8388608, "crc32": "198b9e0e" },
+        { "name": "USA (.v64 byte order)", "size": 8388608, "crc32": "04038cb8" },
+        { "name": "USA (.n64 byte order)", "size": 8388608, "crc32": "1b3db347" },
+        { "name": "Japan Rev A (.z64)", "size": 8388608, "crc32": "f322b641" },
+        { "name": "Japan Rev A (.v64 byte order)", "size": 8388608, "crc32": "1a5f6c19" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["aerogauge_modern.exe", "aerogauge_modern"],
+    "args": ["--rom", "{input:game}", "--data", "{data}", "--no-update-check"]
+  },
+  "config": [
+    {
+      "id": "graphics",
+      "format": "json",
+      "file": [
+        { "path": "{data}/graphics.json" }
+      ],
+      "new": {
+        "res_option": "\"Auto\"",
+        "wm_option": "\"Windowed\"",
+        "msaa_option": "\"MSAA2X\"",
+        "draw_distance_scale": "100",
+        "full_track": "true",
+        "force_full_lod": "false"
+      }
+    },
+    {
+      "id": "enhancements",
+      "format": "json",
+      "file": [
+        { "path": "{data}/enhancements.json" }
+      ],
+      "new": {
+        "easy_turbo_boost": "false",
+        "easy_turbo_boost_player2": "false",
+        "master_volume": "100",
+        "master_muted": "false"
+      }
+    }
+  ],
+  "saves": [
+    "{data}/saves",
+    "{data}/graphics.json",
+    "{data}/enhancements.json",
+    "{data}/controls.json",
+    "{data}/mods.json",
+    "{data}/mod_config"
+  ],
+  "exit_codes": {
+    "0": "ok",
+    "1": "AeroGauge could not start. Open recompdata/logs for the error.",
+    "2": "The command line or data directory was invalid."
+  },
+  "settings": [
+    {
+      "id": "window_mode",
+      "label": "Window mode",
+      "in": "graphics",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Windowed", "set": { "wm_option": "\"Windowed\"" } },
+        { "label": "Fullscreen", "set": { "wm_option": "\"Fullscreen\"" } }
+      ],
+      "defaults": { "wm_option": "\"Windowed\"" }
+    },
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "in": "graphics",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Automatic", "set": { "res_option": "\"Auto\"" } },
+        { "label": "Original", "set": { "res_option": "\"Original\"" } },
+        { "label": "Original 2x", "set": { "res_option": "\"Original2x\"" } }
+      ],
+      "defaults": { "res_option": "\"Auto\"" }
+    },
+    {
+      "id": "antialiasing",
+      "label": "Anti-aliasing",
+      "in": "graphics",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Off", "set": { "msaa_option": "\"None\"" } },
+        { "label": "2x MSAA", "set": { "msaa_option": "\"MSAA2X\"" } },
+        { "label": "4x MSAA", "set": { "msaa_option": "\"MSAA4X\"" } },
+        { "label": "8x MSAA", "set": { "msaa_option": "\"MSAA8X\"" } }
+      ],
+      "defaults": { "msaa_option": "\"MSAA2X\"" }
+    },
+    {
+      "id": "draw_distance",
+      "label": "Draw distance",
+      "in": "graphics",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Original", "set": { "draw_distance_scale": "1" } },
+        { "label": "Extended", "set": { "draw_distance_scale": "100" } },
+        { "label": "Unlimited", "set": { "draw_distance_scale": "0" } }
+      ],
+      "defaults": { "draw_distance_scale": "100" }
+    },
+    {
+      "id": "full_track",
+      "label": "Full course geometry",
+      "in": "graphics",
+      "group": "Graphics",
+      "choices": [
+        { "label": "On", "set": { "full_track": "true" } },
+        { "label": "Off", "set": { "full_track": "false" } }
+      ],
+      "defaults": { "full_track": "true" }
+    },
+    {
+      "id": "force_full_lod",
+      "label": "Force full car detail",
+      "in": "graphics",
+      "group": "Graphics",
+      "choices": [
+        { "label": "Off", "set": { "force_full_lod": "false" } },
+        { "label": "On", "set": { "force_full_lod": "true" } }
+      ],
+      "defaults": { "force_full_lod": "false" }
+    },
+    {
+      "id": "master_volume",
+      "label": "Master volume",
+      "in": "enhancements",
+      "group": "Audio",
+      "slider": { "key": "master_volume", "min": 0, "max": 100, "step": 5, "format": "%g" },
+      "defaults": { "master_volume": "100" }
+    },
+    {
+      "id": "master_muted",
+      "label": "Mute game audio",
+      "in": "enhancements",
+      "group": "Audio",
+      "choices": [
+        { "label": "Off", "set": { "master_muted": "false" } },
+        { "label": "On", "set": { "master_muted": "true" } }
+      ],
+      "defaults": { "master_muted": "false" }
+    },
+    {
+      "id": "easy_turbo_player1",
+      "label": "Easy Turbo: Player 1",
+      "in": "enhancements",
+      "group": "Driving assists",
+      "choices": [
+        { "label": "Off", "set": { "easy_turbo_boost": "false" } },
+        { "label": "On", "set": { "easy_turbo_boost": "true" } }
+      ],
+      "defaults": { "easy_turbo_boost": "false" }
+    },
+    {
+      "id": "easy_turbo_player2",
+      "label": "Easy Turbo: Player 2",
+      "in": "enhancements",
+      "group": "Driving assists",
+      "choices": [
+        { "label": "Off", "set": { "easy_turbo_boost_player2": "false" } },
+        { "label": "On", "set": { "easy_turbo_boost_player2": "true" } }
+      ],
+      "defaults": { "easy_turbo_boost_player2": "false" }
+    }
+  ]
+}

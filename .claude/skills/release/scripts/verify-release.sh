@@ -13,11 +13,12 @@ if [[ $# -ne 1 ]]; then
 fi
 
 VERSION="$1"
+VERSION_NO_V="${VERSION#v}"
 EXPECTED_ASSETS=(
-  "aerogauge-recomp-linux-x64.zip"
-  "aerogauge-recomp-linux-arm64.zip"
-  "aerogauge-recomp-windows-x64.zip"
-  "aerogauge-recomp-android-arm64.apk"
+  "aerogauge-recomp-${VERSION_NO_V}-linux-x64.tar.gz"
+  "aerogauge-recomp-${VERSION_NO_V}-linux-arm64.tar.gz"
+  "aerogauge-recomp-${VERSION_NO_V}-windows-x64.zip"
+  "aerogauge-recomp-${VERSION_NO_V}-android-arm64.apk"
 )
 
 PASS=0

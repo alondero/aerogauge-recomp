@@ -20,13 +20,12 @@ def main():
     exe, repo = args.exe.resolve(), args.repo.resolve()
     with tempfile.TemporaryDirectory(prefix="aero-vi-features-") as directory:
         work = Path(directory)
-        # Portable storage keeps saves and all configuration in this test's temp
+        # Keep saves and all configuration in this test's temporary data
         # directory. Pass the ROM explicitly because cwd is intentionally isolated.
-        (work / "portable.txt").touch()
         env = {k: v for k, v in os.environ.items() if not k.startswith("AERO_")}
         env.update(AERO_HEADLESS="0", AERO_HARNESS_LOG="1",
                    AERO_MODERN_MAX_VIS="1800", AERO_WARP_AT="1200:1:1")
-        result = subprocess.run([str(exe), str(repo / "AeroGauge (USA).z64")],
+        result = subprocess.run([str(exe), "--data", str(work), str(repo / "AeroGauge (USA).z64")],
                                 cwd=work, env=env, capture_output=True,
                                 text=True, errors="replace", timeout=90)
         log = result.stderr

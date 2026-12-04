@@ -1,4 +1,4 @@
-"""Capture Windows D3D12 display timing and guest progress in a portable profile."""
+"""Capture Windows D3D12 display timing and guest progress in an isolated data directory."""
 
 import argparse
 from collections import Counter
@@ -93,7 +93,7 @@ def capture(args, root, frequency):
             time.sleep(2)
             if trace.poll() is not None:
                 raise ValueError("PresentMon stopped before launch. See presentmon.log.")
-            game = subprocess.Popen([str(args.exe), str(args.rom)], cwd=root, env=env,
+            game = subprocess.Popen([str(args.exe), "--data", str(root), str(args.rom)], cwd=root, env=env,
                                     stdout=stdout, stderr=subprocess.PIPE)
             try:
                 # Bound the blocking log read if the game stalls before closing stderr.
@@ -188,7 +188,6 @@ def main():
         for name in ("presentmon", "exe", "rom", "settings"):
             setattr(args, name, getattr(args, name).resolve(strict=True))
         root.mkdir(parents=True)
-        (root / "portable.txt").touch()
         shutil.copyfile(args.settings, root / "graphics.json")
         frequency = query_qpc("QueryPerformanceFrequency")
         pid, records = capture(args, root, frequency)

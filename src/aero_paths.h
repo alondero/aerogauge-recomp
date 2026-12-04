@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 // One per-user directory for every host file the port writes: graphics.json,
 // enhancements.json, EEPROM/Pak saves, and RT64's log/imgui files.
@@ -33,15 +34,38 @@ inline std::optional<std::filesystem::path> from_utf8(std::string_view path) {
     }
 }
 
+inline std::optional<std::filesystem::path>& data_root_override_storage() {
+    static std::optional<std::filesystem::path> value;
+    return value;
+}
+
+inline std::optional<std::filesystem::path>& executable_dir_storage() {
+    static std::optional<std::filesystem::path> value;
+    return value;
+}
+
+// Startup configures these process-lifetime inputs before threads or logging
+// begin. A command-line or launcher-supplied data directory wins; otherwise a
+// portable.txt beside the executable selects <executable>/recompdata.
+inline void configure_data_root(std::optional<std::filesystem::path> data_override,
+                                std::optional<std::filesystem::path> executable_dir) {
+    data_root_override_storage() = std::move(data_override);
+    executable_dir_storage() = std::move(executable_dir);
+}
+
 inline std::filesystem::path app_data_dir() {
+    if (const auto& override_dir = data_root_override_storage(); override_dir && !override_dir->empty()) {
+        return *override_dir;
+    }
 #if defined(__ANDROID__)
     if (const char* storage = std::getenv("AERO_ANDROID_DATA_DIR")) {
         return std::filesystem::path{storage} / kAppFolderName;
     }
 #endif
     std::error_code ec;
-    if (std::filesystem::exists("portable.txt", ec)) {
-        return std::filesystem::current_path();
+    if (const auto& executable_dir = executable_dir_storage();
+        executable_dir && std::filesystem::exists(*executable_dir / "portable.txt", ec)) {
+        return *executable_dir / "recompdata";
     }
 #if defined(_WIN32)
     if (const char* localappdata = std::getenv("LOCALAPPDATA")) {

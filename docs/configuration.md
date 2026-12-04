@@ -23,7 +23,7 @@ The files live in the application directory:
 | Windows | %LOCALAPPDATA%/AeroGaugeRecomp |
 | Linux | $XDG_CONFIG_HOME/AeroGaugeRecomp, or ~/.config/AeroGaugeRecomp |
 | Android | App-private `files/AeroGaugeRecomp` (use the launcher’s save backup action) |
-| Portable mode | The current working directory, when portable.txt exists there |
+| Portable mode | `recompdata` beside the executable, when portable.txt exists beside the executable |
 
 Two subfolders sit beside the settings files:
 
@@ -31,13 +31,40 @@ Two subfolders sit beside the settings files:
 - crashes/ holds native crash reports. A report is written only when the
   process actually crashes.
 
-Portable mode is enabled by creating an empty file named portable.txt in the
-current working directory before launch. The file only needs to exist. Its
-contents are ignored. Run the executable from that directory.
+Portable mode is enabled by creating an empty file named portable.txt beside
+the executable before launch. The file only needs to exist. Its contents are
+ignored. User data moves to `recompdata` beside the executable. A `--data`
+command-line path or `RECOMPLAUNCHER_DATA` takes precedence over portable mode.
+
+## Command-line and launcher integration
+
+Desktop builds accept these launcher-facing arguments:
+
+| Argument | Effect |
+| --- | --- |
+| `--rom <path>` or `--rom=<path>` | Selects the ROM non-interactively |
+| `--game <path>` or `--game=<path>` | Alias of `--rom` |
+| `--data <path>` or `--data=<path>` | Selects the single application data directory |
+| `--no-update-check` | Accepted for launcher compatibility; currently a no-op because the port has no self-updater |
+
+A positional ROM path as the first non-option argument remains supported for
+existing scripts. A flagged `--rom` or `--game` path wins over the positional
+form. Explicit ROM input is authoritative: startup does not open the first-run
+picker for it, and an unreadable, wrong-sized, unsupported, or corrupted file
+exits non-zero after reporting a one-line error. The ROM still must be one of
+the exact dumps listed in the [README](../README.md#required-rom).
+
+`--data` moves normal player and launcher-managed data: settings, saves, the validated ROM
+copy, logs, crash reports, renderer storage, and cache data. The directory is
+created if needed; if it cannot be created, startup exits non-zero before
+opening the game. `RECOMPLAUNCHER_DATA` supplies the same directory when
+`--data` is absent. The command line wins when both are present. RecompLauncher
+and compatible launchers pass the install-local `recompdata` folder through
+this mechanism.
 
 ## Desktop ROM import
 
-With no ROM argument, startup checks conventional `AeroGauge (USA)` filenames
+With no positional or explicit `--rom`/`--game` path, startup checks conventional `AeroGauge (USA)` filenames
 in `.z64`, `.n64`, then `.v64` order, followed by the same extensions for
 `AeroGauge (Japan) (Rev A)` in dual-region builds. It checks that ordered set
 in the working directory, then beside the executable. It then tries cached USA,
@@ -47,7 +74,7 @@ The first valid local ROM takes precedence over any cached ROM.
 When none validates, desktop launches offer **Browse…** and **Quit**. Browse
 opens a native file picker. An invalid selection explains the reason and offers
 Browse again; Quit or cancelling the picker exits successfully. An explicit
-first argument is authoritative: a bad argument reports an error without trying
+first argument or `--rom`/`--game` path is authoritative: a bad argument reports an error without trying
 a different ROM or opening the picker. Headless and Android startup never open
 desktop dialogs; Android retains its launcher import. If the desktop picker
 cannot start, pass the full ROM path as the first argument or use one of the
@@ -217,6 +244,7 @@ setting, its value wins for that run.
 | AERO_EASY_TURBO_P2 | 0 or 1 | Overrides Player 2's easy_turbo_boost_player2 |
 | AERO_MASTER_VOLUME | 0 to 100 | Overrides the saved master_volume percentage; 0 mutes the game |
 | AERO_HEADLESS | 1 | Skips the window and RT64 and uses the software test renderer |
+| RECOMPLAUNCHER_DATA | directory path | Selects the single application data directory when `--data` is absent |
 
 AERO_GRAPHICS_CONFIG and AERO_ENHANCEMENTS_CONFIG point the two JSON loaders
 at alternate files. They are intended for tests. They are useful when a test

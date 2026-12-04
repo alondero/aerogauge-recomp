@@ -120,6 +120,26 @@ int main() {
                "an unknown switch does not become the port's argument");
     }
 
+    {
+        char a0[] = "game";
+        char a1[] = "--rom";
+        char a2[] = "rom.z64";
+        char* args[] = {a0, a1, a2};
+        expect(aero_log_parse_args(3, args), "a launcher ROM switch is not an error");
+        expect(aero_log_first_free_argument() == -1,
+               "the value of --rom is not mistaken for the positional ROM argument");
+    }
+    {
+        char a0[] = "game";
+        char a1[] = "--data";
+        char a2[] = "portable data";
+        char a3[] = "positional.z64";
+        char* args[] = {a0, a1, a2, a3};
+        expect(aero_log_parse_args(4, args), "a launcher data switch is not an error");
+        expect(aero_log_first_free_argument() == 3,
+               "the value of --data is not mistaken for the positional ROM argument");
+    }
+
     // --- thresholds --------------------------------------------------------
     const std::filesystem::path directory =
         std::filesystem::temp_directory_path() / "aero-log-test";

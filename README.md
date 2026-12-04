@@ -10,6 +10,43 @@ less common hardware paths still need more testing; see Known limitations.
 The details below describe this checkout. A release archive can predate it, so
 check the release notes before expecting newly merged features.
 
+## Feature and status summary
+
+- Status: **Beta / mostly playable**. The main game runs, while visual
+  enhancements and less common hardware paths still need more testing.
+- Platforms: Windows x64, Linux x64 and ARM64, and Android ARM64.
+- Multiplayer: local split-screen multiplayer. Online play is not supported.
+- Rendering: widescreen and high-resolution rendering, adjustable draw
+  distance, and experimental full-course geometry.
+- Frame rate: original 30 Hz game logic, with RT64 presentation-rate and
+  interpolation options. This is not a full 60 FPS game-logic conversion.
+- Texture packs and mods: experimental.
+- Steam Deck: expected to use the Linux x64 Vulkan build; device-specific
+  validation is still incomplete.
+- Development is AI-assisted, with source review and regression tests in the
+  normal contribution workflow.
+
+## Required ROM
+
+You must provide your own legally dumped, unmodified 8 MiB AeroGauge ROM. The
+port accepts the three common N64 byte orders (`.z64`, `.n64`, and `.v64`) and
+normalizes them before validation. Do not use a file with extra copier/header
+bytes; the exact size is 8,388,608 bytes.
+
+SHA-256 and CRC32 below are for the canonical big-endian `.z64` bytes. Byte-
+swapped copies contain the same game after normalization but naturally have
+different raw-file hashes.
+
+| Copy | Cartridge serial | Size (bytes) | SHA-256 | CRC32 |
+| --- | --- | ---: | --- | --- |
+| AeroGauge (USA) | NAGE | 8,388,608 | `2cc529109b11b00289d87f693a40591ef260d1dc7c1129113966ba6ddb1be4a5` | `198b9e0e` |
+| AeroGauge (Japan) (Rev 1), called Japan Rev A here | NAGJ | 8,388,608 | `1abff752862450bbfd3cfbb75b1c217daa57f524bee65f14ae436519a615368a` | `f322b641` |
+
+Additional raw-file CRC32 values used for launcher verification: USA `.v64`
+`04038cb8`, USA `.n64` `1b3db347`, and Japan Rev A `.v64` `1a5f6c19`. Other
+revisions, including the original Japanese release and the European release,
+are not supported.
+
 ## Supported computers
 
 Release targets are:
@@ -37,7 +74,8 @@ AeroGauge**. See [Android setup](docs/android.md). Desktop instructions:
 3. On Windows, start `aerogauge_modern.exe`. On Linux, start
    `./aerogauge_modern`. On first launch, choose your legally dumped USA or
    Japanese Rev A ROM in the file picker. Supported byte orders are `.z64`,
-   `.n64`, and `.v64`; the filename does not matter in the picker.
+   `.n64`, and `.v64`; the filename does not matter in the picker. You can
+   instead pass the ROM with `--rom` or `--game` as described below.
 4. To add AeroGauge to the Linux applications menu with
    its icon (including native Wayland taskbars), run
    `./install_linux_launcher.sh` once and start it from the menu. If you move
@@ -49,11 +87,43 @@ reused on later launches. You can also place `AeroGauge (USA).z64` or
 `AeroGauge (Japan) (Rev A).z64` beside the program (either `.n64` or `.v64`
 also works). The program checks those names in the working directory, then
 beside the executable, before cached copies, preferring USA within each
-directory. Pass a ROM path as the program's first argument to select a specific
-version; an invalid explicit path reports an error without choosing another
+directory. Passing a ROM path as the program's first argument also remains
+supported. An invalid explicit path reports an error without choosing another
 ROM. Japanese Rev A retains its original title, vehicle/course/difficulty
 names, announcer, and game behavior. Each region has separate game saves.
 Other revisions, including the original Japanese release, are not supported.
+
+## Launcher and command-line integration
+
+Desktop release archives include `recomplauncher.json`, the manifest used by
+RecompLauncher and compatible launchers for Easy Setup, verified-copy checks,
+settings, save backup, and launch arguments.
+
+Executable names are `aerogauge_modern.exe` on Windows and
+`./aerogauge_modern` on Linux. The command-line contract is:
+
+```text
+aerogauge_modern --rom <path-to-rom> --data <path-to-data>
+aerogauge_modern --game <path-to-rom> --data <path-to-data>
+```
+
+`--rom` and `--game` are equivalent. Either form accepts `--option=value` or
+`--option value`. An explicit ROM is authoritative: the first-run picker is
+skipped, and an unreadable, wrong-sized, wrong-region, or otherwise invalid
+file exits non-zero with a one-line error. `--data` selects one directory for
+settings, saves, logs, crash reports, caches, and the validated imported ROM
+copy. `RECOMPLAUNCHER_DATA` supplies the same directory when `--data` is not
+present; `--data` wins if both are set.
+
+`--no-update-check` is accepted for launcher compatibility. This port does not
+currently have a self-updater, so the flag is a no-op.
+
+Portable mode is enabled by creating an empty file named `portable.txt` beside
+the executable. The file only needs to exist. In portable mode, user data moves
+to `recompdata` beside the executable rather than the operating-system user
+directory. `--data` or `RECOMPLAUNCHER_DATA` takes precedence over the marker.
+Release archives do not contain `recompdata` or populated settings files; both
+are created when needed.
 
 ## Build from source
 
@@ -137,16 +207,19 @@ requirements and limits.
 
 ## Saves and files
 
-The program stores its files in these locations:
+The program stores its files in one application data directory. When `--data`
+or `RECOMPLAUNCHER_DATA` is set, that directory is used for normal player and
+launcher-managed data. Otherwise the defaults are:
 
 - Windows: `%LOCALAPPDATA%\AeroGaugeRecomp\`
 - Linux: `$XDG_CONFIG_HOME/AeroGaugeRecomp`, or
   `~/.config/AeroGaugeRecomp`
-- Portable mode: the folder from which you run the program, when that folder
-  contains a file named `portable.txt`
+- Android: app-private `files/AeroGaugeRecomp`
+- Portable mode: `recompdata` beside the executable, when `portable.txt`
+  exists beside the executable
 
-The contents of `portable.txt` do not matter. Its presence selects portable
-mode.
+The contents of `portable.txt` do not matter. Its presence beside the
+executable selects portable mode unless a data override is set.
 
 `graphics.json` stores display settings, including draw distance and
 full-course geometry. `enhancements.json` stores the Easy Turbo + Boost

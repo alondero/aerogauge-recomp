@@ -7,10 +7,10 @@ checks, the shared patch inventory and application tests, generated-file guard
 and consistency tests, Android build-script checks, and host-test registration
 checks. These checks also run for changes confined to tests or build scripts.
 
-The Linux and Windows host jobs build ten tests without ROMs,
+The Linux and Windows host jobs build eleven tests without ROMs,
 submodules, SDL, or a renderer: full_track_policy, gyro_steering, hud_shift_scale,
-input_cadence, startup_mode, rom_startup, user_data_dir, controller_db,
-dev_warp_chord, and logging_policy. Their target definitions are shared with the
+input_cadence, startup_mode, rom_startup, launcher_cli, user_data_dir,
+controller_db, dev_warp_chord, and logging_policy. Their target definitions are shared with the
 full build in cmake/HostTests.cmake. To run this tier locally:
 
 ~~~text
@@ -116,6 +116,11 @@ their order: the earlier pack must win. Clear any legacy override first.
 
 ## Multiplayer checks
 
+
+`launcher_cli` covers the desktop launcher's command-line contract: positional
+and `--rom`/`--game` ROM paths, equals and separate-value forms, a `--data`
+override, `RECOMPLAUNCHER_DATA` precedence, duplicate conflicting inputs, and
+tolerance of unrelated launcher switches.
 
 `gyro_steering` is a dependency-free synthetic sensor test for neutral and gyro
 bias calibration, sensitivity, dead zone, return to center, recentering, invalid
@@ -244,7 +249,7 @@ After building with both ROMs, run the shared-executable regression:
 python -B tests/test_rom_regions.py --exe build/aerogauge_modern.exe --usa "AeroGauge (USA).z64" --japan "AeroGauge (Japan) (Rev A).z64" --all-courses
 ~~~
 
-On Linux omit `.exe`. This uses temporary portable profiles and tests both
+On Linux omit `.exe`. This uses temporary isolated data directories and tests both
 swapped byte orders, all six course launches with full LOD/Easy Turbo enabled,
 non-silent PCM, separate ROM caches, and cross-region save-state rejection.
 Omit `--all-courses` for a shorter first-course check. These are headless checks;
@@ -307,6 +312,7 @@ The current CMake file registers these tests:
 | rom_startup | Host | No ROM; explicit-path precedence, local/cache ordering, noninteractive failure, picker retry and cancellation |
 | rom_picker_init_failure, rom_picker_open_failure, and rom_picker_prompt_failure | Host | Real startup adapter with SDL/NFD fixtures that fail the prompt or picker; checks stderr, non-cancel failure status, and dialog/cleanup counts; dependency headers, no ROM or desktop |
 | rom_picker_quit, rom_picker_browse_cancel, rom_picker_browse_success, rom_picker_retry_quit, rom_picker_exe_fallback, and rom_picker_working_before_exe | Host | Real startup adapter with scripted SDL/NFD fixtures; checks Browse/Quit, picker cancel, a Unicode selection that imports successfully, invalid-pick retry, executable-directory fallback, and working-directory precedence; dependency headers, no ROM or desktop |
+| rom_picker_explicit_invalid_no_dialog | Host | Real startup adapter with scripted SDL/NFD fixtures; checks that an invalid explicit ROM path exits through diagnostics without opening any interactive dialog; dependency headers, no ROM or desktop |
 | full_track_registration and full_track_registration_jp | Host | Synthetic sparse course tables and 150-object registration in both regional address layouts; runtime headers, no ROM |
 | turbo_boost_gate | Host | No ROM |
 | logging_policy | Host | No ROM. Checks the logging switches: an invalid `--log-level` is rejected, the console threshold follows the requested level, the session file keeps `info` and above even when the console is narrowed, and records below the file threshold never reach the file. It also checks that a logging switch and the value of a space-separated `--log-level` are never reported as the port's own argument, so neither can become the ROM path |
@@ -397,7 +403,7 @@ The CTest wrappers use these skip behaviors:
 ## Graphics acceptance
 
 Use a dual-region Release build and the player RT64 renderer. Start every
-desktop run in a fresh [portable profile](configuration.md) with an explicit
+desktop run in a fresh [isolated data directory](configuration.md) with an explicit
 ROM path. On Android use a dedicated test install or profile and import the
 matching ROM through the launcher. Keep mods, texture replacements, assists and
 overlays off for the baseline. Record the commit and dependency pins, ROM
@@ -577,7 +583,7 @@ Remove-Item Env:AERO_LIGHTING_SELFTEST
 
 ## ROM-backed checks
 
-Desktop ROM startup acceptance should use an isolated portable profile and
+Desktop ROM startup acceptance should use an isolated data directory and
 record the OS and picker backend. With no conventional filename or cached
 ROM, select an arbitrarily named supported ROM; reject a short file, wrong
 game/revision and corrupt dump, retry, and cancel. Repeat with `.z64`, `.n64`
@@ -598,10 +604,11 @@ python -B tests/test_rom_startup_e2e.py --exe build/aerogauge_modern.exe --usa "
 
 On Linux omit `.exe`. Add `--japan "AeroGauge (Japan) (Rev A).z64"` with a
 dual-region executable to check regional cache/local precedence. The script
-uses temporary portable profiles, headless execution, and dummy host audio;
-it covers all three USA byte orders, rejected sizes and hashes, cached launch
-after removing the source, explicit-path failure despite a valid cache, and
-a cache destination that cannot be written as a file. It does not validate
+uses temporary isolated data directories, headless execution, and dummy host audio;
+it covers all three USA byte orders through positional, `--rom`, and `--game`
+input, both `--data` and `RECOMPLAUNCHER_DATA`, rejected sizes and hashes,
+cached launch after removing the source, explicit-path failure despite a valid
+cache, and a cache destination that cannot be written as a file. It does not validate
 the physical picker, graphics, or an Android device.
 
 For USA-only acceptance, build without Japanese generated code and pass

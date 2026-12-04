@@ -4,6 +4,7 @@ hud_shift_scale
 input_cadence
 startup_mode
 rom_startup
+launcher_cli
 user_data_dir
 controller_db
 dev_warp_chord

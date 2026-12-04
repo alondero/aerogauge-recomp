@@ -7,7 +7,7 @@ number alone does not guarantee compatibility.
 
 ## Install and play
 
-1. Download `aerogauge-recomp-android-arm64.apk` from
+1. Download the versioned `android-arm64.apk` from
    [Releases](https://github.com/alondero/aerogauge-recomp/releases).
 2. Open it and allow installation from that source if Android asks.
 3. Open **AeroGauge Recompiled**, tap **Import ROM**, and choose your own USA

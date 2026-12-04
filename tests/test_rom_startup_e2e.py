@@ -1,4 +1,4 @@
-"""Verify real startup validation/cache behavior in isolated portable profiles.
+"""Verify real startup validation/cache behavior in isolated data directories.
 
 Needs a built executable and the developer's normalized USA ROM. Optionally
 pass Japan Rev A for regional precedence/rejection checks. No GPU is needed.
@@ -10,11 +10,20 @@ import subprocess
 import tempfile
 
 
-def run(exe, root, path=None, region=None):
+def run(exe, root, path=None, region=None, launcher_flag=None, data_mode="flag"):
     env = {key: value for key, value in os.environ.items() if not key.startswith("AERO_")}
+    env.pop("RECOMPLAUNCHER_DATA", None)
     env.update(AERO_HEADLESS="1", AERO_MODERN_MAX_VIS="60", SDL_AUDIODRIVER="dummy")
-    command = [str(exe)] + ([str(path)] if path is not None else [])
-    result = subprocess.run(command, cwd=root, env=env, capture_output=True,
+    command = [str(exe)]
+    if data_mode == "env":
+        env["RECOMPLAUNCHER_DATA"] = str(root)
+    else:
+        command += ["--data", str(root)]
+    if path is not None:
+        command += ([launcher_flag, str(path)] if launcher_flag else [str(path)])
+    work = root / "cwd"
+    work.mkdir(exist_ok=True)
+    result = subprocess.run(command, cwd=work, env=env, capture_output=True,
                             text=True, errors="replace", timeout=40)
     log = result.stdout + result.stderr
     if region is None:
@@ -31,7 +40,6 @@ def check(exe, usa, japan=None, unsupported_japan=None):
     assert len(usa_data) == 8 * 1024 * 1024 and usa_data[:4] == bytes.fromhex("80371240")
     with tempfile.TemporaryDirectory(prefix="aero-rom-startup-") as directory:
         root = Path(directory)
-        (root / "portable.txt").touch()
         run(exe, root)  # headless with no import must fail without a dialog
         for size in (0, 4, 64, len(usa_data) + 4):
             path = root / "bad.rom"
@@ -43,7 +51,9 @@ def check(exe, usa, japan=None, unsupported_japan=None):
                 byte for word in zip(*(usa_data[i::order] for i in reversed(range(order)))) for byte in word)
             path = root / "arbitrary-name.rom"
             path.write_bytes(data)
-            run(exe, root, path, "USA")
+            launcher_flag = {1: None, 2: "--rom", 4: "--game"}[order]
+            data_mode = "env" if order == 4 else "flag"
+            run(exe, root, path, "USA", launcher_flag, data_mode)
             assert (root / "aerogauge.us.z64").read_bytes() == usa_data
             path.unlink()
             cached_time = (root / "aerogauge.us.z64").stat().st_mtime_ns
@@ -51,6 +61,12 @@ def check(exe, usa, japan=None, unsupported_japan=None):
             assert (root / "aerogauge.us.z64").stat().st_mtime_ns == cached_time
             # An explicit bad argument must not start the valid cached USA copy.
             run(exe, root, root / "missing.rom")
+
+        assert not (root / "cwd" / "aerogauge.us.z64").exists()
+        assert (root / "graphics.json").exists()
+        assert (root / "enhancements.json").exists()
+        assert not (root / "cwd" / "graphics.json").exists()
+        assert not (root / "cwd" / "enhancements.json").exists()
 
         cache = root / "aerogauge.us.z64"
         corrupt = bytearray(usa_data)
@@ -76,13 +92,13 @@ def check(exe, usa, japan=None, unsupported_japan=None):
             jp_source.unlink()
             run(exe, root, region="Japan Rev A")
             # A local USA ROM wins over cached Japan.
-            local_us = root / "AeroGauge (USA).n64"
+            local_us = root / "cwd" / "AeroGauge (USA).n64"
             local_us.write_bytes(bytes(byte for word in zip(usa_data[3::4], usa_data[2::4],
                                                            usa_data[1::4], usa_data[0::4]) for byte in word))
             run(exe, root, region="USA")
             local_us.unlink()
             # A local Japan ROM wins over a cached USA ROM.
-            local_jp = root / "AeroGauge (Japan) (Rev A).v64"
+            local_jp = root / "cwd" / "AeroGauge (Japan) (Rev A).v64"
             local_jp.write_bytes(bytes(byte for word in zip(jp_data[1::2], jp_data[0::2]) for byte in word))
             run(exe, root, region="Japan Rev A")
         if unsupported_japan:
