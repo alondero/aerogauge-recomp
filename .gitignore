@@ -75,6 +75,7 @@ nextsessionprompt.md
 /.codex/
 # Command Code session state and learned preferences (per-user, like the above)
 /.commandcode/
+/.devin/
 
 # --- Game artefacts --------------------------------------------------------
 *.mpk

@@ -27,8 +27,8 @@ For the ARM64 Android APK, follow [Android building and signing](docs/android.md
 The source tree does not provide the macOS window and input wiring. An upstream
 renderer backend does not change that port status.
 
-Linux releases include `aerogauge-recomp-linux-x64.zip` and
-`aerogauge-recomp-linux-arm64.zip`. Both use the same build script and RT64
+Linux releases include versioned `linux-x64.tar.gz` and
+`linux-arm64.tar.gz` archives. Both use the same build script and RT64
 Vulkan renderer. The ARM64 archive is built natively on Ubuntu 24.04 and
 requires SDL2, FreeType, the Vulkan loader, and a compatible Vulkan GPU
 driver. CI measures the executable's highest required `GLIBC_*` symbol

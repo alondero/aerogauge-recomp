@@ -45,7 +45,7 @@ central-message and overflow checks continue to exercise the widescreen path.
 
 The checked-in Windows harness ran the baseline abbaf4d Release binary and
 the updated build on an AMD Ryzen 9 3900X with an NVIDIA RTX 3080, GCC 15.2.0
-and D3D12. Each scenario ran twice with a separate portable profile, the USA
+and D3D12. Each scenario ran twice with a separate isolated data directory, the USA
 ROM (89ea0690f3e22201), a Canyon Rush warp, 30 seconds of warm-up and a
 5-second sample. The harness required the live race before and throughout
 sampling. All six runs rendered and reached their 2,700-VI exit normally.
@@ -88,7 +88,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/measure_performance.ps
 `tests/measure_performance.ps1` writes JSON results, settings and stderr logs
 under the ignored build/performance directory. Increase WarmupSeconds if the
 race is not ready; the harness rejects such a sample. It reads the USA ROM
-from RepoRoot and runs with isolated portable profiles to protect player saves.
+from RepoRoot and runs with isolated data directories to protect player saves.
 
 Use isolated settings and saves, a fixed race/input scenario and warm-up
 interval, and repeat before/after runs on the same machine. Record hardware,

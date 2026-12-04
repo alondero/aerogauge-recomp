@@ -66,6 +66,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       LINUX_ARCH: ${{ matrix.arch }}
+      AERO_VERSION: ${{ (inputs.publish == true || inputs.publish == 'true') && inputs.tag || format('0.0.1-dryrun-{0}', github.sha) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -153,21 +154,25 @@ jobs:
           cp scripts/install_linux_launcher.sh dist/
           # Symbol table: probed next to the exe at runtime so field crash
           # dumps show function names, not raw N64 PCs.
-          cp aerogauge.syms.toml aerogauge.jp.syms.toml dist/
-          cd dist && zip -r "../aerogauge-recomp-linux-$LINUX_ARCH.zip" .
-          unzip -t "../aerogauge-recomp-linux-$LINUX_ARCH.zip"
+          cp aerogauge.syms.toml aerogauge.jp.syms.toml recomplauncher.json dist/
+          version="${AERO_VERSION#v}"
+          archive="aerogauge-recomp-${version}-linux-${LINUX_ARCH}.tar.gz"
+          tar -C dist -czf "$archive" .
+          tar -tzf "$archive" >/dev/null
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: aerogauge-recomp-linux-${{ matrix.arch }}
-          path: aerogauge-recomp-linux-${{ matrix.arch }}.zip
+          path: aerogauge-recomp-*-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 14
 
   build-windows:
     needs: validate-inputs
     runs-on: windows-latest
+    env:
+      AERO_VERSION: ${{ (inputs.publish == true || inputs.publish == 'true') && inputs.tag || format('0.0.1-dryrun-{0}', github.sha) }}
     steps:
       - name: Enable long paths
         # RT64's contrib tree contains paths > 260 chars; Windows runners
@@ -242,9 +247,9 @@ jobs:
       - name: Verify audio and regional guest boundaries
         shell: pwsh
         run: |
-          cmake --build build --target test_frontend_settings test_controller_db_sdl test_mod_guards test_rom_picker test_rsp_submission test_car_lod test_car_lod_jp test_scene_scissor test_scene_scissor_jp test_pfs_rom test_pfs_rom_jp test_race_intro test_race_intro_jp test_full_track_policy test_full_track_registration test_aero_log -j2
+          cmake --build build --target test_frontend_settings test_controller_db_sdl test_mod_guards test_rom_picker test_rsp_submission test_car_lod test_car_lod_jp test_scene_scissor test_scene_scissor_jp test_pfs_rom test_pfs_rom_jp test_race_intro test_race_intro_jp test_full_track_policy test_full_track_registration test_aero_log test_launcher_cli test_user_data_dir -j2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ctest --test-dir build -R '^(frontend_settings(_jp)?|controller_db_sdl|mod_guards(_jp)?|rom_picker_.*|rsp_task_submission|car_lod(_jp)?|scene_scissor(_jp)?|controller_pak_rom_filesystem(_jp)?|race_intro(_jp)?|full_track_policy|full_track_registration(_jp)?|logging_policy)$' --output-on-failure --no-tests=error
+          ctest --test-dir build -R '^(frontend_settings(_jp)?|controller_db_sdl|mod_guards(_jp)?|rom_picker_.*|rsp_task_submission|car_lod(_jp)?|scene_scissor(_jp)?|controller_pak_rom_filesystem(_jp)?|race_intro(_jp)?|full_track_policy|full_track_registration(_jp)?|launcher_cli|user_data_dir|logging_policy)$' --output-on-failure --no-tests=error
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify both ROMs through all courses
@@ -279,18 +284,21 @@ jobs:
             'build\dxcompiler.dll',
             'build\dxil.dll',
             'aerogauge.syms.toml',
-            'aerogauge.jp.syms.toml'
+            'aerogauge.jp.syms.toml',
+            'recomplauncher.json'
           )
           $missing = $payload | Where-Object { -not (Test-Path $_) }
           if ($missing) { throw "Packaging aborted -- required files missing: $($missing -join ', ')" }
           Copy-Item -Recurse $payload dist\
-          Compress-Archive -Path dist\* -DestinationPath aerogauge-recomp-windows-x64.zip
+          $version = $env:AERO_VERSION -replace '^v', ''
+          $archive = "aerogauge-recomp-$version-windows-x64.zip"
+          Compress-Archive -Path dist\* -DestinationPath $archive
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: aerogauge-recomp-windows-x64
-          path: aerogauge-recomp-windows-x64.zip
+          path: aerogauge-recomp-*-windows-x64.zip
           retention-days: 14
 
   build-android:
@@ -368,6 +376,16 @@ jobs:
         # Gradle uses its disposable debug key; release credentials are absent.
         run: python3 scripts/build_android.py
 
+      - name: Give the APK a versioned launcher-compatible name
+        run: |
+          set -euo pipefail
+          version="${AERO_VERSION#v}"
+          suffix=""
+          if [ "${{ inputs.publish }}" != "true" ]; then suffix="-debug"; fi
+          versioned="dist/aerogauge-recomp-${version}-android-arm64${suffix}.apk"
+          mv "$ANDROID_APK_PATH" "$versioned"
+          echo "ANDROID_APK_PATH=$versioned" >> "$GITHUB_ENV"
+
       - name: Verify APK signature and alignment
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$ANDROID_APK_PATH"
@@ -404,12 +422,22 @@ jobs:
           release_flags=()
           if [ "${{ inputs.prerelease }}" = "true" ]; then release_flags+=(--prerelease); fi
           if [ "${{ inputs.draft }}" = "true" ]; then release_flags+=(--draft); fi
+          linux_x64=(artifacts/aerogauge-recomp-linux-x64/aerogauge-recomp-*-linux-x64.tar.gz)
+          linux_arm64=(artifacts/aerogauge-recomp-linux-arm64/aerogauge-recomp-*-linux-arm64.tar.gz)
+          windows_x64=(artifacts/aerogauge-recomp-windows-x64/aerogauge-recomp-*-windows-x64.zip)
+          android_arm64=(artifacts/aerogauge-recomp-android-arm64/aerogauge-recomp-*-android-arm64.apk)
+          for asset in "${linux_x64[0]}" "${linux_arm64[0]}" "${windows_x64[0]}" "${android_arm64[0]}"; do
+            if [ ! -f "$asset" ]; then
+              echo "::error::Expected release asset is missing: $asset"
+              exit 1
+            fi
+          done
           gh release create "${{ inputs.tag }}" \
-            artifacts/aerogauge-recomp-linux-x64/aerogauge-recomp-linux-x64.zip \
-            artifacts/aerogauge-recomp-linux-arm64/aerogauge-recomp-linux-arm64.zip \
-            artifacts/aerogauge-recomp-windows-x64/aerogauge-recomp-windows-x64.zip \
-            artifacts/aerogauge-recomp-android-arm64/aerogauge-recomp-android-arm64.apk \
+            "${linux_x64[0]}" \
+            "${linux_arm64[0]}" \
+            "${windows_x64[0]}" \
+            "${android_arm64[0]}" \
             --repo "${{ github.repository }}" \
             --title "${{ inputs.tag }}" \
             "${release_flags[@]}" \
-            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no game data.** Linux users: choose aerogauge-recomp-linux-x64.zip for x64 or aerogauge-recomp-linux-arm64.zip for ARM64. See BUILDING.md and docs/android.md."
+            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no game data.** Linux users: choose the linux-x64 tar.gz for x64 or the linux-arm64 tar.gz for ARM64. See BUILDING.md and docs/android.md."

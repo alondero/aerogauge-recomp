@@ -73,6 +73,7 @@ add_test(NAME rom_picker_browse_success COMMAND test_rom_picker browse-success)
 add_test(NAME rom_picker_retry_quit COMMAND test_rom_picker retry-quit)
 add_test(NAME rom_picker_exe_fallback COMMAND test_rom_picker exe-fallback)
 add_test(NAME rom_picker_working_before_exe COMMAND test_rom_picker working-before-exe)
+add_test(NAME rom_picker_explicit_invalid_no_dialog COMMAND test_rom_picker explicit-invalid-no-dialog)
 set_tests_properties(rom_picker_init_failure rom_picker_open_failure rom_picker_prompt_failure PROPERTIES
     PASS_REGULAR_EXPRESSION "\\[rom\\] Native ROM picker failed")
 

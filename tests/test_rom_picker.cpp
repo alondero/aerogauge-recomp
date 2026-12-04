@@ -233,6 +233,17 @@ int main(int argc, char** argv) {
         const auto result = aero::rom::select_startup_rom({}, usa, nullptr, false, fixture.executable);
         assert(result.region == aero::rom::Region::USA);
         assert((selected_paths == std::vector<std::filesystem::path>{working_rom}));
+    } else if (mode == "explicit-invalid-no-dialog") {
+        reset_dialogs();
+        const auto fixture = make_fixture(base, "explicit-invalid-no-dialog");
+        config_path = fixture.root / "config";
+        std::filesystem::create_directories(config_path);
+        std::filesystem::current_path(fixture.working);
+        const auto missing = fixture.working / "missing.rom";
+        const auto result = aero::rom::select_startup_rom(missing, usa, nullptr, true);
+        assert(!result.region && !result.cancelled);
+        assert(result.error.find("Cannot read the ROM file") != std::string::npos);
+        assert(messages == 0 && prompts.empty() && opens == 0);
     } else {
         assert(false && "unknown picker test mode");
     }

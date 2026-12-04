@@ -41,9 +41,8 @@ foreach ($repeat in 1..$Repeats) {
     foreach ($scenario in @('baseline','updated','low-power')) {
         $runRoot = Join-Path $outputRoot ("perf-$scenario-$repeat-" + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
-        # Portable mode has precedence over LOCALAPPDATA. Use our own working
-        # directory and marker so an existing portable player profile is safe.
-        [IO.File]::WriteAllText((Join-Path $runRoot 'portable.txt'), '')
+        # Keep this measurement's files in its own data directory so an existing
+        # player profile is safe.
         $config = @{ window_width=1600; window_height=900; full_track=$true; draw_distance_scale=100; developer_mode=$false }
         if ($scenario -eq 'low-power') {
             $config.res_option='Original'; $config.ds_option=1; $config.msaa_option='None'
@@ -54,7 +53,7 @@ foreach ($repeat in 1..$Repeats) {
         $ps = [Diagnostics.ProcessStartInfo]::new()
         $ps.FileName = if ($scenario -eq 'baseline') { $BaselineExe } else { $Exe }
         $ps.WorkingDirectory = $runRoot
-        $ps.Arguments = '"' + $romPath + '"'
+        $ps.Arguments = '"--data" "' + $runRoot + '" "' + $romPath + '"'
         $ps.UseShellExecute = $false
         $ps.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
         $ps.RedirectStandardError = $true

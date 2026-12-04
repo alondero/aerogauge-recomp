@@ -135,8 +135,8 @@ Checks, in order:
 3. `html_url` ends with `releases/tag/<version>` (NOT `untagged-<id>`)
 4. `isDraft: false`, `isPrerelease: false`
 5. All expected assets uploaded
-   (`aerogauge-recomp-linux-x64.zip`, `aerogauge-recomp-linux-arm64.zip`,
-   `aerogauge-recomp-windows-x64.zip`, and `aerogauge-recomp-android-arm64.apk`)
+   (the versioned `linux-x64.tar.gz`, `linux-arm64.tar.gz`,
+   `windows-x64.zip`, and `android-arm64.apk` files)
 
 If any check fails, prints a diagnostic and exits non-zero. Common failures:
 

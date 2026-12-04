@@ -15,7 +15,6 @@ import tempfile
 def run(exe, rom, region, order=1, course=None):
     with tempfile.TemporaryDirectory(prefix="aero-region-") as directory:
         root = Path(directory)
-        (root / "portable.txt").touch()
         data = rom.read_bytes()
         assert data[:4] == bytes.fromhex("80371240"), "Supply normalized .z64 test inputs"
         if order != 1:
@@ -41,7 +40,7 @@ def run(exe, rom, region, order=1, course=None):
                                           5, 0 if region == "jp" else 1, 0))
             env["AERO_STATE_LOAD"] = str(state)
             env["AERO_STATE_LOAD_SCENE"] = "5"
-        result = subprocess.run([str(exe), str(path)], cwd=root, env=env,
+        result = subprocess.run([str(exe), "--data", str(root), str(path)], cwd=root, env=env,
                                 capture_output=True, text=True, errors="replace", timeout=90)
         log = result.stdout + result.stderr
         expected = "Japan Rev A" if region == "jp" else "USA"

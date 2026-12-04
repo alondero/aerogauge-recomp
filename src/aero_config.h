@@ -19,8 +19,8 @@ namespace aero {
 namespace config {
 
 // Per-user persistent data directory (created on demand). Same folder as
-// RT64 logs — see aero_paths.h. portable.txt in the working directory keeps
-// everything local.
+// RT64 logs — see aero_paths.h. portable.txt beside the executable keeps
+// normal player data in its recompdata folder instead.
 //   Windows: %LOCALAPPDATA%\AeroGaugeRecomp
 //   else:    $XDG_CONFIG_HOME/AeroGaugeRecomp (or ~/.config/AeroGaugeRecomp)
 std::filesystem::path app_config_dir();

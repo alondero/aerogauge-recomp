@@ -160,8 +160,9 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
     if (!result.region && !result.cancelled) {
         AERO_LOG_WARN("rom", "%s\n", result.error.c_str());
 #if !defined(__ANDROID__)
-        if (interactive && !picker_failed) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Unable to load AeroGauge ROM",
-                                                 result.error.c_str(), nullptr);
+        if (interactive && !picker_failed && !explicit_path)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Unable to load AeroGauge ROM",
+                                     result.error.c_str(), nullptr);
 #endif
     }
     return result;

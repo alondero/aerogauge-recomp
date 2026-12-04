@@ -54,6 +54,7 @@
 #endif
 #include "aero_rt64.h"
 #include "aero_audio.h"
+#include "aero_cli.h"
 #include "aero_config.h"
 #include "aero_mods.h"
 #include "aero_menu.h"
@@ -984,20 +985,69 @@ static ultramodern::input::connected_device_info_t input_device_info(int control
     return { Device::None, Pak::None };
 }
 
-// The ROM path is the first argument that belongs to the port. The logger
-// owns the switch vocabulary and reports where its own arguments end, so the
-// two parsers cannot drift apart: a logging switch this function did not know
-// about used to become a bogus ROM path.
-static const char* rom_path_argument(int argc, char** argv) {
-    const int index = aero_log_first_free_argument();
-    if (index < 1 || index >= argc) return nullptr;
-    return argv[index];
-}
-
 static int application_main(int argc, char** argv) {
 #if defined(__ANDROID__)
     if (!aero::android::initialize()) return 2;
 #endif
+#if defined(_WIN32)
+    // SDL2main normally performs this when it owns WinMain. This target owns
+    // WinMain because it is a GUI-subsystem executable.
+    SDL_SetMainReady();
+#endif
+    const auto cli = aero::cli::parse(argc, argv);
+    if (!cli.error.empty()) {
+        std::fprintf(stderr, "[error] [cli] %s\n", cli.error.c_str());
+        return 2;
+    }
+
+    std::optional<std::filesystem::path> executable_dir;
+#if !defined(__ANDROID__)
+    if (char* base_path = SDL_GetBasePath(); base_path != nullptr) {
+        if (const auto parsed = aero::paths::from_utf8(base_path)) executable_dir = *parsed;
+        SDL_free(base_path);
+    }
+#endif
+
+    std::optional<std::filesystem::path> rom_path;
+    if (cli.rom_path) {
+        rom_path = aero::paths::from_utf8(*cli.rom_path);
+        if (!rom_path) {
+            std::fprintf(stderr, "[error] [cli] --rom path cannot be represented on this system\n");
+            return 2;
+        }
+    }
+
+    const auto cli_data_override = aero::cli::data_override(cli, std::getenv("RECOMPLAUNCHER_DATA"));
+    const char* data_argument = cli_data_override ? cli_data_override->path.c_str() : nullptr;
+    const char* data_source = cli_data_override && cli_data_override->source == aero::cli::DataSource::CommandLine
+        ? "--data"
+        : "RECOMPLAUNCHER_DATA";
+    std::optional<std::filesystem::path> data_override;
+    if (data_argument != nullptr) {
+        auto parsed = aero::paths::from_utf8(data_argument);
+        if (!parsed) {
+            std::fprintf(stderr, "[error] [cli] %s path cannot be represented on this system\n", data_source);
+            return 2;
+        }
+        std::error_code absolute_error;
+        auto absolute = std::filesystem::absolute(*parsed, absolute_error);
+        if (absolute_error) {
+            std::fprintf(stderr, "[error] [cli] %s directory cannot be resolved: %s\n",
+                         data_source, absolute_error.message().c_str());
+            return 2;
+        }
+        parsed = std::move(absolute);
+        std::error_code create_error;
+        std::filesystem::create_directories(*parsed, create_error);
+        if (create_error) {
+            std::fprintf(stderr, "[error] [cli] %s directory cannot be created: %s\n",
+                         data_source, create_error.message().c_str());
+            return 2;
+        }
+        data_override = std::move(*parsed);
+    }
+    aero::paths::configure_data_root(data_override, executable_dir);
+
     // Parse and initialise logging before any startup path can emit a message.
     // The Windows target is GUI-subsystem, so --console is responsible for
     // attaching or allocating the live stderr sink.
@@ -1009,11 +1059,6 @@ static int application_main(int argc, char** argv) {
         return 2;
     }
     (void)aero_log_initialize();
-#if defined(_WIN32)
-    // SDL2main normally performs this when it owns WinMain. This target owns
-    // WinMain because it is a GUI-subsystem executable.
-    SDL_SetMainReady();
-#endif
     // Deterministic lighting self-test: no ROM, no runtime -- exercises the swrender
     // light-decode + Lambert path on a synthetic display list and exits.
     if (std::getenv("AERO_LIGHTING_SELFTEST")) {
@@ -1080,22 +1125,13 @@ static int application_main(int argc, char** argv) {
     recomp::register_game(japan_game);
 #endif
 
-    const char* rom_argument = rom_path_argument(argc, argv);
-    std::optional<std::filesystem::path> executable_dir;
 #if !defined(__ANDROID__)
-    if (char* base_path = SDL_GetBasePath(); base_path != nullptr) {
-        if (const auto parsed = aero::paths::from_utf8(base_path)) executable_dir = *parsed;
-        SDL_free(base_path);
-    }
     const bool interactive_rom_setup = aero_rt64::enabled();
 #else
     constexpr bool interactive_rom_setup = false;
 #endif
     const auto selected_rom = aero::rom::select_startup_rom(
-        rom_argument != nullptr
-            ? std::optional<std::filesystem::path>(
-                  std::filesystem::path(reinterpret_cast<const char8_t*>(rom_argument)))
-            : std::nullopt,
+        rom_path,
         game,
 #ifdef AERO_JAPAN_SUPPORT
         &japan_game,

@@ -260,20 +260,17 @@ def check_release_assets() -> list[str]:
     expected = set(re.findall(r'"([^"]+)"', block.group(1)))
 
     workflow_text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
-    create = re.search(
-        r"gh release create(.*?)(?=\n[ \t]*(?:--|\$))", workflow_text, re.DOTALL
-    )
-    if not create:
-        return [
-            f"{RELEASE_WORKFLOW.relative_to(ROOT)}: 'gh release create' "
-            "asset list not found"
-        ]
+    # Release assets are versioned for launcher compatibility. The release job
+    # selects the exact artifact files with globs because the workflow input's
+    # leading "v" is stripped at package time. Compare those globs with the
+    # verifier's Bash variable form after normalizing both to '*'.
     uploaded = {
         PurePosixPath(token).name
         for token in re.findall(
-            r"^[ \t]*(artifacts/\S+)", create.group(1), flags=re.MULTILINE
+            r"(?<![\w./-])(artifacts/\S*aerogauge-recomp-[^\s)]+)", workflow_text
         )
     }
+    expected = {name.replace("${VERSION_NO_V}", "*") for name in expected}
 
     errors: list[str] = []
     for name in sorted(expected - uploaded):

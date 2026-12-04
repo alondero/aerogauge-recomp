@@ -22,6 +22,12 @@ add_executable(test_rom_startup tests/test_rom_startup.cpp)
 target_include_directories(test_rom_startup PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME rom_startup COMMAND test_rom_startup)
 
+# Launcher command-line parsing is dependency-free so the exact --rom/--data
+# contract stays pinned on every host compiler.
+add_executable(test_launcher_cli tests/test_launcher_cli.cpp)
+target_include_directories(test_launcher_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME launcher_cli COMMAND test_launcher_cli)
+
 add_executable(test_input_cadence tests/test_input_cadence.cpp)
 target_include_directories(test_input_cadence PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME input_cadence COMMAND test_input_cadence)
