@@ -60,7 +60,8 @@ def main():
     parser.add_argument("--affinities", nargs="+", default=["5", "55"], metavar="HEX")
     parser.add_argument("--workers", nargs="+", default=["auto"], metavar="R,U,T|auto")
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--max-vis", type=int, default=2580)
+    # Low-core runs reach the live race later; 3600 VIs keeps a warm window.
+    parser.add_argument("--max-vis", type=int, default=3600)
     parser.add_argument("--cold", action="store_true",
                         help="give each run an empty NVIDIA OpenGL/Vulkan shader cache")
     args = parser.parse_args()
