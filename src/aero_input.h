@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 
 // Host input math shared by src/main.cpp (the SDL sampler and the runtime input callback) and
 // its host test, tests/test_input_scaling.cpp.
@@ -117,6 +118,63 @@ static inline int8_t aero_input_snapshot_stick_x(uint32_t snapshot) {
 
 static inline int8_t aero_input_snapshot_stick_y(uint32_t snapshot) {
     return (int8_t)((snapshot >> AERO_INPUT_SNAPSHOT_STICK_Y_SHIFT) & 0xFFu);
+}
+
+struct AeroInputScriptEvent {
+    int vi;
+    uint8_t controller;
+    uint16_t buttons;
+    int8_t stick_x;
+    int8_t stick_y;
+};
+
+// One comma-separated AERO_INPUT_SCRIPT item: VI[@CONTROLLER]:BTNHEX or
+// VI[@CONTROLLER]:BTNHEX:SX:SY. The controller defaults to zero.
+// Button fields are hexadecimal OS_CONT masks; stick fields are signed decimal N64 units.
+static inline bool aero_input_parse_script_event(const char* text, AeroInputScriptEvent* event) {
+    if (text == nullptr || event == nullptr || *text == '\0') return false;
+    char* end = nullptr;
+    const long vi = std::strtol(text, &end, 10);
+    if (end == text || vi < 0 || vi > 0x7FFFFFFF) return false;
+    long controller = 0;
+    if (*end == '@') {
+        const char* controller_start = end + 1;
+        controller = std::strtol(controller_start, &end, 10);
+        if (end == controller_start || controller < 0 || controller > 3) return false;
+    }
+    if (*end != ':') return false;
+    const char* buttons_start = end + 1;
+    const unsigned long buttons = std::strtoul(buttons_start, &end, 16);
+    if (end == buttons_start || buttons > 0xFFFFul) return false;
+    long sx = 0;
+    long sy = 0;
+    if (*end != '\0') {
+        if (*end != ':') return false;
+        const char* sx_start = end + 1;
+        sx = std::strtol(sx_start, &end, 10);
+        if (end == sx_start || *end != ':') return false;
+        const char* sy_start = end + 1;
+        sy = std::strtol(sy_start, &end, 10);
+        if (end == sy_start || *end != '\0') return false;
+    }
+    if (sx < -127 || sx > 127 || sy < -127 || sy > 127) return false;
+    *event = {(int)vi, (uint8_t)controller, (uint16_t)buttons, (int8_t)sx, (int8_t)sy};
+    return true;
+}
+
+// Return the latest scripted state at or before VI. Events are sorted by VI; when duplicate
+// VIs exist, the later event in the array wins.
+static inline bool aero_input_script_state(int vi, int controller, const AeroInputScriptEvent* events,
+                                           size_t count, AeroInputScriptEvent* state) {
+    bool found = false;
+    for (size_t i = 0; i < count; ++i) {
+        if (events[i].controller == controller && events[i].vi <= vi &&
+            (!found || events[i].vi >= state->vi)) {
+            *state = events[i];
+            found = true;
+        }
+    }
+    return found;
 }
 
 // AERO_INPUT_PULSE=BTNHEX:PERIOD:DUTY[:STARTVI[:COUNT]] window test. A held mask is one edge

@@ -175,6 +175,49 @@ void check_pulse_window() {
     assert(!aero_input_pulse_active(100, 0, 6, 100, 0));
 }
 
+void check_input_script_events() {
+    AeroInputScriptEvent event{};
+    assert(aero_input_parse_script_event("260:1000", &event));
+    assert(event.vi == 260 && event.controller == 0 && event.buttons == 0x1000 && event.stick_x == 0 && event.stick_y == 0);
+
+    assert(aero_input_parse_script_event("261@1:8000", &event));
+    assert(event.vi == 261 && event.controller == 1 && event.buttons == 0x8000);
+
+    assert(aero_input_parse_script_event("300:0400:0:-80", &event));
+    assert(event.vi == 300 && event.buttons == 0x0400 && event.stick_x == 0 && event.stick_y == -80);
+
+    assert(!aero_input_parse_script_event("", &event));
+    assert(!aero_input_parse_script_event("300", &event));
+    assert(!aero_input_parse_script_event("-1:1000", &event));
+    assert(!aero_input_parse_script_event("300:10000", &event));
+    assert(!aero_input_parse_script_event("300:1000:0:-128", &event));
+    assert(!aero_input_parse_script_event("300:1000:0:0:0", &event));
+    assert(!aero_input_parse_script_event("300@4:1000", &event));
+    assert(!aero_input_parse_script_event("300@x:1000", &event));
+    assert(!aero_input_parse_script_event("300@:1000", &event));
+    assert(!aero_input_parse_script_event("300:", &event));
+    assert(!aero_input_parse_script_event("300:1000::0", &event));
+    assert(!aero_input_parse_script_event("300:1000:0:", &event));
+
+    const AeroInputScriptEvent events[] = {
+        {260, 0, 0x1000, 0, 0},
+        {266, 0, 0x0000, 0, 0},
+        {300, 0, 0x0000, 0, -80},
+        {270, 1, 0x8000, 0, 0},
+    };
+    AeroInputScriptEvent state{};
+    assert(!aero_input_script_state(259, 0, events, 4, &state));
+    assert(aero_input_script_state(260, 0, events, 4, &state));
+    assert(state.buttons == 0x1000);
+    assert(aero_input_script_state(299, 0, events, 4, &state));
+    assert(state.buttons == 0 && state.stick_y == 0);
+    assert(aero_input_script_state(400, 0, events, 4, &state));
+    assert(state.buttons == 0 && state.stick_y == -80);
+    assert(!aero_input_script_state(269, 1, events, 4, &state));
+    assert(aero_input_script_state(400, 1, events, 4, &state));
+    assert(state.buttons == 0x8000);
+}
+
 } // namespace
 
 int main() {
@@ -188,6 +231,7 @@ int main() {
     check_sample_input_merge();
     check_snapshot_handoff();
     check_pulse_window();
+    check_input_script_events();
     std::printf("PASS: host stick mapping round-trips through convert_to_n64_range; "
                 "full deflection clears the ROM menu threshold (%d raw)\n",
                 kRomMenuRawMinimum);

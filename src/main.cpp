@@ -648,6 +648,10 @@ static std::atomic<uint64_t> g_after_input_packed{UINT64_MAX};
 static uint16_t g_pulse_buttons = 0;
 static int      g_pulse_period = 0, g_pulse_duty = 0, g_pulse_start = 0;
 static int      g_pulse_count = 0;   // optional 5th field: stop after N pulses (0 = unlimited)
+// AERO_INPUT_SCRIPT is a comma-separated sequence of VI:BTNHEX[:SX:SY] states.
+// Unlike the pulse helper it can change masks and stick directions over time, so tests can
+// drive the original menu flow instead of inventing menu or race-state stores.
+static std::vector<AeroInputScriptEvent> g_input_script;
 static std::array<std::atomic<uint32_t>, 2> g_input_snapshot{};
 // Events outside RecompFrontend's generic input contract remain port
 // responsibilities. Filtering them before they enter the queue preserves the
@@ -973,6 +977,13 @@ static bool input_get_input(int controller_num, uint16_t* buttons, float* x, flo
     int8_t sy = aero_input_snapshot_stick_y(snapshot);
     if (sx == 0) sx = held_sx;
     if (sy == 0) sy = held_sy;
+    AeroInputScriptEvent script_event{};
+    if (controller_num >= 0 && controller_num < 4 &&
+        aero_input_script_state(vi, controller_num, g_input_script.data(), g_input_script.size(), &script_event)) {
+        b = script_event.buttons;
+        sx = script_event.stick_x;
+        sy = script_event.stick_y;
+    }
     if (buttons) *buttons = b;
     if (x) *x = aero_n64_stick_to_normalized(sx);
     if (y) *y = aero_n64_stick_to_normalized(sy);
@@ -1268,6 +1279,38 @@ static int application_main(int argc, char** argv) {
         if (end && *end == ':') g_pulse_count  = (int)std::strtol(end + 1, nullptr, 10);
         AERO_LOG_DEBUG("probe", "input pulse: btn=%04x period=%d duty=%d start=%d count=%d\n",
                      g_pulse_buttons, g_pulse_period, g_pulse_duty, g_pulse_start, g_pulse_count);
+    }
+    if (const char* script = std::getenv("AERO_INPUT_SCRIPT")) {
+        // Comma-separated VI:BTNHEX[:SX:SY]. Later states persist until the next event;
+        // include a zero-mask event to end a button press. Example: 260:1000,266:0 taps START.
+        g_input_script.clear();
+        bool valid = true;
+        std::string text(script);
+        size_t begin = 0;
+        while (begin <= text.size()) {
+            const size_t comma = text.find(',', begin);
+            const size_t end = comma == std::string::npos ? text.size() : comma;
+            const std::string token = text.substr(begin, end - begin);
+            AeroInputScriptEvent event{};
+            if (!aero_input_parse_script_event(token.c_str(), &event)) {
+                valid = false;
+                break;
+            }
+            g_input_script.push_back(event);
+            if (comma == std::string::npos) break;
+            begin = comma + 1;
+        }
+        if (!valid || g_input_script.empty() || g_input_script.size() > 128) {
+            AERO_LOG_WARN("probe", "ignoring malformed AERO_INPUT_SCRIPT=%s\n", script);
+            g_input_script.clear();
+        } else {
+            std::stable_sort(g_input_script.begin(), g_input_script.end(),
+                             [](const AeroInputScriptEvent& a, const AeroInputScriptEvent& b) {
+                                 return a.vi < b.vi;
+                             });
+            AERO_LOG_DEBUG("probe", "input script: %zu events, vi %d..%d\n",
+                           g_input_script.size(), g_input_script.front().vi, g_input_script.back().vi);
+        }
     }
     cfg.input_callbacks.poll_input = input_poll_stub;
     cfg.input_callbacks.get_input = input_get_input;
