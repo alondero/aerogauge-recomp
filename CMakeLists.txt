@@ -380,7 +380,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_test(NAME renderer_platform_regressions
         COMMAND ${Python3_EXECUTABLE} -B -m unittest
             tests.test_android_resolution_limit tests.test_rt64_frame_matching
-            tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_vulkan_swapchain
+            tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_rt64_worker_budget
+            tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order
+            tests.test_vulkan_swapchain
             tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds
             tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle
             tests.test_android_sdl_surface tests.test_frontend_event_batch
@@ -862,6 +864,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         # outside an MSYS/MinGW shell.
         target_link_options(aerogauge_modern PRIVATE -static-libgcc -static-libstdc++
             -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic)
+        # MinGW-w64 frees a std::thread's emulated TLS before its thread_local
+        # destructors run (GCC bug 80816). Route every registration through
+        # src/aero_thread_exit.c so they run first; tests.test_thread_exit_order.
+        if(MINGW)
+            target_sources(aerogauge_modern PRIVATE src/aero_thread_exit.c)
+            target_link_options(aerogauge_modern PRIVATE -Wl,--wrap=__cxa_thread_atexit)
+        endif()
         set(RT64_DXC_BIN ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/dxc/bin/x64)
         add_custom_command(TARGET aerogauge_modern POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different

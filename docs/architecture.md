@@ -263,6 +263,13 @@ handshake between the two, and it runs in four phases:
    teardown. The SDL window and the audio device belong to the port and are
    released by the port once the runtime teardown has returned.
 
+Joining threads lets each one run its `thread_local` destructors. The MinGW
+build links src/aero_thread_exit.c with `-Wl,--wrap=__cxa_thread_atexit` so
+those destructors run before GCC's emulated thread storage is released (GCC
+bug 80816); without it, phases 3 and 4 corrupted the heap. RT64's worker
+threads publish their run flags before starting and clear them under the
+mutex they wait on (patch 0064), so every join in phase 3 wakes its thread.
+
 The runtime never decides how long a shutdown may take. The port owns the
 deadline, and a join that does not finish in time means the guest threads are
 still running, so RDRAM and the device resources must not be released. That

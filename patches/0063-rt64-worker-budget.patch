@@ -1,0 +1,73 @@
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+index 785de27..c36b061 100644
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -61,6 +61,18 @@ namespace RT64 {
+         return vi;
+     }
+ 
++    // Worker counts
++
++    ApplicationWorkerCounts resolveApplicationWorkerCounts(uint32_t threadsAvailable, const ApplicationConfiguration &config) {
++        // Estimate the amount of shader compiler threads by trying to use about half of the system's available threads.
++        // We need the ubershader pipelines done as soon as possible, so we use a different thread count that demands more of the system.
++        ApplicationWorkerCounts counts;
++        counts.rasterShaderThreads = (config.rasterShaderThreads > 0) ? config.rasterShaderThreads : std::max(threadsAvailable / 2U, 1U);
++        counts.ubershaderThreads = (config.ubershaderThreads > 0) ? config.ubershaderThreads : uint32_t(std::max(int(threadsAvailable) - 2, 1));
++        counts.textureStreamThreads = (config.textureStreamThreads > 0) ? config.textureStreamThreads : std::max(threadsAvailable / 4U, 1U);
++        return counts;
++    }
++
+     // Application
+ 
+     Application::Application(const Core &core, const ApplicationConfiguration &appConfig) {
+@@ -348,11 +360,8 @@ namespace RT64 {
+         shaderLibrary->setupMultisamplingShaders(renderInterface.get(), device.get(), multisampling);
+ 
+         // Create the shader caches.
+-        // Estimate the amount of shader compiler threads by trying to use about half of the system's available threads.
+-        // We need the ubershader pipelines done as soon as possible, so we use a different thread count that demands more of the system.
+-        const uint32_t rasterShaderThreads = std::max(threadsAvailable / 2U, 1U);
+-        const uint32_t ubershaderThreads = uint32_t(std::max(int(threadsAvailable) - 2, 1));
+-        rasterShaderCache = std::make_unique<RasterShaderCache>(rasterShaderThreads, ubershaderThreads);
++        const ApplicationWorkerCounts workerCounts = resolveApplicationWorkerCounts(threadsAvailable, appConfig);
++        rasterShaderCache = std::make_unique<RasterShaderCache>(workerCounts.rasterShaderThreads, workerCounts.ubershaderThreads);
+         rasterShaderCache->setup(device.get(), renderInterface->getCapabilities().shaderFormat, shaderLibrary.get(), multisampling);
+ 
+ #   if RT_ENABLED
+@@ -362,8 +371,7 @@ namespace RT64 {
+ #   endif
+ 
+         // Create the texture cache.
+-        const uint32_t textureCacheThreads = std::max(threadsAvailable / 4U, 1U);
+-        textureCache = std::make_unique<TextureCache>(textureDirectWorker.get(), textureCopyWorker.get(), textureCacheThreads, shaderLibrary.get());
++        textureCache = std::make_unique<TextureCache>(textureDirectWorker.get(), textureCopyWorker.get(), workerCounts.textureStreamThreads, shaderLibrary.get());
+ 
+         // Compute the approximate pool for texture replacements from the dedicated video memory.
+         const uint64_t MinimumTexturePoolSize = 512 * 1024 * 1024;
+diff --git a/src/hle/rt64_application.h b/src/hle/rt64_application.h
+index 6c83fe0..92a9a99 100644
+--- a/src/hle/rt64_application.h
++++ b/src/hle/rt64_application.h
+@@ -40,8 +40,21 @@ namespace RT64 {
+         std::filesystem::path dataPath;
+         bool detectDataPath = true;
+         bool useConfigurationFile = true;
++
++        // Background worker counts chosen by the host. Zero keeps RT64's automatic count.
++        uint32_t rasterShaderThreads = 0;
++        uint32_t ubershaderThreads = 0;
++        uint32_t textureStreamThreads = 0;
++    };
++
++    struct ApplicationWorkerCounts {
++        uint32_t rasterShaderThreads = 1;
++        uint32_t ubershaderThreads = 1;
++        uint32_t textureStreamThreads = 1;
+     };
+ 
++    ApplicationWorkerCounts resolveApplicationWorkerCounts(uint32_t threadsAvailable, const ApplicationConfiguration &config);
++
+     struct Application : public ApplicationWindow::Listener {
+         enum class SetupResult {
+             Success,

@@ -13,7 +13,7 @@ entry. GPU-bound and CPU-bound systems can need different priorities.
 | 3 | Bypass unchanged HUD processing | At effective 4:3, skip matrix scanning and the retag pass's scratch copy, rewrite and inserted commands. Re-evaluate live aspect each frame. | Implemented; hud_messages regression |
 | 4 | Cull full-course geometry conservatively | Use verified visibility or conservative bounds between the original three zones and all-course submission; preserve scenery and transparent order in both regions and split screen. | [Issue #80](https://github.com/alondero/aerogauge-recomp/issues/80) |
 | 5 | Remove idle millisecond wakeups | Implemented: runtime main/graphics loop timeouts now use event/deadline waits while preserving input, shutdown, VI and audio completion. System CPU/power measurement remains required. | [Issue #81](https://github.com/alondero/aerogauge-recomp/issues/81) |
-| 6 | Budget renderer workers on low-core CPUs | Measure concurrent shader, ubershader and texture workers competing with game/audio threads; choose counts from evidence about overlapping work. | [Issue #82](https://github.com/alondero/aerogauge-recomp/issues/82) |
+| 6 | Budget renderer workers on low-core CPUs | Measure concurrent shader, ubershader and texture workers competing with game/audio threads; choose counts from evidence about overlapping work. | Measured; counts unchanged, `AERO_RT64_WORKERS` override, Vulkan startup abort fixed. See [Renderer worker budget](#renderer-worker-budget-issue-82) |
 | 7 | Reuse compiled shaders and pipelines | Measure cold/warm driver caching first; persist remaining expensive compilation with correct backend/device/version/option invalidation. Target startup and first-lap stutter. | [Issue #83](https://github.com/alondero/aerogauge-recomp/issues/83) |
 | 8 | Replace proven translated SDK hotspots | Profile first, then verify regional SDK math/memory identities and guest ABI. Native replacements need differential checks for endian, overlap and numerical behavior. | [Issue #84](https://github.com/alondero/aerogauge-recomp/issues/84) |
 | 9 | Tune generated-code builds with PGO/selective LTO | Train on representative tracks and measure CPU/cache/code-size gains. Preserve CPU baselines, precise math and distinct patchable code-mod entry addresses. | [Issue #85](https://github.com/alondero/aerogauge-recomp/issues/85) |
@@ -105,6 +105,141 @@ All seven follow-up issues include concrete source evidence, ownership,
 acceptance cases and the measurements needed before claiming a gain. Runtime
 and renderer changes require reproducible dependency patches and an upstream
 comparison. Generated C/C++ and ROM data must remain outside commits.
+
+## Renderer worker budget (issue #82)
+
+RT64 starts three background pools in `Application::setup`. Specialized
+(raster) shader compilers get half the logical CPUs at idle priority.
+Ubershader pipeline threads get all but two, capped at eight pipelines; they
+exit once the pipelines exist, and the first frame waits for them. Texture
+stream threads get a quarter at low priority and only work for texture
+packs. Each count has a floor of one. Two logical CPUs therefore get 1/1/1
+and four get 2/2/1, so the automatic counts are already at their minimum on
+the smallest CPUs. Thread priorities are a no-op on Linux, where the
+"idle" compilers compete equally with game threads.
+
+Patch 0063 lets the host choose each count, with zero keeping RT64's
+formula. The port exposes it only as `AERO_RT64_WORKERS=raster,uber,texture`
+for measurement, logs the created pools, and with `AERO_HARNESS_LOG=1` logs
+the shader and texture queues once a second.
+
+### Method
+
+Measured on 7 December 2026 with an AMD Ryzen 9 3900X (12 cores, 24 logical),
+NVIDIA RTX 3080, a 120 Hz display, Windows 11 Pro build 28120, GCC 15.2.0
+MinGW-Builds posix-seh, and the USA ROM (XXH3-64 89ea0690f3e22201). Pins:
+RT64 f0728a2, Plume 51b1ad4, N64ModernRuntime cdf5abb, RecompFrontend
+b1a1477, plus this branch's patch series. Each run used an isolated data
+directory, 1600x900 windowed Expand with the 16:9 HUD clamp, full track and
+draw distance 100, the CANYON RUSH warp, and 3,600 guest vertical interrupts
+(VIs). Process affinity masks 5 and 55 select two and four physical cores,
+applied before the game's first instruction so RT64 sizes its pools for that
+CPU. Budgets were automatic, 1,1,1 and 0,4,0 (four ubershader threads),
+three interleaved repeats per cell on Direct3D 12 and Vulkan. Cold Vulkan runs
+gave the NVIDIA driver an empty pipeline cache each time. Direct3D 12 runs
+are always driver-warm because its cache has no per-process override.
+[Testing](testing.md#frame-pacing) lists the commands.
+
+### Results
+
+The pools were created with the predicted counts in every run. This matrix
+ran before patch 0064, so some specialized-shader compilers exited early
+(see below). Medians:
+
+| Backend, CPU, budget | First present (s) | Max shaders queued | Audio rebuffers per run | Process CPU (s) |
+| --- | --- | --- | --- | --- |
+| D3D12, 2 cores, auto (1/1/1) | 1.43 | 20 | 0, 6, 0 | 54.7 |
+| D3D12, 2 cores, 0,4,0 | 1.35 | 22 | 0, 0 | 65.1 |
+| D3D12, 4 cores, auto (2/2/1) | 1.74 | 22 | 0, 1 | 75.4 |
+| D3D12, 4 cores, 1,1,1 | 1.42 | 27 | 0, 0, 0 | 70.2 |
+| D3D12, 24 logical, auto | 1.52 | 0 | 0, 1, 0 | 83.3 |
+| Vulkan, 2 cores, auto (1/1/1) | 2.11 | 7 | 3, 0, 0 | 66.8 |
+| Vulkan, 2 cores, 0,4,0 | 1.98 | 2 | 4, 0, 0 | 67.7 |
+| Vulkan, 4 cores, auto (2/2/1) | 1.79 | 0 | 1, 0, 0 | 74.3 |
+| Vulkan, 4 cores, 1,1,1 | 2.60 | 19 | 10, 0, 0 | 71.1 |
+| Vulkan, 24 logical, auto | 1.61 | 0 | 0, 0, 1 | 77.1 |
+| Vulkan cold, 2 cores, auto | 7.22 | 19 | 55, 1, 3 | 53.8 |
+| Vulkan cold, 2 cores, 0,4,0 | 5.91 | 20 | 10, 5, 3 | 54.5 |
+| Vulkan cold, 4 cores, auto | 6.11 | 19 | 1, 2, 1 | 69.2 |
+| Vulkan cold, 4 cores, 0,4,0 | 4.40 | 18 | 0, 0, 1 | 71.3 |
+
+Two-core 1,1,1 cells equal automatic and are omitted. All specialized shaders
+for the race were ready before the live race in most runs. The longest
+two-core Direct3D 12 tail finished 9 seconds into the race while
+ubershaders drew, without a rebuffer during racing. Time to the live race
+was bimodal in every cell, including the full machine: about 15.5 s with 35
+shaders, or about 30 s with 42 shaders. Every cold run took the slower route.
+That split follows the game's warp sequence, not the worker budget.
+
+Warm display-interval p95 was 8.4 to 9.3 ms in most cleanly presented cells,
+the 120 Hz refresh. Run-to-run p99 swung between 8.5 and 35 ms within the same
+cell, so it does not rank the budgets. Frame times from runs that Windows
+composed instead of flipping independently were excluded: each dropped
+thousands of presents, and every full-machine run fell into that state.
+Unrelated test suites were also running on the machine. A Direct3D 12 run
+in two cells ended silently after 40 s (exit codes -1 and 1) with no crash
+report, and was not reproduced.
+
+After patches 0064 and the thread-exit shim, the warm automatic and 1,1,1
+cells were rerun on both backends with two and four cores (24 runs). In the
+first two rounds every run built all 35 or 42 shaders, the last within
+10 s of the live race. The third round coincided with outside load (process
+CPU fell by about a third): the idle-priority compilers yielded, and one
+two-core Direct3D 12 run had built only 12 of its 35 shaders when the
+capture ended, while ubershaders drew and audio did not rebuffer. One four-core run
+in that round rebuffered 85 times. Pool sizes still did not separate the
+cells.
+
+### Conclusion
+
+The data does not justify a different default. Small CPUs already get one
+worker per pool, warm shader work clears within about 10 s of the race on
+an otherwise idle machine, and no budget changed race audio. Under outside
+load the idle-priority compilers fall behind instead of the game. The only consistent signal is
+cold Vulkan startup: four ubershader threads reached the first present
+1.3 to 1.7 s sooner than the automatic one or two, on a once-per-driver-cache
+cost that issue #83's pipeline reuse would remove. Three repeats with this
+much variance are not enough to change RT64's formula, so the override
+remains a measurement tool.
+
+The measurement found two thread-lifecycle defects instead.
+
+On Windows, a `std::thread` built with MinGW-w64 winpthreads frees GCC's
+emulated thread storage before its `thread_local` destructors run ([GCC bug
+80816](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=80816)), so every thread
+that exits destroys its `thread_local` objects in freed memory. RT64's
+ubershader threads exit during renderer setup while Plume's Vulkan pipeline
+creation keeps nine `thread_local` vectors on them: 10 of 36 short windowed
+Vulkan starts at the automatic counts aborted with heap corruption
+(0xC0000374), 3 of 12 on two cores, 1 of 12 on four and 6 of 12 on all 24
+logical CPUs, and 8 of 8 on two cores with four ubershader threads. The
+window-close shutdown joins RT64, Plume, runtime and port threads that hold
+more of them; on `main` 1 of 20 closes corrupted the heap. The MinGW link now
+routes `__cxa_thread_atexit` through src/aero_thread_exit.c, which runs each
+thread's destructors from a winpthreads key released before the storage key.
+Afterwards 0 of 20 full-machine and 0 of 12 two-core Vulkan starts aborted.
+Direct3D 12 starts were unaffected, and Linux uses native thread storage.
+
+RT64's specialized-shader compilers set their run flag inside the thread
+while the constructor cleared it after starting the thread. A compiler that
+started first compiled one shader and exited; at shutdown 8 of 12 compilers
+were already gone, and a one-compiler run (`D3D12-a55-w1_1_1-r1`) ended with
+one shader built and 34 queued, drawing with ubershaders throughout. With
+one compiler, as on two logical CPUs, that race decides whether specialized
+shaders are ever built. The compilers, texture stream threads and texture
+upload thread also cleared their flags without the mutex they wait on, so a
+stop could land between a thread's check and its wait; the shutdown then
+waited forever in `Application::end()`. Patch 0064 publishes the flags before
+the threads start and clears them under those mutexes. With both fixes, 0 of
+60 window closes crashed or hung, against 5 of 48 before (shim alone: 12 hangs
+in 60).
+
+### Limits and follow-ups
+
+Affinity masks stand in for small CPUs; they keep the 3900X's cache, clock
+and GPU. GPU time and Linux were not measured, and Direct3D 12 was never
+driver-cold. Linux worker priority needs its own measurement before relying
+on RT64's idle-priority compilers there.
 
 ## Shared performance and Android backports (November 2026)
 

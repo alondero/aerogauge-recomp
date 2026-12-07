@@ -9,3 +9,4 @@ user_data_dir
 controller_db
 dev_warp_chord
 logging_policy
+render_workers
