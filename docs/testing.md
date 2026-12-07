@@ -7,10 +7,10 @@ checks, the shared patch inventory and application tests, generated-file guard
 and consistency tests, Android build-script checks, and host-test registration
 checks. These checks also run for changes confined to tests or build scripts.
 
-The Linux and Windows host jobs build eleven tests without ROMs,
+The Linux and Windows host jobs build twelve tests without ROMs,
 submodules, SDL, or a renderer: full_track_policy, gyro_steering, hud_shift_scale,
 input_cadence, startup_mode, rom_startup, launcher_cli, user_data_dir,
-controller_db, dev_warp_chord, and logging_policy. Their target definitions are shared with the
+controller_db, dev_warp_chord, logging_policy, and render_workers. Their target definitions are shared with the
 full build in cmake/HostTests.cmake. To run this tier locally:
 
 ~~~text
@@ -298,6 +298,7 @@ The current CMake file registers these tests:
 | controller_accessories | Host | No ROM |
 | input_stick_scaling | Host | Runtime input source from the initialized submodule; no ROM |
 | input_cadence | Host | 250 Hz SDL-bridge deadline and stall recovery; no ROM or SDL |
+| render_workers | Host | No ROM; `AERO_RT64_WORKERS` accepts exactly three decimal counts from 0 to 64 and rejects anything else as a whole |
 | gyro_steering | Host | Synthetic calibrated motion steering and manual input; no ROM or SDL |
 | gyro_sdl_bridge | Host | Real SDL bridge with synthetic events/devices; SDL and frontend headers, no ROM or driver |
 | eeprom_exit_flush | Runtime host | Built N64ModernRuntime |
@@ -520,6 +521,31 @@ An interval contributes only when both endpoints fall inside the sample
 window. A window with zero valid display intervals has null display
 percentiles. Present-call timing and dropped counts can still be available.
 
+The harness also reports process CPU time, startup milestones, audio
+rebuffers and RT64 worker backlog. `--affinity` starts the game suspended
+and applies a hexadecimal affinity mask before it runs, so RT64 sizes its
+worker pools for that many logical CPUs. `--workers` sets
+`AERO_RT64_WORKERS`. `--driver-cache` gives NVIDIA's OpenGL/Vulkan driver
+an empty pipeline cache directory for a cold Vulkan start without touching
+the user's cache; Direct3D 12 driver caches have no such override.
+`api_option` may be `D3D12` or `Vulkan`. The worker-budget matrix from
+[Performance](performance.md#renderer-worker-budget-issue-82) repeats these
+captures across backends, masks and budgets:
+
+~~~powershell
+python -B tests/measure_worker_budget.py --presentmon ./PresentMon-2.6.1-x64.exe `
+  --exe build/aerogauge_modern.exe --rom 'AeroGauge (USA).z64' `
+  --settings-dir ./settings --output build/worker-budget/warm `
+  --affinities 5 55 --workers auto 1,1,1 0,4,0 --repeats 3
+~~~
+
+The settings directory holds `D3D12.json` and `Vulkan.json`. On a CPU whose
+SMT siblings are adjacent logical processors, mask 5 selects two physical
+cores and mask 55 selects four. Add `--cold` for an empty Vulkan driver
+cache per run. A capture that PresentMon had to stop stops its uniquely
+named ETW session as well; if an older capture left one running, list it with
+`logman query -ets` and stop it with `logman stop <name> -ets`.
+
 On native Linux use Vulkan and a physical display. For example, set a writable
 `output_folder` in [MangoHud](https://github.com/flightlessmango/MangoHud),
 enable frame logging with `log_interval=0` and use `autostart_log` or the
@@ -738,12 +764,12 @@ fixtures and AeroGauge integration checks. With initialized submodules and
 GCC/G++ on PATH, run the suite without a ROM or GPU:
 
 ~~~text
-python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
+python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_plume_thread_exit tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
 ~~~
 
 Fixtures replay the Android patch manifest against pinned dependency files in
 temporary directories. They execute production matching, scale selection,
-queue waits, Vulkan cache/WSI boundaries and runtime timers against recording
+worker-count selection, thread-exit-safe pipeline creation, queue waits, Vulkan cache/WSI boundaries and runtime timers against recording
 host APIs. SDL callback tests require the pinned source under
 build-android/deps/SDL (prepared by scripts/build_android.py). Missing
 submodules or compilers are reported as skips, not platform passes.

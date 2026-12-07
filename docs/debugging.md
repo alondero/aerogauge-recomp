@@ -86,7 +86,7 @@ These switches add focused evidence:
 
 | Setting | What it shows |
 | --- | --- |
-| AERO_HARNESS_LOG=1 | Low-rate VI and graphics-thread health lines |
+| AERO_HARNESS_LOG=1 | Low-rate VI and graphics-thread health lines, including RT64 shader and texture worker backlog |
 | AERO_FRAME_LOG=logs/frame.log | Slow graphics calls and VI timing gaps; VI lines go to logs/frame.log.vi |
 | AERO_AUDIO_STATS=1 | Audio device, buffering, and rebuffer information |
 | AERO_AUDIO_RMS=1 | Non-zero PCM activity over time |

@@ -53,3 +53,8 @@ add_test(NAME dev_warp_chord COMMAND test_dev_warp_chord)
 add_executable(test_aero_log tests/test_aero_log.cpp)
 target_link_libraries(test_aero_log PRIVATE aero_log)
 add_test(NAME logging_policy COMMAND test_aero_log)
+
+# AERO_RT64_WORKERS measurement override: exactly three bounded counts.
+add_executable(test_render_workers tests/test_render_workers.cpp)
+target_include_directories(test_render_workers PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME render_workers COMMAND test_render_workers)

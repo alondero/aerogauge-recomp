@@ -380,7 +380,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_test(NAME renderer_platform_regressions
         COMMAND ${Python3_EXECUTABLE} -B -m unittest
             tests.test_android_resolution_limit tests.test_rt64_frame_matching
-            tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_vulkan_swapchain
+            tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_rt64_worker_budget
+            tests.test_plume_thread_exit tests.test_vulkan_swapchain
             tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds
             tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle
             tests.test_android_sdl_surface tests.test_frontend_event_batch

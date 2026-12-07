@@ -291,6 +291,7 @@ interface.
 | AERO_LIGHTING_SELFTEST | present | Runs the no-ROM software-renderer lighting test |
 | LAMBO_THREAD_TRACE | present | Enables the legacy thread-message trace in local runtime patch 0001 |
 | RT64_MATCH_DEBUG | 1 or 2 | Enables local interpolation-match diagnostics; 2 is more verbose |
+| AERO_RT64_WORKERS | raster,ubershader,texture | Sets RT64's background worker counts for a measurement; 0 keeps a pool's automatic count |
 
 Desktop runs start the game automatically, whether or not an automation
 variable such as AERO_MODERN_MAX_VIS, AERO_WARP, AERO_WARP_AT, or
@@ -402,6 +403,7 @@ extra output unless the row says otherwise.
 | AERO_CRASH_TEST | Crash-test run; text or any present value | Unset means no injected crash | Startup | Schedules a deliberate crash and report; src/main.cpp and src/aero_crash.cpp | AERO_CRASH_TEST=smoke ./build/aerogauge_modern |
 | AERO_LIGHTING_SELFTEST | Host test; any present value | Unset runs the normal program | Before ROM loading | Runs the synthetic lighting test and exits; src/main.cpp and src/stub_renderer.cpp | AERO_LIGHTING_SELFTEST=1 ./build/aerogauge_modern |
 | LAMBO_THREAD_TRACE | Runtime-patch investigation; non-empty and not 0 | Unset or 0 means off | First patched scheduler check and thread starts | Logs native thread activity; local patch 0001 | LAMBO_THREAD_TRACE=1 ./build/aerogauge_modern |
+| AERO_RT64_WORKERS | Performance measurement; three comma-separated counts from 0 to 64 | Unset uses RT64's automatic counts; a malformed value is logged and ignored | Renderer startup | Sets the specialized-shader, ubershader and texture-stream worker counts through local patch 0062; 0 keeps that pool's automatic count; src/rt64_renderer.cpp | AERO_RT64_WORKERS=1,1,1 ./build/aerogauge_modern |
 | RT64_MATCH_DEBUG | Renderer-patch investigation; integer 1 or 2 | Unset or 0 means off | First interpolation match call | Logs transform-match decisions; local patch 0006 | RT64_MATCH_DEBUG=1 ./build/aerogauge_modern |
 
 ### Renderer and display-list probes

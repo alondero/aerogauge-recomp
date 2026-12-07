@@ -23,6 +23,7 @@
 #include <iomanip>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -38,6 +39,7 @@
 #include "aero_rt64.h"
 #include "aero_config.h"
 #include "aero_mods.h"
+#include "aero_render_workers.h"
 #include "aero_hud_widescreen.h"
 #include "aero_paths.h"
 #include "aero_shadow_depth.h"
@@ -252,6 +254,17 @@ public:
         appConfig.detectDataPath = storage.detect_data_path;
         appConfig.dataPath = storage.data_path;
         appConfig.useConfigurationFile = false;
+        // Issue #82 measurement override; unset keeps RT64's automatic counts.
+        if (const char* text = std::getenv("AERO_RT64_WORKERS")) {
+            if (const std::optional<AeroRenderWorkers> workers = aero_parse_render_workers(text)) {
+                appConfig.rasterShaderThreads = workers->raster_shader;
+                appConfig.ubershaderThreads = workers->ubershader;
+                appConfig.textureStreamThreads = workers->texture_stream;
+            } else {
+                AERO_LOG_WARN("rt64", "ignoring AERO_RT64_WORKERS=\"%s\"; expected"
+                              " raster,ubershader,texture counts from 0 to 64\n", text);
+            }
+        }
 
         app = std::make_unique<RT64::Application>(appCore, appConfig);
 
@@ -289,6 +302,11 @@ public:
         }
 
         AERO_LOG_INFO("rt64", "RT64 renderer initialised (api=%d)\n", (int)chosen_api);
+        // RT64 caps ubershader threads at its pipeline count; this is the requested count.
+        AERO_LOG_INFO("rt64", "RT64 workers: logical=%u raster=%u ubershader=%u texture=%zu\n",
+                      app->threadsAvailable, app->rasterShaderCache->threadCount,
+                      app->rasterShaderCache->ubershaderThreadCount,
+                      app->textureCache->streamThreads.size());
 
         // Publish the app pointer for the widescreen HUD rect-aspect helper
         // (aero_ws_get_hud_rect_aspect_bits reads this on the game-logic thread),
@@ -522,6 +540,30 @@ public:
                          count, vr->VI_ORIGIN_REG, vr->VI_STATUS_REG, vr->VI_WIDTH_REG,
                          vi_rate, target_rate, swap_hz, interp_count, interp_presented,
                          res_scale_x, res_scale_y);
+            // Worker backlog: queued specialised shaders and texture-pack loads, and
+            // how many workers are busy with them. Ready counts compiled shaders.
+            RT64::RasterShaderCache* shaders = app->rasterShaderCache.get();
+            RT64::TextureCache* textures = app->textureCache.get();
+            size_t shaders_queued, shaders_ready, textures_queued;
+            int shaders_busy, textures_busy;
+            {
+                std::lock_guard<std::mutex> lock(shaders->descQueueMutex);
+                shaders_queued = shaders->descQueue.size();
+                shaders_busy = shaders->descQueueActiveCount;
+            }
+            {
+                std::lock_guard<std::mutex> lock(shaders->GPUShadersMutex);
+                shaders_ready = shaders->GPUShaders.size();
+            }
+            {
+                std::lock_guard<std::mutex> lock(textures->streamDescStackMutex);
+                textures_queued = textures->streamDescStack.size();
+                textures_busy = textures->streamDescStackActiveCount;
+            }
+            AERO_LOG_DEBUG("rt64", "workers count=%d shaders queued=%zu busy=%d ready=%zu"
+                           " | textures queued=%zu busy=%d\n",
+                           count, shaders_queued, shaders_busy, shaders_ready,
+                           textures_queued, textures_busy);
         }
         // Flag slow send_dl bodies; hb=1 marks heartbeat frames (count%30==0) so a
         // correlation between hitches and the harness heartbeat is directly visible.
