@@ -28,10 +28,10 @@ index 785de27..32f3e28 100644
          // Call the deinit hook if one was attached.
          RenderHookDeinit *deinitHook = GetRenderHookDeinit();
 diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
-index 80a304c..2b776d7 100644
+index 80a304c..1300911 100644
 --- a/src/hle/rt64_present_queue.cpp
 +++ b/src/hle/rt64_present_queue.cpp
-@@ -17,20 +17,28 @@ namespace RT64 {
+@@ -17,20 +17,37 @@ namespace RT64 {
      }
  
      PresentQueue::~PresentQueue() {
@@ -48,7 +48,16 @@ index 80a304c..2b776d7 100644
          }
          cursorCondition.notify_all();
          barrierCondition.notify_all();
++        {
++            const std::scoped_lock lock(presentIdMutex);
++        }
 +        presentIdCondition.notify_all();
++        if (ext.sharedResources != nullptr) {
++            {
++                const std::scoped_lock lock(ext.sharedResources->interpolatedMutex);
++            }
++            ext.sharedResources->interpolatedCondition.notify_all();
++        }
 +    }
  
 +    void PresentQueue::join() {
@@ -63,6 +72,19 @@ index 80a304c..2b776d7 100644
      }
  
      void PresentQueue::reset() {
+@@ -276,8 +293,11 @@ namespace RT64 {
+                 const uint32_t targetIndex = usingMSAA ? i : (i - 1);
+                 std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
+                 ext.sharedResources->interpolatedCondition.wait(interpolatedLock, [&]() {
+-                    return (frameCounters.available > targetIndex) || ((frameCounters.available == targetIndex) && frameCounters.skipped);
++                    return (frameCounters.available > targetIndex) || ((frameCounters.available == targetIndex) && frameCounters.skipped) || !presentThreadRunning;
+                 });
++                if (!presentThreadRunning) {
++                    return;
++                }
+ 
+                 // Do not present any more frames after this one after reaching the last available frame if the workload was skipped.
+                 if ((frameCounters.available == targetIndex) && frameCounters.skipped) {
 diff --git a/src/hle/rt64_present_queue.h b/src/hle/rt64_present_queue.h
 index 507c88e..dd9919c 100644
 --- a/src/hle/rt64_present_queue.h
@@ -77,10 +99,10 @@ index 507c88e..dd9919c 100644
          void advanceToNextPresent();
          void repeatLastPresent();
 diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
-index 13e0c52..c970eb6 100644
+index 13e0c52..607bb25 100644
 --- a/src/hle/rt64_workload_queue.cpp
 +++ b/src/hle/rt64_workload_queue.cpp
-@@ -54,6 +54,11 @@ namespace RT64 {
+@@ -54,22 +54,44 @@ namespace RT64 {
      }
  
      WorkloadQueue::~WorkloadQueue() {
@@ -92,11 +114,23 @@ index 13e0c52..c970eb6 100644
          {
              const std::scoped_lock lock(cursorMutex);
              threadsRunning = false;
-@@ -61,15 +66,20 @@ namespace RT64 {
+         }
          cursorCondition.notify_all();
          barrierCondition.notify_all();
++        {
++            const std::scoped_lock lock(idleMutex);
++        }
          idleCondition.notify_all();
++        {
++            const std::scoped_lock lock(workloadIdMutex);
++        }
 +        workloadIdCondition.notify_all();
++        if (ext.sharedResources != nullptr) {
++            {
++                const std::scoped_lock lock(ext.sharedResources->interpolatedMutex);
++            }
++            ext.sharedResources->interpolatedCondition.notify_all();
++        }
 +    }
  
 +    void WorkloadQueue::join() {
@@ -113,6 +147,56 @@ index 13e0c52..c970eb6 100644
          }
  
          workloadIdCondition.notify_all();
+@@ -300,9 +322,12 @@ namespace RT64 {
+                 std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
+                 InterpolatedFrameCounters &curFrameCounters = ext.sharedResources->interpolatedFrames[ext.sharedResources->interpolatedFramesIndex];
+                 ext.sharedResources->interpolatedCondition.wait(interpolatedLock, [&]() {
+-                    return curFrameCounters.presented >= curFrameCounters.available;
++                    return (curFrameCounters.presented >= curFrameCounters.available) || !threadsRunning;
+                 });
+             }
++            if (!threadsRunning) {
++                return;
++            }
+ 
+             std::scoped_lock<std::mutex> managerLock(ext.sharedResources->managerMutex);
+             FramebufferManager &fbManager = ext.sharedResources->framebufferManager;
+@@ -958,6 +983,9 @@ namespace RT64 {
+                 ElapsedTimer workloadTimer;
+                 workloadProfiler.start();
+                 threadConfigurationUpdate(workload.viFbSize, workloadConfig);
++                if (!threadsRunning) {
++                    return;
++                }
+ 
+                 // FIXME: This is a very hacky way to find out if we need to advance the frame if the workload was paused for the first time.
+                 if (!workload.paused || (!gameFrames[curFrameIndex].workloads.empty() && (gameFrames[curFrameIndex].workloads[0] != (uint32_t)processCursor))) {
+@@ -1077,8 +1105,11 @@ namespace RT64 {
+                 else if (generateInterpolatedFrames) {
+                     std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
+                     ext.sharedResources->interpolatedCondition.wait(interpolatedLock, [&]() {
+-                        return (prevFrameCounters.presented == 0) || (prevFrameCounters.presented >= prevFrameCounters.available);
++                        return (prevFrameCounters.presented == 0) || (prevFrameCounters.presented >= prevFrameCounters.available) || !threadsRunning;
+                     });
++                    if (!threadsRunning) {
++                        return;
++                    }
+                 }
+ 
+                 InterpolatedFrameCounters &curFrameCounters = ext.sharedResources->interpolatedFrames[ext.sharedResources->interpolatedFramesIndex];
+@@ -1139,8 +1170,11 @@ namespace RT64 {
+                                 std::unique_lock<std::mutex> interpolatedLock(ext.sharedResources->interpolatedMutex);
+                                 ext.sharedResources->interpolatedCondition.wait(interpolatedLock, [&]() {
+                                     frameReduction = frameReduction || (prevFrameCounters.presented <= targetIndex);
+-                                    return prevFrameCounters.presented > targetIndex;
++                                    return (prevFrameCounters.presented > targetIndex) || !threadsRunning;
+                                 });
++                                if (!threadsRunning) {
++                                    return;
++                                }
+                             }
+ 
+                             targetIndex++;
 diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
 index 1d2dad7..33e39ec 100644
 --- a/src/hle/rt64_workload_queue.h

@@ -38,9 +38,33 @@ if (-not (Test-Path $rom)) {
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class AeroWindowCloseTest {
-    [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls, string title);
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int GetWindowTextLength(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    public static IntPtr FindWindowForProcess(uint targetProcessId) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hwnd, lParam) => {
+            uint processId;
+            GetWindowThreadProcessId(hwnd, out processId);
+            if ((processId == targetProcessId) && IsWindowVisible(hwnd)) {
+                StringBuilder text = new StringBuilder(GetWindowTextLength(hwnd) + 1);
+                GetWindowText(hwnd, text, text.Capacity);
+                if (text.ToString() == "AeroGauge") {
+                    found = hwnd;
+                    return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
 }
 '@
 
@@ -69,7 +93,7 @@ function Invoke-CloseRun {
         $hwnd = [IntPtr]::Zero
         $deadline = (Get-Date).AddSeconds(30)
         while ((Get-Date) -lt $deadline) {
-            $hwnd = [AeroWindowCloseTest]::FindWindow('SDL_app', 'AeroGauge')
+            $hwnd = [AeroWindowCloseTest]::FindWindowForProcess([uint32]$p.Id)
             if ($hwnd -ne [IntPtr]::Zero) { break }
             if ($p.HasExited) { break }
             Start-Sleep -Milliseconds 200
