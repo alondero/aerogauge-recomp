@@ -380,7 +380,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_test(NAME renderer_platform_regressions
         COMMAND ${Python3_EXECUTABLE} -B -m unittest
             tests.test_android_resolution_limit tests.test_rt64_frame_matching
-            tests.test_rt64_queue_barrier tests.test_vulkan_swapchain
+            tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_vulkan_swapchain
             tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds
             tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle
             tests.test_android_sdl_surface tests.test_frontend_event_batch
@@ -397,6 +397,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 -RepoRoot ${CMAKE_CURRENT_SOURCE_DIR})
         set_tests_properties(audio_intro_playback PROPERTIES
             TIMEOUT 150 LABELS "e2e" SKIP_RETURN_CODE 77)
+        add_test(NAME window_close_shutdown
+            COMMAND powershell -NoProfile -ExecutionPolicy Bypass
+                -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_window_close_shutdown.ps1
+                -Exe $<TARGET_FILE:aerogauge_modern>
+                -RepoRoot ${CMAKE_CURRENT_SOURCE_DIR})
+        set_tests_properties(window_close_shutdown PROPERTIES
+            TIMEOUT 120 LABELS "e2e" SKIP_RETURN_CODE 77)
     endif()
     add_executable(test_accessories tests/test_accessories.cpp src/aero_pak.cpp src/aero_haptics.cpp)
     target_include_directories(test_accessories PRIVATE src ${N64MR}/N64Recomp/include)

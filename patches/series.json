@@ -35,6 +35,7 @@
   {"repository": "lib/rt64", "patch": "0059-rt64-android-automatic-resolution-budget.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0060-rt64-frame-matching-reused-containers.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0061-rt64-frame-matching-joined-call-keys.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0062-rt64-coordinated-queue-shutdown.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0041-plume-variable-descriptor-pool-retry.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0043-plume-vulkan-clear-rect-bounds.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0047-plume-vulkan-surface-capabilities.patch", "platforms": ["windows", "linux", "android"]},

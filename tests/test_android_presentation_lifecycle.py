@@ -34,7 +34,11 @@ class PresentationLifecycleTests(unittest.TestCase):
     def test_teardown_abandons_resources_when_drain_does_not_establish_completion(self):
         with tempfile.TemporaryDirectory() as temporary:
             source = patched_file(ROOT / "lib/rt64", "src/hle/rt64_present_queue.cpp", temporary)
-        production = method(source, "PresentQueue::~PresentQueue(")
+        production = "\n".join(method(source, signature) for signature in (
+            "PresentQueue::~PresentQueue(",
+            "void PresentQueue::stop(",
+            "void PresentQueue::join(",
+        ))
         if "void PresentQueue::releaseSwapChainResources(" in source:
             production += "\n" + method(source, "void PresentQueue::releaseSwapChainResources(")
         fixture = (ROOT / "tests/fixtures/present_shutdown.cpp").read_text(encoding="utf-8")

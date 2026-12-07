@@ -339,6 +339,7 @@ The current CMake file registers these tests:
 | audio_task_crash | End to end | Windows, ROM, executable; headless audio path |
 | play_logging_quiet | End to end | Windows, ROM, executable, and a working RT64 graphics device |
 | coordinated_shutdown | End to end | Windows, ROM, and executable; headless path |
+| window_close_shutdown | End to end | Windows desktop, ROM, executable, and a working RT64 graphics device |
 
 The ROM-backed tests are only added when RecompiledFuncs exists at configure
 time. Re-run CMake after generating the functions if they are missing from
@@ -394,6 +395,9 @@ The CTest wrappers use these skip behaviors:
   and its headless leg to reach their expected log markers.
 - coordinated_shutdown has no automatic skip either: it needs the ROM and the
   executable, but no graphics device, because it runs on the headless path.
+- window_close_shutdown uses return code 77 when no interactive SDL window or
+  graphics device is available. It posts the real window-close message and
+  requires the process to reach the boot summary with exit status zero.
 - vi_special_features has no automatic no-GPU skip. It runs 1800 VIs with
   isolated portable storage and checks the live VI control word during startup
   and a race. Run it directly with
@@ -674,6 +678,9 @@ Useful longer checks are already wrapped by CTest or the scripts in tests:
 - test_play_logging_quiet.ps1 runs both RT64 and headless renderer legs.
 - test_coordinated_shutdown.ps1 requests the coordinated quit in a real run and
   checks that every guest thread was joined and that no crash was reported.
+- test_window_close_shutdown.ps1 posts the real window-close message in a
+  windowed RT64 run. It covers renderer queue teardown, the SDL window, and
+  audio/device teardown that the headless coordinated-shutdown path cannot reach.
 
 The save-state scripts are not CTest tests. Run them on Windows from the
 repository root:

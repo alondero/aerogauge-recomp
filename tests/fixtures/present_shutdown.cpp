@@ -20,15 +20,24 @@ struct RenderSwapChain {
         return result;
     }
 };
+struct SharedResources {
+    std::mutex interpolatedMutex;
+    std::condition_variable interpolatedCondition;
+};
 struct PresentQueue {
-    struct { RenderSwapChain *swapChain = nullptr; } ext;
-    std::mutex cursorMutex;
+    struct {
+        RenderSwapChain *swapChain = nullptr;
+        SharedResources *sharedResources = nullptr;
+    } ext;
+    std::mutex cursorMutex, presentIdMutex;
     std::condition_variable cursorCondition, barrierCondition, presentIdCondition;
     std::atomic<bool> presentThreadRunning = false;
     std::thread *presentThread = nullptr;
     std::vector<std::unique_ptr<GpuResource>> swapChainFramebuffers, drawSemaphores;
     std::unique_ptr<GpuResource> acquiredSemaphore;
     ~PresentQueue();
+    void stop();
+    void join();
     void releaseSwapChainResources();
 };
 

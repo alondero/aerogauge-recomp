@@ -171,6 +171,7 @@ sources lack these behaviors; no dependency pin is advanced by this series.
 | [0055](0055-plume-android-surface-recovery.patch), [0056](0056-rt64-present-resource-retirement.patch) | Plume and RT64 | Recover replaced Android surfaces; submit only acquired images and retire attachments/semaphores after GPU completion. Preserve resources when completion cannot be established. |
 | [0057](0057-runtime-app-suspension.patch) | N64ModernRuntime | Freeze the shared guest clock, VI and timer deadlines while suspended, without resume catch-up. The port combines Activity/dialog and SDL surface pause reasons. |
 | [0060](0060-rt64-frame-matching-reused-containers.patch), [0061](0061-rt64-frame-matching-joined-call-keys.patch) | RT64 | Reuse matching storage and join distinct call keys while preserving candidate pair sets and order. |
+| [0062](0062-rt64-coordinated-queue-shutdown.patch) | RT64 | Signal the present and workload queues before joining either thread, then destroy the queues only after both joins. This breaks their cross-queue shutdown waits without destroying either object while the other thread can still use it. Candidate for upstream RT64. |
 
 All RT64, Plume and runtime fixes are listed for Windows, Linux and Android;
 Android-only policies are compile-time guarded. SDL patches apply only to its
