@@ -764,12 +764,12 @@ fixtures and AeroGauge integration checks. With initialized submodules and
 GCC/G++ on PATH, run the suite without a ROM or GPU:
 
 ~~~text
-python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_plume_thread_exit tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
+python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
 ~~~
 
 Fixtures replay the Android patch manifest against pinned dependency files in
 temporary directories. They execute production matching, scale selection,
-worker-count selection, thread-exit-safe pipeline creation, queue waits, Vulkan cache/WSI boundaries and runtime timers against recording
+worker-count selection, worker-thread start and stop handshakes, MinGW `thread_local` destructor order, queue waits, Vulkan cache/WSI boundaries and runtime timers against recording
 host APIs. SDL callback tests require the pinned source under
 build-android/deps/SDL (prepared by scripts/build_android.py). Missing
 submodules or compilers are reported as skips, not platform passes.
