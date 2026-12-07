@@ -1,0 +1,128 @@
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+index 785de27..32f3e28 100644
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -669,9 +669,22 @@ namespace RT64 {
+         }
+ #   endif
+ 
+-        state.reset();
+-        workloadQueue.reset();
++        if (workloadQueue != nullptr) {
++            workloadQueue->stop();
++        }
++        if (presentQueue != nullptr) {
++            presentQueue->stop();
++        }
++        if (workloadQueue != nullptr) {
++            workloadQueue->join();
++        }
++        if (presentQueue != nullptr) {
++            presentQueue->join();
++        }
++
+         presentQueue.reset();
++        workloadQueue.reset();
++        state.reset();
+ 
+         // Call the deinit hook if one was attached.
+         RenderHookDeinit *deinitHook = GetRenderHookDeinit();
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+index 80a304c..2b776d7 100644
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -17,20 +17,28 @@ namespace RT64 {
+     }
+ 
+     PresentQueue::~PresentQueue() {
++        stop();
++        join();
++        releaseSwapChainResources();
++        presentIdCondition.notify_all();
++    }
++
++    void PresentQueue::stop() {
+         {
+             const std::scoped_lock lock(cursorMutex);
+             presentThreadRunning = false;
+         }
+         cursorCondition.notify_all();
+         barrierCondition.notify_all();
++        presentIdCondition.notify_all();
++    }
+ 
++    void PresentQueue::join() {
+         if (presentThread != nullptr) {
+             presentThread->join();
+             delete presentThread;
++            presentThread = nullptr;
+         }
+-
+-        releaseSwapChainResources();
+-        presentIdCondition.notify_all();
+     }
+ 
+     void PresentQueue::reset() {
+diff --git a/src/hle/rt64_present_queue.h b/src/hle/rt64_present_queue.h
+index 507c88e..dd9919c 100644
+--- a/src/hle/rt64_present_queue.h
++++ b/src/hle/rt64_present_queue.h
+@@ -61,6 +61,8 @@ namespace RT64 {
+ 
+         PresentQueue();
+         ~PresentQueue();
++        void stop();
++        void join();
+         void reset();
+         void advanceToNextPresent();
+         void repeatLastPresent();
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+index 13e0c52..c970eb6 100644
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -54,6 +54,11 @@ namespace RT64 {
+     }
+ 
+     WorkloadQueue::~WorkloadQueue() {
++        stop();
++        join();
++    }
++
++    void WorkloadQueue::stop() {
+         {
+             const std::scoped_lock lock(cursorMutex);
+             threadsRunning = false;
+@@ -61,15 +66,20 @@ namespace RT64 {
+         cursorCondition.notify_all();
+         barrierCondition.notify_all();
+         idleCondition.notify_all();
++        workloadIdCondition.notify_all();
++    }
+ 
++    void WorkloadQueue::join() {
+         if (renderThread != nullptr) {
+             renderThread->join();
+             delete renderThread;
++            renderThread = nullptr;
+         }
+ 
+         if (idleThread != nullptr) {
+             idleThread->join();
+             delete idleThread;
++            idleThread = nullptr;
+         }
+ 
+         workloadIdCondition.notify_all();
+diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
+index 1d2dad7..33e39ec 100644
+--- a/src/hle/rt64_workload_queue.h
++++ b/src/hle/rt64_workload_queue.h
+@@ -105,6 +105,8 @@ namespace RT64 {
+ 
+         WorkloadQueue();
+         ~WorkloadQueue();
++        void stop();
++        void join();
+         void reset();
+         void advanceToNextWorkload();
+         void repeatLastWorkload();

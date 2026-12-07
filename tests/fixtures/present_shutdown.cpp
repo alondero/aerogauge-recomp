@@ -29,6 +29,8 @@ struct PresentQueue {
     std::vector<std::unique_ptr<GpuResource>> swapChainFramebuffers, drawSemaphores;
     std::unique_ptr<GpuResource> acquiredSemaphore;
     ~PresentQueue();
+    void stop();
+    void join();
     void releaseSwapChainResources();
 };
 
