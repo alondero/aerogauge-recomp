@@ -63,6 +63,7 @@ void set_app_suspended(bool);
 bool is_app_suspended();
 std::chrono::high_resolution_clock::time_point get_start();
 std::chrono::high_resolution_clock::duration time_since_start();
+namespace main_thread { inline void wake() {} }
 }
 """ + clock + functions + """
 int main() {

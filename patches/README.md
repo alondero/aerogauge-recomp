@@ -55,7 +55,16 @@ contexts.
 | [0030](0030-recompfrontend-controller-reconnect.patch) | RecompFrontend | Process-local slot restoration using SDL serial plus model identity, duplicate-identity rejection, and disconnected-player guidance. Candidate for upstream RecompFrontend. |
 | [0032](0032-recompfrontend-idempotent-controller-add.patch) | RecompFrontend | Check the opened controller's joystick instance ID on `SDL_CONTROLLERDEVICEADDED` and close the extra reference if already registered, preventing duplicate opens during startup replay or hotplug. Candidate for upstream RecompFrontend. |
 | [0031](0031-ultramodern-coordinated-game-thread-shutdown.patch) | N64ModernRuntime | Stop/request/join contract for the guest threads so the owner can release RDRAM and the device resources in a defined order. The runtime owns the contract; the port owns the deadline and the fallback. |
+| [0062](0062-runtime-main-graphics-event-waits.patch) | N64ModernRuntime | Replace idle 1 ms main and graphics polling with explicit lifecycle/shutdown wakes, a bounded main input deadline, and blocking graphics action waits. General runtime behavior; candidate for upstream N64ModernRuntime. |
 | [0023](0023-rt64-adreno-endian-swap.patch) | RT64 | Spell the 16-bit byte swap with XOR instead of OR. The Adreno system Vulkan driver returns `VK_ERROR_UNKNOWN` from `vkCreateComputePipelines` for any compute shader containing the OR form, which previously left a null pipeline handle that crashed `vkCmdBindPipeline`. The masked fields are disjoint, so the result is identical on every driver. |
+
+Patch [0062](0062-runtime-main-graphics-event-waits.patch) is a general
+runtime scheduler change rather than AeroGauge game policy. The pinned runtime
+polls the main loop every 1 ms and the graphics action queue with a 1 ms
+timeout; upstream `main` at `e4342ae` retains those waits. The patch gives the
+main thread a coalesced wakeup plus a configurable bounded input deadline,
+makes the graphics queue fully blocking until work or a shutdown stop action.
+Input processing remains port-owned through the configured 4 ms deadline.
 
 Patch [0029](0029-recompfrontend-multiplayer-profiles.patch) enables the port's
 two-player integration: gameplay keeps the legacy P1 mapping before assignment,

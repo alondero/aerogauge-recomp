@@ -46,6 +46,7 @@
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0053-plume-vulkan-nested-read-map-guard.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0055-plume-android-surface-recovery.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/N64ModernRuntime", "patch": "0057-runtime-app-suspension.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/N64ModernRuntime", "patch": "0062-runtime-main-graphics-event-waits.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "build-android/deps/SDL", "patch": "0048-sdl-android-vulkan-surface-lifecycle.patch", "platforms": ["android"]},
   {"repository": "build-android/deps/SDL", "patch": "0054-sdl-android-native-window-generation.patch", "platforms": ["android"]},
   {"repository": "lib/RecompFrontend", "patch": "0032-recompfrontend-batched-input-events.patch", "platforms": ["windows", "linux", "android"]}

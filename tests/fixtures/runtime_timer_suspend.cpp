@@ -35,6 +35,7 @@ namespace ultramodern {
     enum class EventMessageSource { Timer };
     void set_native_thread_name(const char *) {}
     void set_native_thread_priority(ThreadPriority) {}
+    namespace main_thread { inline void wake() {} }
     void set_app_suspended(bool);
     bool is_app_suspended();
     FixtureClock::time_point get_start();
