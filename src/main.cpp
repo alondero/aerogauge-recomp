@@ -227,6 +227,7 @@ static std::atomic<bool> g_quit_requested{false};
 
 static void request_quit() {
     g_quit_requested.store(true, std::memory_order_release);
+    ultramodern::main_thread::wake();
 }
 
 // --- coordinated shutdown ---------------------------------------------------------
@@ -1222,6 +1223,7 @@ static int application_main(int argc, char** argv) {
     cfg.renderer_callbacks.create_render_context = headless::create_render_context;
     cfg.gfx_callbacks.create_window = create_window_stub; // avoids start()'s no-window assert
     cfg.gfx_callbacks.update_gfx = update_gfx_stub;       // SDL event pump when RT64 is active
+    cfg.main_thread_input_deadline = AeroInputCadence::period;
     cfg.events_callbacks.vi_callback = vi_cb;
     cfg.error_handling_callbacks.message_box = message_box_stub;
     // window_handle left default-empty -> create_window_stub() is used.

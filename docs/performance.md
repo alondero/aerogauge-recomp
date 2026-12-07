@@ -12,7 +12,7 @@ entry. GPU-bound and CPU-bound systems can need different priorities.
 | 2 | Avoid redundant host input work | Limit the SDL bridge to 250 Hz instead of repeating profile lookup, event handling, controller maintenance and rumble every millisecond. Bound polling delay and avoid catch-up bursts. | Implemented; input_cadence regression |
 | 3 | Bypass unchanged HUD processing | At effective 4:3, skip matrix scanning and the retag pass's scratch copy, rewrite and inserted commands. Re-evaluate live aspect each frame. | Implemented; hud_messages regression |
 | 4 | Cull full-course geometry conservatively | Use verified visibility or conservative bounds between the original three zones and all-course submission; preserve scenery and transparent order in both regions and split screen. | [Issue #80](https://github.com/alondero/aerogauge-recomp/issues/80) |
-| 5 | Remove idle millisecond wakeups | Replace runtime main/graphics loop timeouts with event/deadline waits while preserving input, shutdown, VI and audio completion. Port sampling limits do not remove runtime wakeups. | [Issue #81](https://github.com/alondero/aerogauge-recomp/issues/81) |
+| 5 | Remove idle millisecond wakeups | Implemented: runtime main/graphics loop timeouts now use event/deadline waits while preserving input, shutdown, VI and audio completion. System CPU/power measurement remains required. | [Issue #81](https://github.com/alondero/aerogauge-recomp/issues/81) |
 | 6 | Budget renderer workers on low-core CPUs | Measure concurrent shader, ubershader and texture workers competing with game/audio threads; choose counts from evidence about overlapping work. | [Issue #82](https://github.com/alondero/aerogauge-recomp/issues/82) |
 | 7 | Reuse compiled shaders and pipelines | Measure cold/warm driver caching first; persist remaining expensive compilation with correct backend/device/version/option invalidation. Target startup and first-lap stutter. | [Issue #83](https://github.com/alondero/aerogauge-recomp/issues/83) |
 | 8 | Replace proven translated SDK hotspots | Profile first, then verify regional SDK math/memory identities and guest ABI. Native replacements need differential checks for endian, overlap and numerical behavior. | [Issue #84](https://github.com/alondero/aerogauge-recomp/issues/84) |
@@ -25,8 +25,12 @@ The cadence test feeds 1,000 callbacks spaced 1 ms apart and verifies exactly
 250 event/input work opportunities, including immediate startup and a fresh
 deadline after a long stall. This establishes a 75% reduction in those work
 opportunities under that schedule, not a 75% reduction in total process CPU.
-The runtime still wakes at its original rate. Host polling may add up to
-4 ms before the next runtime callback; guest and VI rates do not change.
+The runtime main loop now uses the same 4 ms deadline instead of a 1 ms poll,
+and explicit lifecycle or shutdown events interrupt the wait. The graphics
+thread blocks on its action queue until rendering, configuration, or shutdown
+work arrives. Host polling may add up to 4 ms before the next runtime
+callback; guest and VI rates do not change. These source-level and focused
+checks do not replace a system CPU or power measurement.
 
 The preset uses existing RT64 settings. At the default 900-pixel window height,
 Auto chooses a 4x scale over the 240-line reference; native resolution has

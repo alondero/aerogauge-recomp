@@ -3,18 +3,20 @@
 
 #include <chrono>
 
-// The runtime invokes the SDL bridge every millisecond. Sample at most 250 Hz
-// on the main thread: still faster than guest updates or normal presentation,
-// adding up to 4 ms of polling delay before the next runtime callback. Never
-// replay missed polls after a stall; operating-system scheduling can add delay.
+// The runtime invokes the SDL bridge after an explicit wake or this input
+// deadline. Sample at most 250 Hz on the main thread: still faster than guest
+// updates or normal presentation, adding up to 4 ms of polling delay before
+// the next runtime callback. Never replay missed polls after a stall;
+// operating-system scheduling can add delay.
 class AeroInputCadence {
 public:
     using Clock = std::chrono::steady_clock;
+    static constexpr std::chrono::milliseconds period{4};
 
     bool due(Clock::time_point now) {
         if (started && now < next) return false;
         started = true;
-        next = now + std::chrono::milliseconds(4);
+        next = now + period;
         return true;
     }
 

@@ -387,6 +387,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             tests.test_android_activity_lifecycle)
     set_tests_properties(renderer_platform_regressions PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 180)
+    add_test(NAME runtime_idle_waits
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_runtime_idle_waits)
+    set_tests_properties(runtime_idle_waits PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
 
 
     if(WIN32)
@@ -458,6 +462,16 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         ${N64MR}/ultramodern/include)
     add_test(NAME shutdown_contract COMMAND test_shutdown_contract)
     set_tests_properties(shutdown_contract PROPERTIES TIMEOUT 30)
+
+    # Use the dependency's real main-thread waiter, so the deadline and
+    # explicit-wake contract is checked against the code recomp::start() runs.
+    add_executable(test_main_thread_wait tests/test_main_thread_wait.cpp
+        ${N64MR}/ultramodern/src/main_thread.cpp)
+    target_include_directories(test_main_thread_wait PRIVATE
+        ${N64MR}/ultramodern/include)
+    target_link_libraries(test_main_thread_wait PRIVATE Threads::Threads)
+    add_test(NAME main_thread_event_wait COMMAND test_main_thread_wait)
+    set_tests_properties(main_thread_event_wait PROPERTIES TIMEOUT 10)
 
     # Pure host test for the guarded RT64 task-display-list shadow patch.
     add_executable(test_shadow_depth tests/test_shadow_depth.cpp src/aero_shadow_depth.cpp)

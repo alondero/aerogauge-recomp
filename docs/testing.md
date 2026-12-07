@@ -303,6 +303,8 @@ The current CMake file registers these tests:
 | eeprom_exit_flush | Runtime host | Built N64ModernRuntime |
 | rsp_task_submission | Runtime host | Patched N64ModernRuntime; no ROM or audio device |
 | shutdown_contract | Runtime host | Patched N64ModernRuntime; no ROM, renderer, or SDL |
+| main_thread_event_wait | Runtime host | Patched N64ModernRuntime; no ROM, renderer, or SDL. Checks deadline expiry, immediate consumption of a published wake, and a concurrent wake |
+| runtime_idle_waits | Dependency source contract | Initialized N64ModernRuntime submodule; no ROM. Re-applies the patch series and rejects 1 ms idle polling in the main and graphics paths |
 | racer_shadow_depth | Host | Synthetic RDRAM and runtime OSTask type; no ROM or renderer |
 | hud_shift_scale | Host | No ROM |
 | hud_messages | Host | RT64 headers from the initialized submodule |
@@ -384,6 +386,15 @@ is idempotent, a guest thread registered after the request is released at once,
 unregistering an unknown token does not corrupt the count. It needs no ROM, no
 renderer, and no SDL. The contract itself is described in
 [docs/reference/runtime.md](reference/runtime.md#failure-and-shutdown).
+
+`main_thread_event_wait` links the dependency's real main-thread wait
+implementation. It checks that an undisturbed wait reaches its deadline, that a
+wake published before the wait is consumed once, and that a concurrent wake
+arrives promptly. `runtime_idle_waits` is a Python source-contract regression:
+it reapplies the ordered dependency patches in a temporary clean checkout and
+rejects the old 1 ms sleeps or timed graphics dequeue in the patched runtime.
+It also requires shutdown to post a graphics stop action before joining the
+graphics thread.
 
 The CTest wrappers use these skip behaviors:
 

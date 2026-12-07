@@ -75,8 +75,11 @@ runtime synchronization defect, not an API shape to copy elsewhere. Patch
 0031 adds the coordinated game-thread shutdown contract described under
 [Failure and shutdown](#failure-and-shutdown); the contract belongs to the
 runtime because the runtime owns the game threads, while the deadline, the
-store flushes, and the fallback stay in the port. The exact application order
-is part of [BUILDING](../../BUILDING.md).
+store flushes, and the fallback stay in the port. Patch 0062 replaces the
+runtime's idle 1 ms polling with a main-thread wake/deadline wait and a
+blocking graphics action queue. The port still owns the input deadline (4 ms)
+and shutdown deadline. The exact application order is part of
+[BUILDING](../../BUILDING.md).
 
 ## Failure and shutdown
 

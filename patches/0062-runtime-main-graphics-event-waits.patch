@@ -1,0 +1,326 @@
+diff --git a/librecomp/include/librecomp/game.hpp b/librecomp/include/librecomp/game.hpp
+index a4cf7e8..ebcb9e4 100644
+--- a/librecomp/include/librecomp/game.hpp
++++ b/librecomp/include/librecomp/game.hpp
+@@ -2,6 +2,7 @@
+ #define __RECOMP_GAME__
+ 
+ #include <vector>
++#include <chrono>
+ #include <filesystem>
+ 
+ #include "recomp.h"
+@@ -117,6 +118,10 @@ namespace recomp {
+         ultramodern::error_handling::callbacks_t error_handling_callbacks;
+         ultramodern::threads::callbacks_t threads_callbacks;
+         ultramodern::MessageQueueControl message_queue_control;
++        // Maximum time the main thread may sleep between host input/window
++        // processing opportunities. Explicit lifecycle and shutdown wakeups
++        // interrupt this deadline.
++        std::chrono::milliseconds main_thread_input_deadline{4};
+     };
+ 
+     /// Start the recomp runtime.
+diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
+index 850689d..7b46851 100644
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -11,6 +11,7 @@
+ #include <optional>
+ #include <mutex>
+ #include <array>
++#include <chrono>
+ #include <cinttypes>
+ #include <cuchar>
+ #include <charconv>
+@@ -541,6 +542,7 @@ void recomp::start_game(const std::u8string& game_id, const std::string& game_mo
+     current_game = game_id;
+     game_status.store(GameStatus::Running);
+     game_status.notify_all();
++    ultramodern::main_thread::wake();
+     mods::set_latest_game_mode_id(game_mode_id);
+ }
+ 
+@@ -553,6 +555,7 @@ moodycamel::LightweightSemaphore graphics_shutdown_ready;
+ 
+ void ultramodern::quit() {
+     exited.store(true);
++    ultramodern::main_thread::wake();
+     GameStatus desired = GameStatus::None;
+     game_status.compare_exchange_strong(desired, GameStatus::Quit);
+     game_status.notify_all();
+@@ -982,11 +985,19 @@ void recomp::start(const recomp::Configuration& cfg) {
+ 
+     parse_cli(cfg.argc, cfg.argv);
+ 
++    auto next_input_deadline = std::chrono::steady_clock::now() + cfg.main_thread_input_deadline;
+     while (!exited) {
+-        ultramodern::sleep_milliseconds(1);
+         if (gfx_callbacks.update_gfx != nullptr) {
+             gfx_callbacks.update_gfx(gfx_data);
+         }
++        if (exited) {
++            break;
++        }
++        const auto now = std::chrono::steady_clock::now();
++        while (next_input_deadline <= now) {
++            next_input_deadline += cfg.main_thread_input_deadline;
++        }
++        ultramodern::main_thread::wait_for_event_or(next_input_deadline - now);
+     }
+ 
+     graphics_shutdown_ready.signal();
+diff --git a/ultramodern/CMakeLists.txt b/ultramodern/CMakeLists.txt
+index 4584ae2..598c5b5 100644
+--- a/ultramodern/CMakeLists.txt
++++ b/ultramodern/CMakeLists.txt
+@@ -11,6 +11,7 @@ add_library(ultramodern STATIC
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/events.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/extensions.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/input.cpp"
++    "${CMAKE_CURRENT_SOURCE_DIR}/src/main_thread.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/mesgqueue.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/misc_ultra.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer_context.cpp"
+diff --git a/ultramodern/include/ultramodern/main_thread.hpp b/ultramodern/include/ultramodern/main_thread.hpp
+new file mode 100644
+index 0000000..8ddde68
+--- /dev/null
++++ b/ultramodern/include/ultramodern/main_thread.hpp
+@@ -0,0 +1,22 @@
++#ifndef __ULTRAMODERN_MAIN_THREAD_HPP__
++#define __ULTRAMODERN_MAIN_THREAD_HPP__
++
++#include <chrono>
++
++namespace ultramodern::main_thread {
++
++// Publish a wakeup for the runtime's main-thread loop. Signals coalesce: one
++// consumed wakeup means "run the main-thread callback once", not a count of
++// individual events. This function is thread-safe and never waits for the
++// main thread.
++void wake();
++
++// Wait until wake() is observed or the deadline passes. Returns true when a
++// wakeup was consumed and false when the deadline expired. The runtime has a
++// single main-thread waiter; spurious wakeups keep waiting and do not consume
++// a signal.
++bool wait_for_event_or(std::chrono::steady_clock::duration timeout);
++
++} // namespace ultramodern::main_thread
++
++#endif
+diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
+index 0df7d13..982811b 100644
+--- a/ultramodern/include/ultramodern/ultramodern.hpp
++++ b/ultramodern/include/ultramodern/ultramodern.hpp
+@@ -17,6 +17,7 @@
+ #include "ultramodern/error_handling.hpp"
+ #include "ultramodern/events.hpp"
+ #include "ultramodern/input.hpp"
++#include "ultramodern/main_thread.hpp"
+ #include "ultramodern/renderer_context.hpp"
+ #include "ultramodern/rsp.hpp"
+ #include "ultramodern/threads.hpp"
+diff --git a/ultramodern/src/events.cpp b/ultramodern/src/events.cpp
+index 6ff5a33..5e71adf 100644
+--- a/ultramodern/src/events.cpp
++++ b/ultramodern/src/events.cpp
+@@ -39,7 +39,10 @@ struct DummyWorkloadAction {
+     int32_t fb_address;
+ };
+ 
+-using Action = std::variant<SpTaskAction, ScreenUpdateAction, UpdateConfigAction, DummyWorkloadAction>;
++struct StopGraphicsAction {
++};
++
++using Action = std::variant<SpTaskAction, ScreenUpdateAction, UpdateConfigAction, DummyWorkloadAction, StopGraphicsAction>;
+ 
+ struct ViState {
+     const OSViMode* mode = nullptr;
+@@ -370,7 +373,6 @@ std::atomic<ultramodern::renderer::GraphicsApi> renderer_chosen_api = ultramoder
+ 
+ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_ready, ultramodern::renderer::WindowHandle window_handle) {
+     bool enabled_instant_present = false;
+-    using namespace std::chrono_literals;
+ 
+     ultramodern::set_native_thread_name("Gfx Thread");
+     ultramodern::set_native_thread_priority(ultramodern::ThreadPriority::Normal);
+@@ -399,57 +401,60 @@ void gfx_thread_func(uint8_t* rdram, moodycamel::LightweightSemaphore* thread_re
+     while (!exited) {
+         // Try to pull an action from the queue
+         Action action;
+-        if (events_context.action_queue.wait_dequeue_timed(action, 1ms)) {
+-            // Determine the action type and act on it
+-            if (const auto* task_action = std::get_if<SpTaskAction>(&action)) {
+-                // The launcher uses dummy workloads; switch only for the first game DL.
+-                // Retain the port renderer's pre-HFR-launcher presentation contract.
+-                if (ultramodern::is_game_started() && !enabled_instant_present) {
+-                    renderer_context->enable_instant_present();
+-                    enabled_instant_present = true;
+-                }
+-                // Tell the game that the RSP completed instantly. This will allow it to queue other task types, but it won't
+-                // start another graphics task until the RDP is also complete. Games usually preserve the RSP inputs until the RDP
+-                // is finished as well, so sending this early shouldn't be an issue in most cases.
+-                // If this causes issues then the logic can be replaced with responding to yield requests.
+-                sp_complete();
+-                ultramodern::measure_input_latency();
+-
+-                PTR(u64) displaylist = task_action->task.t.data_ptr;
+-                ultramodern::extensions::on_displaylist_submitted(displaylist);
+-
+-                [[maybe_unused]] auto renderer_start = std::chrono::high_resolution_clock::now();
+-                renderer_context->send_dl(&task_action->task);
+-                [[maybe_unused]] auto renderer_end = std::chrono::high_resolution_clock::now();
+-
+-                // Local patch 0003: arm the retrace-aligned DP completion instead of signalling
+-                // it instantly (see lambo_dp_pending above). Order matters: record the arm tick
+-                // before publishing the pending flag.
+-                lambo_dp_armed_at_tick.store(lambo_vi_ticks.load(std::memory_order_relaxed),
+-                                             std::memory_order_relaxed);
+-                lambo_dp_pending.store(true, std::memory_order_release);
+-                // TODO hook the parsed event up to the actual parsing point when a callback is added to RT64.
+-                ultramodern::extensions::on_displaylist_parsed(displaylist);
+-                ultramodern::extensions::on_displaylist_completed(displaylist);
+-                // printf("Renderer ProcessDList time: %d us\n", static_cast<u32>(std::chrono::duration_cast<std::chrono::microseconds>(renderer_end - renderer_start).count()));
+-            }
+-            else if (const auto* screen_update_action = std::get_if<ScreenUpdateAction>(&action)) {
+-                events_context.vi.update_screen_regs = screen_update_action->regs;
+-                renderer_context->update_screen();
+-                display_refresh_rate = renderer_context->get_display_framerate();
+-                resolution_scale = renderer_context->get_resolution_scale();
+-            }
+-            else if (const auto* config_action = std::get_if<UpdateConfigAction>(&action)) {
+-                (void)config_action;
+-                auto new_config = ultramodern::renderer::get_graphics_config();
+-                if (renderer_context->update_config(old_config, new_config)) {
+-                    old_config = new_config;
+-                }
++        events_context.action_queue.wait_dequeue(action);
++
++        // Determine the action type and act on it
++        if (const auto* task_action = std::get_if<SpTaskAction>(&action)) {
++            // The launcher uses dummy workloads; switch only for the first game DL.
++            // Retain the port renderer's pre-HFR-launcher presentation contract.
++            if (ultramodern::is_game_started() && !enabled_instant_present) {
++                renderer_context->enable_instant_present();
++                enabled_instant_present = true;
+             }
+-            else if (const auto* dummy_workload_action = std::get_if<DummyWorkloadAction>(&action)) {
+-                renderer_context->send_dummy_workload(dummy_workload_action->fb_address);
++            // Tell the game that the RSP completed instantly. This will allow it to queue other task types, but it won't
++            // start another graphics task until the RDP is also complete. Games usually preserve the RSP inputs until the RDP
++            // is finished as well, so sending this early shouldn't be an issue in most cases.
++            // If this causes issues then the logic can be replaced with responding to yield requests.
++            sp_complete();
++            ultramodern::measure_input_latency();
++
++            PTR(u64) displaylist = task_action->task.t.data_ptr;
++            ultramodern::extensions::on_displaylist_submitted(displaylist);
++
++            [[maybe_unused]] auto renderer_start = std::chrono::high_resolution_clock::now();
++            renderer_context->send_dl(&task_action->task);
++            [[maybe_unused]] auto renderer_end = std::chrono::high_resolution_clock::now();
++
++            // Local patch 0003: arm the retrace-aligned DP completion instead of signalling
++            // it instantly (see lambo_dp_pending above). Order matters: record the arm tick
++            // before publishing the pending flag.
++            lambo_dp_armed_at_tick.store(lambo_vi_ticks.load(std::memory_order_relaxed),
++                                         std::memory_order_relaxed);
++            lambo_dp_pending.store(true, std::memory_order_release);
++            // TODO hook the parsed event up to the actual parsing point when a callback is added to RT64.
++            ultramodern::extensions::on_displaylist_parsed(displaylist);
++            ultramodern::extensions::on_displaylist_completed(displaylist);
++            // printf("Renderer ProcessDList time: %d us\n", static_cast<u32>(std::chrono::duration_cast<std::chrono::microseconds>(renderer_end - renderer_start).count()));
++        }
++        else if (const auto* screen_update_action = std::get_if<ScreenUpdateAction>(&action)) {
++            events_context.vi.update_screen_regs = screen_update_action->regs;
++            renderer_context->update_screen();
++            display_refresh_rate = renderer_context->get_display_framerate();
++            resolution_scale = renderer_context->get_resolution_scale();
++        }
++        else if (const auto* config_action = std::get_if<UpdateConfigAction>(&action)) {
++            (void)config_action;
++            auto new_config = ultramodern::renderer::get_graphics_config();
++            if (renderer_context->update_config(old_config, new_config)) {
++                old_config = new_config;
+             }
+         }
++        else if (const auto* dummy_workload_action = std::get_if<DummyWorkloadAction>(&action)) {
++            renderer_context->send_dummy_workload(dummy_workload_action->fb_address);
++        }
++        else if (std::get_if<StopGraphicsAction>(&action)) {
++            break;
++        }
+     }
+ 
+     graphics_shutdown_ready.wait();
+@@ -690,6 +695,7 @@ void ultramodern::init_events(RDRAM_ARG ultramodern::renderer::WindowHandle wind
+ }
+ 
+ void ultramodern::join_event_threads() {
++    events_context.action_queue.enqueue(StopGraphicsAction{});
+     events_context.sp.gfx_thread.join();
+     events_context.vi.thread.join();
+ 
+diff --git a/ultramodern/src/main_thread.cpp b/ultramodern/src/main_thread.cpp
+new file mode 100644
+index 0000000..237f1fd
+--- /dev/null
++++ b/ultramodern/src/main_thread.cpp
+@@ -0,0 +1,29 @@
++#include "ultramodern/main_thread.hpp"
++
++#include <condition_variable>
++#include <mutex>
++
++namespace {
++std::mutex main_thread_mutex;
++std::condition_variable main_thread_cv;
++bool main_thread_signalled = false;
++}
++
++void ultramodern::main_thread::wake() {
++    {
++        std::lock_guard lock(main_thread_mutex);
++        main_thread_signalled = true;
++    }
++    main_thread_cv.notify_all();
++}
++
++bool ultramodern::main_thread::wait_for_event_or(std::chrono::steady_clock::duration timeout) {
++    std::unique_lock lock(main_thread_mutex);
++    const bool signalled = main_thread_cv.wait_for(lock, timeout, [] {
++        return main_thread_signalled;
++    });
++    if (signalled) {
++        main_thread_signalled = false;
++    }
++    return signalled;
++}
+diff --git a/ultramodern/src/timer.cpp b/ultramodern/src/timer.cpp
+index ff7f0b3..a1bc9c7 100644
+--- a/ultramodern/src/timer.cpp
++++ b/ultramodern/src/timer.cpp
+@@ -22,12 +22,15 @@ static std::chrono::high_resolution_clock::time_point suspended_since;
+ static std::chrono::high_resolution_clock::duration suspended_duration{};
+ 
+ void ultramodern::set_app_suspended(bool suspended) {
+-    const std::scoped_lock lock(app_clock_mutex);
+-    if (suspended == app_suspended) return;
+-    const auto now = std::chrono::high_resolution_clock::now();
+-    if (suspended) suspended_since = now;
+-    else suspended_duration += now - suspended_since;
+-    app_suspended = suspended;
++    {
++        const std::scoped_lock lock(app_clock_mutex);
++        if (suspended == app_suspended) return;
++        const auto now = std::chrono::high_resolution_clock::now();
++        if (suspended) suspended_since = now;
++        else suspended_duration += now - suspended_since;
++        app_suspended = suspended;
++    }
++    ultramodern::main_thread::wake();
+ }
+ 
+ bool ultramodern::is_app_suspended() {
