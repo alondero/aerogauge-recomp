@@ -449,6 +449,17 @@ repeatable desktop captures of boot, a race intro and a stationary race, use
 `AERO_MODERN_MAX_VIS=2580`. Change the warp to `2:1` for a Bikini Island race
 start. The warp bypasses the normal course menu and uses single-player. Use the
 manual route for menu, split-screen, tunnel traversal and results evidence.
+`AERO_INPUT_SCRIPT` can drive that route without guest-state injection. The
+December 2026 split-screen check used this state sequence: tap START through
+the title, tap B on the first machine-select screen, move down three times in
+the mode menu, then confirm with controller 1 and confirm Player 2's machine
+with controller 2 (`1500@1:8000`). The December 2026 sequence was:
+
+~~~text
+AERO_INPUT_SCRIPT=280:1000,286:0,350:1000,356:0,470:1000,476:0,800:4000,806:0,930:0400:0:-80,938:0,990:0400:0:-80,998:0,1050:0400:0:-80,1058:0,1150:8000,1156:0,1350:8000,1356:0,1500@1:8000,1506@1:0,1700:8000,1706:0,1900:8000,1906:0,2100:8000,2106:0
+~~~
+
+Adjust the VI timings if boot or menu timing changes.
 
 On Windows with a recent FFmpeg build, this example captures one frame from
 the game window while it is open. Keep a single AeroGauge test window running.

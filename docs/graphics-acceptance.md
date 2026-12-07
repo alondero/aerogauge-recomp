@@ -43,12 +43,21 @@ with neutral driving input unless stated.
 | USA, 21:9, Canyon Rush, all three HUD modes | The minimap and speedometer stayed inside the 4:3 band in Original, moved to the 16:9 band in Clamp16x9, and reached the wide edges in Full. The damage bar and countdown stayed centred. |
 | USA, 16:9 Clamp16x9, Canyon Rush, geometry and LOD on/off | Compared Full-course geometry on/off at Draw distance 100 and Force Full LOD on/off with geometry enabled. The near course and player craft rendered in each setting. The qualifier stayed at the grid, leaving zone-boundary visibility and distant opponent LOD untested. |
 | USA, 16:9 Clamp16x9, Bikini Island | The course loaded from the title and the flyover, countdown and opening stretch rendered. Straight acceleration (`AERO_MODERN_INPUT_AFTER=920:8000:0:0`) reached the first bend. Tunnel entry, occlusion and exit were untested. |
-| Split-screen, results and transitions between completed races | Untested. |
+| USA, 4:3 and 16:9 Clamp16x9, Canyon Rush, scene overscan on/off | With `AERO_SCENE_OVERSCAN=0` the stock black overscan border remained. With the enhancement enabled the single-player scene filled the measured 1200×900 and 1600×900 windows without shifting the HUD. |
+| USA, 4:3 Clamp16x9, two-player Canyon Rush, scene overscan on/off | The real menu route reached race-mode 5 and rendered both horizontal player viewports. The enhanced and stock captures kept the same stock sub-viewport placement and overscan border; the full-screen expansion did not alter split-screen scissors. |
+| Results and transitions between completed races | Untested. |
 
 The Canyon Rush comparison shows USA 4:3, USA 16:9 and Japan Rev A 16:9 from
 left to right. The ultrawide comparison shows Original, Clamp16x9 and Full
 from top to bottom. [Canyon Rush frames](graphics-acceptance/windows-canyon-rush.webp)
 and [ultrawide HUD frames](graphics-acceptance/windows-ultrawide-hud.webp).
+
+The scene-scissor evidence uses `AERO_INPUT_SCRIPT` to drive the original
+title, mode-select and machine-select menus rather than injecting race state.
+The one-player comparison is enhanced over stock in 4:3, then enhanced over
+stock in 16:9. The split-screen comparison is enhanced over stock in 4:3.
+[One-player scene scissor frames](graphics-acceptance/windows-scene-scissor-1p.webp)
+and [two-player scene scissor frames](graphics-acceptance/windows-scene-scissor-vs.webp).
 
 ## Windows frame pacing
 
