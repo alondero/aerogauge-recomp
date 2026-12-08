@@ -1,0 +1,67 @@
+name: Thread contracts
+
+on:
+  push:
+    paths:
+      - ".github/workflows/thread-contracts.yml"
+      - "patches/**"
+      - "scripts/dependency_patches.py"
+      - "lib/N64ModernRuntime"
+      - "lib/RecompFrontend"
+      - "lib/rt64"
+      - "src/aero_thread_exit.c"
+      - "src/android/**"
+      - "src/main.cpp"
+      - "tests/fixtures/**"
+      - "tests/patched_source.py"
+      - "tests/run_required_unittests.py"
+      - "tests/test_android_activity_lifecycle.py"
+      - "tests/test_android_presentation_lifecycle.py"
+      - "tests/test_frontend_event_batch.py"
+      - "tests/test_rt64_*.py"
+      - "tests/test_runtime_idle_waits.py"
+  pull_request:
+    paths:
+      - ".github/workflows/thread-contracts.yml"
+      - "patches/**"
+      - "scripts/dependency_patches.py"
+      - "lib/N64ModernRuntime"
+      - "lib/RecompFrontend"
+      - "lib/rt64"
+      - "src/aero_thread_exit.c"
+      - "src/android/**"
+      - "src/main.cpp"
+      - "tests/fixtures/**"
+      - "tests/patched_source.py"
+      - "tests/run_required_unittests.py"
+      - "tests/test_android_activity_lifecycle.py"
+      - "tests/test_android_presentation_lifecycle.py"
+      - "tests/test_frontend_event_batch.py"
+      - "tests/test_rt64_*.py"
+      - "tests/test_runtime_idle_waits.py"
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Check the required-test runner
+        run: python3 -B -m unittest tests.test_required_unittests
+
+      - name: Run required lifecycle contracts
+        run: >-
+          python3 -B tests/run_required_unittests.py
+          tests.test_android_activity_lifecycle
+          tests.test_android_presentation_lifecycle
+          tests.test_frontend_event_batch
+          tests.test_rt64_queue_barrier
+          tests.test_rt64_shutdown_order
+          tests.test_rt64_worker_thread_lifecycle
+          tests.test_runtime_idle_waits

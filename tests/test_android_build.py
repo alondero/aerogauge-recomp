@@ -25,6 +25,41 @@ class DryRunVersionTests(unittest.TestCase):
         self.assertGreater(version_code, 0, f"Invalid Android versionCode for {version}")
 
 
+def workflow_step(workflow: str, name: str) -> str:
+    match = re.search(
+        rf"^      - name: {re.escape(name)}\n(?P<body>.*?)(?=^      - name: |^  [A-Za-z0-9_-]+:|\Z)",
+        workflow,
+        re.MULTILINE | re.DOTALL,
+    )
+    if match is None:
+        raise AssertionError(f"workflow step not found: {name}")
+    return match.group("body")
+
+
+class PublishWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.workflow = (ROOT / ".github/workflows/build-release.yml").read_text(encoding="utf-8")
+
+    def test_publish_requires_an_explicit_tag(self):
+        step = workflow_step(self.workflow, "Require a tag for publication")
+        self.assertIn('if [ "$PUBLISH" = true ] && [ -z "$RELEASE_TAG" ]; then', step)
+        self.assertIn("A release tag is required when publish is true", step)
+
+    def test_release_signing_and_build_are_publish_only(self):
+        publish = "if: ${{ (inputs.publish == true || inputs.publish == 'true') }}"
+        for name in ("Check Android signing configuration", "Build release-signed APK"):
+            with self.subTest(name=name):
+                self.assertIn(publish, workflow_step(self.workflow, name))
+
+    def test_dry_run_uses_debug_signing_without_release_credentials(self):
+        dry_run = "if: ${{ !(inputs.publish == true || inputs.publish == 'true') }}"
+        step = workflow_step(self.workflow, "Build debug APK for dry run")
+        self.assertIn(dry_run, step)
+        self.assertIn("Gradle uses its disposable debug key", step)
+        self.assertNotIn("ANDROID_KEYSTORE_BASE64", step)
+
+
 class AssetLayoutTests(unittest.TestCase):
     def test_staging_preserves_the_launcher_asset_graph_and_regions(self):
         with tempfile.TemporaryDirectory(prefix="aero-assets-") as temporary:

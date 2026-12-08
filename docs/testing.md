@@ -5,7 +5,10 @@
 Every push and pull request runs workflow linting, documentation and whitespace
 checks, the shared patch inventory and application tests, generated-file guard
 and consistency tests, Android build-script checks, and host-test registration
-checks. These checks also run for changes confined to tests or build scripts.
+checks. Build-system changes also configure the full target graph without ROM
+output on x64 and ARM64 Linux; lifecycle and dependency-patch changes run the
+renderer/platform contract suite with skips treated as failures. These checks
+also run for changes confined to tests or build scripts.
 
 The Linux and Windows host jobs build twelve tests without ROMs,
 submodules, SDL, or a renderer: full_track_policy, gyro_steering, hud_shift_scale,
@@ -17,6 +20,18 @@ full build in cmake/HostTests.cmake. To run this tier locally:
 cmake -S . -B build/host-checks -DAERO_HOST_TESTS_ONLY=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/host-checks --config Release --parallel 2
 python -B scripts/check_host_tests.py build/host-checks
+~~~
+
+A cold full configure must not register tests whose extraction inputs come from
+generated ROM output, and `src/main.cpp` must parse both with and without
+`AERO_JAPAN_SUPPORT`. The path-scoped build-contract workflow checks this on
+x64 and ARM64 Linux. The ARM64 run also requires the directory-level
+`-ffp-contract=off` compile policy in the `src/main.cpp` compile command:
+
+~~~text
+python -B scripts/dependency_patches.py --platform linux
+cmake -S . -B build/cold -G Ninja -DCMAKE_BUILD_TYPE=Release
+python -B tests/test_cold_configure.py build/cold
 ~~~
 
 The runner compares CTest's actual registration with tests/host_test_names.txt
@@ -31,6 +46,7 @@ python -B tests/test_dependency_patches.py
 python -B tests/test_generated_files.py
 python -B tests/test_host_checks.py
 python -B tests/test_android_build.py
+python -B -m unittest tests.test_required_unittests tests.test_cold_configure_contracts
 ~~~
 
 The patch tests cover repeated application, already-applied prefixes, and local
@@ -767,12 +783,22 @@ GCC/G++ on PATH, run the suite without a ROM or GPU:
 python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
 ~~~
 
+The lifecycle subset is a required contract when dependency patches, thread
+ownership, Android pause handling, or frontend event dispatch change. Use the
+runner directly; it fails if a submodule or compiler prerequisite is missing,
+rather than allowing a green result composed of skips:
+
+~~~text
+python -B tests/run_required_unittests.py tests.test_android_activity_lifecycle tests.test_android_presentation_lifecycle tests.test_frontend_event_batch tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_rt64_worker_thread_lifecycle tests.test_runtime_idle_waits
+~~~
+
 Fixtures replay the Android patch manifest against pinned dependency files in
 temporary directories. They execute production matching, scale selection,
 worker-count selection, worker-thread start and stop handshakes, MinGW `thread_local` destructor order, queue waits, Vulkan cache/WSI boundaries and runtime timers against recording
 host APIs. SDL callback tests require the pinned source under
 build-android/deps/SDL (prepared by scripts/build_android.py). Missing
-submodules or compilers are reported as skips, not platform passes.
+submodules or compilers are reported as skips in an exploratory unittest run,
+and are failures in the required-contract runner or continuous integration.
 
 The CTest `audio_locking` compiles the real sink with gated device operations.
 It holds open, conversion and close while checking AI feedback and lifecycle

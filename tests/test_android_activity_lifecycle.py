@@ -12,6 +12,18 @@ from tests.patched_source import ROOT, method
 class ActivityLifecycleTests(unittest.TestCase):
     def test_pause_flushes_before_blocking_sdl_and_resume_respects_both_owners(self):
         source = (ROOT / "src/android/aero_android.cpp").read_text(encoding="utf-8")
+        background_contract = method(
+            source,
+            "Java_io_github_alondero_aerogaugerecomp_GameActivity_nativeBackground(")
+        self.assertLess(
+            background_contract.index("publish_background();"),
+            background_contract.index("aero::android::flush_stores();"),
+            "JNI pause publication must complete before storage waits begin")
+        event_contract = method(source, "void notify_event(")
+        self.assertLess(
+            event_contract.index("publish_background();"),
+            event_contract.index("flush_stores();"),
+            "SDL pause publication must complete before storage waits begin")
         functions = method(source, "void publish_background(")
         functions += "\n" + method(source, "void flush_stores(").replace("void flush_stores(", "void aero::android::flush_stores(")
         functions += "\n" + method(source, "void notify_event(").replace("flush_stores();", "aero::android::flush_stores();")
