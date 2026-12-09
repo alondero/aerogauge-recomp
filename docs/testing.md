@@ -345,6 +345,7 @@ The current CMake file registers these tests:
 | frontend_navigation_rebuild | Host | Real RecompFrontend/RmlUi events after replacing a focused container's descendants; no ROM or graphics device |
 | frontend_navigation_grid | Host | Real RecompFrontend/RmlUi grid navigation to and from a focusable empty row; no ROM or graphics device |
 | frontend_navigation_removal | Host | Real RecompFrontend/RmlUi navigation after removing direct and flattened descendants; no ROM or graphics device |
+| frontend_touch_scroll | Host | Patch 0068's menu touch gesture over a headless RmlUi layout; no ROM, SDL, window or graphics device |
 | live_config_updates | Host | Runtime headers; no ROM |
 | graphics_config_threadsafe | Host | Runtime source from the initialized submodule; no ROM |
 | user_data_dir | Host | No ROM |
@@ -383,6 +384,26 @@ without indexing a nonexistent child.
 descendants flattened into an ancestor navigation list. The cache assertions
 use the frontend's public accessor so allocator reuse cannot mask freed pointers.
 All six tests also check normal row/column movement in all four directions.
+
+`frontend_touch_scroll` drives the menu touch gesture from patch 0068
+(`recompui/src/core/ui_touch_scroll.h`) over a headless RmlUi context holding a
+scrolling list, a draggable handle and a horizontally scrolling strip. Each
+step is fed the way the patched `ui_state.cpp` feeds SDL's touch-synthesized
+mouse events: the gesture sees the event first, and RmlUi receives it unless
+the gesture consumed it. The test owns RmlUi's clock so smooth scrolling is
+deterministic. It checks that a tap and a jittery tap click, that a vertical
+drag scrolls by the distance moved after the slop without clicking, clamping
+and immediate reversal at an end, that a fling starts above 0.3
+density-independent pixels per millisecond at density 1 but not at density 2,
+that horizontal motion and a sideways-only list are left to RmlUi, that a
+draggable handle keeps RmlUi's drag, that lifting the finger clears hover, and
+that a list removed mid-gesture is not touched again. It does not run SDL, the
+renderer, the on-screen keyboard or a device.
+
+~~~text
+cmake --build build --target test_frontend_touch_scroll
+ctest --test-dir build -R "^frontend_touch_scroll$" --output-on-failure
+~~~
 
 `car_lod` compares the live entries with the recompiled ROM bodies using
 synthetic car and camera data. It checks original and forced distance

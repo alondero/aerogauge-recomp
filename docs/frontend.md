@@ -20,8 +20,8 @@ Headless test runs do not show the menu.
 ## Player behavior
 
 Open the menu with **Escape**, **F10**, or controller **Back**. It can open while
-the game is fullscreen. Use the mouse, keyboard, or controller D-pad. The page
-shows the active button prompts.
+the game is fullscreen. Use the mouse, keyboard, controller D-pad, or touch. The
+page shows the active button prompts.
 
 While the menu has focus, RecompFrontend disables gameplay mappings and the
 port queues the raw SDL events for the frontend. The race is not paused.
@@ -51,6 +51,48 @@ Mod loading is experimental. If an enabled package fails at startup, the
 settings overlay opens on Mods with the runtime error so the package can be
 disabled before starting AeroGauge again. A failed package does not retry by
 itself and does not cause a boot loop.
+
+## Touch input
+
+Status: **Experimental**. The menus accept touch on Android and on any SDL
+platform that reports touch, such as a desktop touch screen.
+
+SDL turns the first finger into mouse events, so a tap selects as a click does.
+Patch 0068 adds what a mouse does not need:
+
+- A vertical drag of more than 20 density-independent pixels scrolls the nearest
+  vertically scrollable list under the finger. Mostly horizontal motion does not.
+- Once a drag scrolls, releasing it does not click the row it started on.
+- A release faster than 0.3 density-independent pixels per millisecond keeps
+  the list moving with RmlUi's smooth scroll.
+- Dragging past either end holds the list there and re-anchors, so reversing
+  scrolls back at once.
+- A press on a draggable element, such as a slider handle or a scrollbar bar,
+  keeps RmlUi's own drag.
+- Lifting the finger clears hover, so no row stays highlighted as if a cursor
+  rested on it. Focus is unchanged.
+- A focused text field asks SDL for the on-screen keyboard where SDL reports one.
+  Desktop text input is unchanged.
+
+Only events SDL marks with `SDL_TOUCH_MOUSEID` take this path. Mouse, keyboard
+and controller input are unchanged. The gesture runs in the frontend's event
+loop in RT64's draw hook, under the same lock as the rest of the menu. RmlUi
+requests the on-screen keyboard from that loop, so `SDL_StartTextInput` and
+`SDL_StopTextInput` are called there rather than on the SDL main thread. The
+calls are skipped wherever SDL reports no screen keyboard, which includes the
+Windows and Linux desktop builds, so in practice they reach only Android SDL.
+
+On Android the touch pad is a separate view above the game. While the menu
+owns input, `TouchControls` hides the whole pad, Menu included, and releases
+any held input, so every touch reaches the menu. It reads the same published
+capture state as the guest input gate (`aero::menu::captures_input()`) through
+`GameActivity.nativeMenuOpen()` on each 100 ms redraw. This hand-over predates
+patch 0068; the patch makes the uncovered menu usable by touch.
+
+`frontend_touch_scroll` drives the gesture against a headless RmlUi layout; see
+[Testing](testing.md#ctest). No Android device, desktop touch screen or rendered
+menu was touched for this change. The on-screen keyboard and the gesture on a
+device are **Unverified**.
 
 ## Environment overrides
 
@@ -109,7 +151,8 @@ copy rather than an unlocked reference; see the
 Patch 0015 gives the port ownership of JSON storage. Patch 0016 contains both
 generic frontend changes and AeroGauge integration. Patch 0017 preserves the
 port's direct-game presentation path after the runtime update. Patch 0018 makes
-the live configuration readable from any thread.
+the live configuration readable from any thread. Patch 0068 adds the generic
+menu touch gestures described in [Touch input](#touch-input).
 
 The generic parts of patch 0016 are candidates for an upstream proposal, but no
 upstream contribution has been accepted in this branch. The settings frontend
@@ -124,10 +167,11 @@ executable. Windows also needs freetype.dll.
 Run the focused checks from the repository root:
 
 ~~~text
-ctest --test-dir build -R "^(frontend_settings|live_config_updates)$" --output-on-failure
+ctest --test-dir build -R "^(frontend_settings|frontend_touch_scroll|live_config_updates)$" --output-on-failure
 ~~~
 
 These checks cover settings registration, persistence, Apply/Discard, merge
-behavior, queued actions, and the port configuration layer. They do not prove
+behavior, queued actions, the menu touch gesture, and the port configuration
+layer. They do not prove
 the visual layout, window creation, graphics-device setup, release-archive
 asset discovery, physical-controller navigation, or Linux behavior.

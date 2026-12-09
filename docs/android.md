@@ -40,6 +40,14 @@ controller input. Android owns screen size and fullscreen mode; those desktop
 settings are disabled. Initial mobile settings use original resolution and
 frame rate without MSAA. Raise them in settings if your device has headroom.
 
+In the settings screen, tap an item to choose it. Drag a list up or down to
+scroll it, and flick to scroll further. Drag a slider's handle to change it.
+Tapping a text box, where one appears, opens the on-screen keyboard. The touch controls and Menu
+hide while the settings screen is open, so every touch reaches it; they return
+when it closes. Status: **Experimental**. A host test covers the scrolling
+gesture; it has not been checked on a device. See
+[touch input](frontend.md#touch-input).
+
 ## GPU drivers
 
 The Pixel 5's system Adreno driver lacks features RT64 requires, as documented
