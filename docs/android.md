@@ -14,7 +14,14 @@ number alone does not guarantee compatibility.
    or Japanese Rev A cartridge dump. Uncompressed `.z64`, `.v64`, and `.n64`
    files are accepted. A locally built USA-only APK identifies that restriction
    in the launcher and rejects Japanese imports before replacing the installed ROM.
-4. Tap **Play AeroGauge**.
+4. Tap **Play**.
+
+On first start the launcher shows one main button, **Import ROM**. After the
+ROM is accepted that button becomes **Play** under a "ROM verified" line, and
+**Import ROM again**, under **If something goes wrong**, replaces the stored
+ROM. Optional setup is listed below the main button, or beside it on a wide
+screen such as an unfolded phone or a tablet in landscape. Results and errors
+appear directly above the main button.
 
 Import checks the complete 8 MiB ROM after normalizing its byte order. Invalid,
 modified, or other-region ROMs produce an explanation without replacing an
@@ -32,7 +39,10 @@ a second. Recalibrate after rotating the display or background/resume. Touch
 steering still takes priority. See [gyro steering](controllers.md#optional-gyro-steering)
 for sensitivity, dead zone, controller sources, and fallback behavior.
 
-The launcher offers automatic, always-visible and hidden touch controls.
+The launcher's **Touch controls** choice selects the behaviour: **Auto**, the
+default, hides the driving controls while a gamepad is connected; **Always**
+keeps them; **Never** hides them. The **Menu** button stays on screen in every
+mode.
 
 **Menu** opens Resume, Graphics & enhancements, and Exit to launcher.
 Android Back opens the same menu. The settings screen accepts touch and
@@ -57,8 +67,8 @@ initialization fails.
 The launcher can import an AdrenoTools-compatible Mesa Turnip ZIP. Driver code
 stays private to AeroGauge; importing it does not modify Android or other apps.
 Use a trusted driver compatible with your Qualcomm GPU. Turnip is not a Mali
-compatibility solution. **Use system driver** restores the default for the
-next game launch. Exit the running game before changing drivers.
+compatibility solution. **Use system GPU driver** appears while an imported
+driver is selected and restores the default for the next game launch. Exit the running game before changing drivers.
 
 If graphics initialization fails, return to the launcher and check the selected
 driver. **Export diagnostics** saves the native log through Android's file picker.

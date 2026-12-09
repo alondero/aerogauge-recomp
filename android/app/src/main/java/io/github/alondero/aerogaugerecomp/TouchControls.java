@@ -22,13 +22,13 @@ final class TouchControls extends View {
 
     TouchControls(GameActivity activity, int mode) {
         super(activity); this.activity = activity; this.mode = mode;
-        hidden = mode == 2;
+        hidden = TouchMode.hidden(mode, false);
         setFocusable(false);
         setContentDescription("Game touch controls. Analog steering on the left; A, B and Z on the right.");
         for (int i = 0; i < buttons.length; i++) buttons[i] = new RectF();
     }
     void setControllerConnected(boolean connected) {
-        boolean nextHidden = mode == 2 || (mode == 0 && connected);
+        boolean nextHidden = TouchMode.hidden(mode, connected);
         if (nextHidden == hidden) return;
         if (nextHidden) release();
         hidden = nextHidden;
