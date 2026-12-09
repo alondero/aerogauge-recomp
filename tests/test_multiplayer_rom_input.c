@@ -1,5 +1,3 @@
-// Real ROM input repacking verifies why both virtual ports remain responsive:
-// an unresponsive P1 would compact P2 into the first player's record.
 #undef NDEBUG
 #include <assert.h>
 #include <stdint.h>
@@ -40,11 +38,9 @@ int main(void) {
     assert(MEM_HU(2, pad) == buttons[0]);
     assert(MEM_HU(10, pad) == buttons[1]);
     assert(MEM_B(0, pad) > 0 && MEM_B(8, pad) < 0);
-    // Vacant P1 is still a responsive neutral port, so P2 stays P2.
     buttons[0] = 0;
     read_input(rdram, &ctx);
     assert(MEM_HU(2, pad) == 0 && MEM_HU(10, pad) == buttons[1]);
-    // Falsify the contract: a no-response P1 really does move P2 into P1.
     missing_p1 = 1;
     read_input(rdram, &ctx);
     assert(MEM_HU(2, pad) == buttons[1]);

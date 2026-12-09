@@ -25,9 +25,6 @@ GraphicsConfig seeded;
 std::string seeded_dump;
 bool motion_created = false;
 
-// Common desktop resolutions for the windowed-mode size picker (16:9 plus
-// legacy 16:10/4:3 favourites). The resolved size stays in graphics.json
-// (window_width/window_height) exactly as before; the picker only writes it.
 struct WindowPreset { uint32_t value; int width; int height; };
 constexpr WindowPreset kWindowPresets[] = {
     {0, 640, 360}, {1, 1280, 720}, {2, 1600, 900}, {3, 1920, 1080},
@@ -35,8 +32,6 @@ constexpr WindowPreset kWindowPresets[] = {
     {8, 1280, 960}, {9, 1600, 1200}, {10, 1920, 1440},
 };
 constexpr uint32_t kWindowPresetCustom = 11;
-// Last-known preset for the live window size (seed bookkeeping only; the
-// picker applies at Apply time, never at pick time).
 uint32_t preset_from_size(int width, int height) {
     for (const auto& preset : kWindowPresets) {
         if (preset.width == width && preset.height == height) return preset.value;
@@ -77,14 +72,9 @@ void seed_graphics() {
     seeded_dump = aero::config::texture_dump_dir();
     sync(page, "texture_dump", seeded_dump);
     sync(page, "force_full_lod", aero::config::force_full_lod());
-    // Picker state for the (possibly JSON- or preset-edited) live size. The
-    // picker itself applies with the page's Apply button; seeding only updates
-    // the displayed value, so no change callback fires here.
     const uint32_t live_preset = preset_from_size(aero::config::window_size().width,
                                                   aero::config::window_size().height);
     sync(page, "window_size", live_preset);
-    // Selecting the no-op "Custom" entry is only meaningful when Custom IS the
-    // current size; otherwise grey it out so a click cannot silently do nothing.
     page.update_enum_option_disabled("window_size", kWindowPresetCustom,
                                      live_preset != kWindowPresetCustom);
     page.revert_temp_config();
@@ -95,12 +85,8 @@ void seed_enhancements() {
     sync(page, "full_track", aero::config::full_track());
     sync(page, "easy_turbo", aero::config::easy_turbo_boost());
     sync(page, "easy_turbo_player2", aero::config::easy_turbo_boost_player2());
-    // "Unlimited" is a first-class menu choice mapping to the internal 0
-    // sentinel (infinite far plane); the multiplier only applies when unticked.
     const bool unlimited = aero::config::draw_distance_scale() == 0.0f;
     sync(page, "draw_distance_unlimited", unlimited);
-    // The slider's schema minimum is 1, so never seed the internal 0 sentinel
-    // into it; while Unlimited is engaged the slider shows the restore default.
     sync(page, "draw_distance", unlimited ? 100.0 : double(aero::config::draw_distance_scale()));
     page.revert_temp_config();
 }
@@ -193,10 +179,6 @@ void configure_rumble() {
     }
 }
 
-// Port-owned Audio page. The shared General page is hidden because this port
-// does not implement all of its audio services, so the master volume and mute
-// live here instead. The port owns the persistence (enhancements.json); the
-// audio module owns the gain snapshot and the host PCM conversion.
 void seed_audio() {
     auto& page = recompui::config::get_config("audio");
     sync(page, "master_volume", double(aero::config::master_volume()));
@@ -217,13 +199,6 @@ void configure_audio() {
         "Silence the game's music, sound effects and announcer. The volume above is remembered, "
         "so unmuting restores it.",
         aero::config::master_muted());
-    // Grey out the volume slider while muted, and while AERO_MASTER_VOLUME pins
-    // the level for this run. Registered once at schema time so the boot-time
-    // dependency derive (which runs before any UI exists) sees it; re-registering
-    // per seed would duplicate map entries. Explicit bool variant: a bare
-    // `true` would bind to the enum overload and compare as uint32_t. When the
-    // env var pins the level, both values match so the derive cannot re-enable
-    // the slider behind the override.
     std::vector<ConfigValueVariant> mute_values = {true};
     if (std::getenv("AERO_MASTER_VOLUME") != nullptr) {
         mute_values.push_back(false);
@@ -252,18 +227,9 @@ void save_graphics() {
     edited.rr_manual_value = int(std::get<double>(page.get_option_value("rr_manual_value")));
     const auto dump = std::get<std::string>(page.get_option_value("texture_dump"));
     const bool full_lod = std::get<bool>(page.get_option_value("force_full_lod"));
-    // The window-size picker obeys this page's confirmation flow: the picked
-    // preset resolves at Apply time. Custom (or an unknown value) keeps the
-    // live size, so a discarded pick can never clobber a custom resolution.
     const uint32_t picked_preset = std::get<uint32_t>(page.get_option_value("window_size"));
-    // SDL window calls and the live config snapshot are main-thread operations;
-    // the JSON write they trigger is queued for the background writer. The
-    // current lock still means a blocking action can delay rendering; see
-    // docs/frontend.md (## Ownership and threads) before changing this boundary.
     enqueue([edited, before = seeded, dump, picked_preset, full_lod] {
         auto cfg = aero::config::current_graphics();
-        // Merge only edited fields: F11 may have changed the window mode since
-        // this confirmation-backed page was opened.
 #define MERGE(field) if (edited.field != before.field) cfg.field = edited.field
         MERGE(res_option); MERGE(wm_option); MERGE(hr_option); MERGE(api_option);
         MERGE(ar_option); MERGE(msaa_option); MERGE(rr_option); MERGE(hpfb_option);
@@ -278,8 +244,6 @@ void save_graphics() {
             }
         }
         const bool resized = size.width != live.width || size.height != live.height;
-        // Packs are managed in Mods. Preserve the compatibility override when
-        // applying unrelated Graphics options.
         aero::config::apply_graphics_settings(cfg, size,
             aero::config::texture_pack_path(), dump, true, full_lod);
         if (resized || edited.wm_option != before.wm_option) apply_window_settings();
@@ -303,8 +267,6 @@ void configure_controls() {
     using recompinput::GameInput;
     using recompinput::InputField;
 
-    // Keep the frontend assignment and profile editor available for both ports.
-    // Before assignment, its legacy input fallback preserves keyboard/pad P1.
     recompinput::players::set_single_player_mode(false);
     recompinput::players::set_player_count_range(1, 2);
 
@@ -390,8 +352,6 @@ void configure_controls() {
         {InputField::keyboard(SDL_SCANCODE_UP), InputField::keyboard(SDL_SCANCODE_W)});
     recompinput::set_default_mapping_for_keyboard(GameInput::Y_AXIS_NEG,
         {InputField::keyboard(SDL_SCANCODE_DOWN), InputField::keyboard(SDL_SCANCODE_S)});
-    // AeroGauge's keyboard scheme uses these keys for the C buttons; the
-    // translated game does not consume a separate keyboard D-pad.
     recompinput::set_default_mapping_for_keyboard(GameInput::DPAD_UP, {});
     recompinput::set_default_mapping_for_keyboard(GameInput::DPAD_DOWN, {});
     recompinput::set_default_mapping_for_keyboard(GameInput::DPAD_LEFT, {});
@@ -454,7 +414,6 @@ void refresh_motion_settings() {
         sync(page, (prefix + "sensitivity").c_str(), double(settings.sensitivity));
         sync(page, (prefix + "dead_zone").c_str(), double(settings.dead_zone));
         const bool available = gyro::available(player);
-        // An unavailable sensor must never trap the user in the enabled state.
         page.update_option_disabled(prefix + "enabled", !available && !settings.enabled);
         page.update_option_disabled(prefix + "calibrate", !available || !settings.enabled);
         const char* description = gyro::description(player);
@@ -468,9 +427,6 @@ void create_settings() {
     namespace port = aero::config;
     recompui::update_game_mod_id(AERO_BRANCH(aero::mods::game_id, aero::mods::japan_game_id));
     configure_controls();
-    // The port does not implement all of the shared General page's audio,
-    // gyro, and mouse services, so keep that page hidden. Create Graphics
-    // before the game-specific Controls page so Controls is the second tab.
     auto& general = settings::create_general_tab({.has_rumble_strength = false,
         .has_gyro_sensitivity = false, .has_mouse_sensitivity = false});
     general.external_storage = true;
@@ -493,8 +449,6 @@ void create_settings() {
         [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
             const auto preset = static_cast<RenderingPreset>(std::get<uint32_t>(value));
             if (context != OptionChangeContext::Temporary || preset == RenderingPreset::Choose) return;
-            // Stage the actual settings in the same confirmation-backed page.
-            // The preset is a shortcut, not a second persisted configuration.
             auto& page = recompui::config::get_graphics_config();
             auto cfg = rendering_preset(preset);
             const auto msaa_index = page.get_config_schema().options_by_id.at("msaa_option");
@@ -506,8 +460,6 @@ void create_settings() {
             STAGE(res_option); STAGE(ds_option); STAGE(msaa_option);
             STAGE(rr_option); STAGE(hpfb_option);
 #undef STAGE
-            // This is a shortcut, not a mode. Reset the picker so choosing the
-            // same preset after an individual edit stages its settings again.
             page.update_option_value("rendering_preset", uint32_t(RenderingPreset::Choose));
         });
     graphics.add_bool_option("force_full_lod", "Force Full LOD",
@@ -519,9 +471,6 @@ void create_settings() {
     graphics.add_string_option("texture_dump", "Texture dump directory (restart)", "Output directory for RT64 texture dumps. Leave empty to disable. AERO_TEXTURE_DUMP overrides this setting.", port::texture_dump_dir());
     graphics.update_option_disabled("texture_dump", std::getenv("AERO_TEXTURE_DUMP") != nullptr);
 
-    // Window size picker: common desktop resolutions. The picker obeys the
-    // page's confirmation flow — a pick only stages the value; Apply resolves
-    // it into a window resize + JSON persistence (see save_graphics).
     std::vector<recomp::config::ConfigOptionEnumOption> window_preset_options;
     char key[32];
     for (const auto& preset : kWindowPresets) {
@@ -533,8 +482,6 @@ void create_settings() {
         "Windowed size, applied with the Apply button. Pick a common resolution; a size typed directly into graphics.json shows as Custom and is kept unless you pick a preset.",
         window_preset_options, preset_from_size(port::window_size().width, port::window_size().height));
 #if defined(__ANDROID__)
-    // These desktop controls cannot change an Android-owned surface or open
-    // a desktop filesystem dialog. Keep the shared schema for saved settings.
     for (const char* id : {"wm_option", "window_size", "api_option", "texture_dump"})
         graphics.update_option_disabled(id, true);
     graphics.update_option_description("api_option", "Android uses Vulkan. Choose a GPU driver in the launcher.");
@@ -572,10 +519,6 @@ void create_settings() {
             if (std::get<bool>(value)) {
                 enqueue([] { aero::config::set_draw_distance_scale(0.0f); });
             } else if (aero::config::draw_distance_scale() == 0.0f) {
-                // Leaving Unlimited restores the shipped default multiplier so the
-                // slider is never left pointing at the internal 0 sentinel, and
-                // the slider option is updated too (this page has no Apply step,
-                // so its values must track live state immediately).
                 auto& page = recompui::config::get_config("enhancements");
                 page.update_option_value("draw_distance", 100.0);
                 enqueue([] { aero::config::set_draw_distance_scale(100.0f); });
@@ -584,13 +527,6 @@ void create_settings() {
     enhancements.add_number_option("draw_distance", "Draw distance multiplier",
         "Far-clip-plane multiplier over the original game's 500-unit draw distance; 1 = original, higher values show more scenery ahead of you. Disabled while draw distance is Unlimited.",
         1, 10000, 10, 0, false, port::draw_distance_scale() == 0.0f ? 100.0 : port::draw_distance_scale());
-    // Grey out the multiplier while Unlimited is engaged. Registered once at
-    // schema time so the boot-time dependency derive (which runs before any UI
-    // exists) sees it; re-registering per seed would duplicate map entries.
-    // Explicit bool variant: a bare `true` would bind to the enum overload and
-    // compare as uint32_t. When the env var pins the toggle off (forced on,
-    // greying the toggle itself), the disable value also matches so the derive
-    // cannot re-enable the slider behind the override.
     std::vector<ConfigValueVariant> unlimited_values = {true};
     if (std::getenv("AERO_DRAW_DISTANCE_SCALE") != nullptr) {
         unlimited_values.push_back(false);
@@ -604,7 +540,7 @@ void create_settings() {
         });
 
     auto& cheats = settings::create_config_tab("Cheats", "cheats", false);
-    cheats.external_storage = true; // Session-only: never load or write cheats.json.
+    cheats.external_storage = true;
     cheats.set_load_callback(seed_cheats);
     for (const auto& entry : aero::cheats::catalog) {
         cheats.add_bool_option(entry.id, entry.name, entry.description,
@@ -655,8 +591,6 @@ void create_settings() {
     motion_created = true;
     refresh_motion_settings();
 
-    // Developer/debug tools get their own tab (moved out of Graphics); created
-    // last so it renders as the right-most tab in the settings modal.
     auto& debug = settings::create_config_tab("Debug", "debug", false);
     debug.external_storage = true;
     debug.set_load_callback(seed_debug);
@@ -668,4 +602,4 @@ void create_settings() {
             aero::config::apply_graphics(cfg);
         });
 }
-} // namespace aero::menu
+}

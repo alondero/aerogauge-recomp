@@ -1,12 +1,3 @@
-// Report whether a thread's thread_local storage is still live while the C++
-// destructors of its thread_local objects run at thread exit.
-//
-// The worker sets a trivially destructible thread_local marker and constructs
-// a thread_local object with a destructor. That destructor reads the marker.
-// When the storage is still live it reads 42. When the toolchain has already
-// released the thread's emulated TLS block (GCC bug 80816 with MinGW-w64
-// winpthreads), the read re-creates the storage and sees 0, and the object
-// whose destructor is running already lives in freed memory.
 #include <atomic>
 #include <cstdio>
 #include <thread>

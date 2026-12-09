@@ -65,11 +65,11 @@ int main(int argc, char** argv) {
     int overlays[] = {-1};
     aero_register_overlays({sections, 1, 1}, {overlays, 1}, guards);
     assert(crash_functions == 5);
-    assert(funcs[4].rom_size == 64); // ordinary functions remain moddable
+    assert(funcs[4].rom_size == 64);
     assert(registered_patch_count == 1);
     assert(registered_patches[0].num_funcs == entry_replacements.size());
     for (size_t i = 0; i < entry_replacements.size(); ++i) {
-        assert(funcs[i].rom_size == 0); // reject regenerating an entry replacement
+        assert(funcs[i].rom_size == 0);
         assert(registered_patches[0].funcs[i].offset == entry_replacements[i] - base);
     }
     assert(registered_patches[0].ram_addr == base);

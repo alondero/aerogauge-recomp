@@ -1,8 +1,4 @@
-// Native crash reporting implementation. See aero_crash.h for the contract.
 
-// _GNU_SOURCE: makes glibc expose SIGSTKSZ as a compile-time constant
-// (without it, the POSIX install_posix alt-stack array is rejected with
-// "storage size isn't constant"). Must precede any system header.
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -49,7 +45,6 @@
     #include <unistd.h>
 #endif
 
-// ----- Symbol table (parsed from aerogauge.syms.toml) -----
 namespace aero::crash {
 namespace {
 
@@ -71,7 +66,7 @@ const SymbolInfo* lookup_in_pool(uint32_t vram, uint32_t* out_offset_bytes) {
         if (out_offset_bytes) *out_offset_bytes = vram - it->vram;
         return &*it;
     }
-    return nullptr;  // gap or past-end -- don't lie about an out-of-range PC
+    return nullptr;
 }
 
 bool load_symbol_table(const std::filesystem::path& syms_path) {
@@ -89,8 +84,6 @@ bool load_symbol_table(const std::filesystem::path& syms_path) {
         s = s.substr(a, b - a);
     };
 
-    // Two passes so we can reserve() capacity: nb.c_str() pointers are
-    // stored in the table and would dangle across a vector reallocation.
     size_t reserve_n = 0;
     {
         std::ifstream fc(syms_path);
@@ -152,8 +145,6 @@ bool load_symbol_table(const std::filesystem::path& syms_path) {
                 std::string val = line.substr(i, end - i);
                 trim(val);
                 if (val.empty()) { got_all = false; break; }
-                // try/catch: std::stoul throws on bad input -- a malformed
-                // toml must NOT std::terminate before this handler installs.
                 try {
                     if (key == "vram") vram = (uint32_t)std::stoul(val, nullptr, 16);
                     else if (key == "size") size = (uint32_t)std::stoul(val, nullptr, 16);
@@ -168,8 +159,6 @@ bool load_symbol_table(const std::filesystem::path& syms_path) {
         }
     }
 
-    // stable_sort: aliases at the same vram stay in source order so the
-    // attributed name is identical run-to-run (matters for crash-digest CI).
     std::stable_sort(g_pool.table.begin(), g_pool.table.end(),
         [](const SymbolInfo& a, const SymbolInfo& b) { return a.vram < b.vram; });
     AERO_LOG_INFO("crash", "loaded %zu symbols from %s\n",
@@ -202,31 +191,25 @@ void find_and_load_symbol_table() {
     }
 }
 
-} // namespace
+}
 
 const SymbolInfo* lookup(uint32_t vram, uint32_t* out_offset_bytes) {
     return lookup_in_pool(vram, out_offset_bytes);
 }
 
-// ----- Native-PC -> N64-vram map (populated by register_overlays) -----
 namespace {
 std::unordered_map<const void*, uint32_t> g_native_to_vram;
-// The crash report has a durable destination: the Windows build is a
-// GUI-subsystem executable, so a crash launched from Explorer has no console
-// to print the dump to. The file is opened only once a crash happens, so an
-// ordinary session leaves no empty report behind.
 FILE* g_crash_file = nullptr;
 std::filesystem::path g_crash_report_path;
-} // namespace
+}
 
 extern "C" void aero_crash_register_code_ptrs(
-    uint32_t ram_addr, uint32_t /*size*/, FuncEntry* funcs, size_t num_funcs) {
+    uint32_t ram_addr, uint32_t , FuncEntry* funcs, size_t num_funcs) {
     for (size_t k = 0; k < num_funcs; k++) {
         g_native_to_vram.emplace((const void*)funcs[k].func, ram_addr + funcs[k].offset);
     }
 }
 
-// ----- Trace ring (32-entry function-lookup) -----
 namespace {
 constexpr uint32_t kRingSize = 32;
 struct RingEntry {
@@ -236,7 +219,7 @@ struct RingEntry {
     std::thread::id tid;
 };
 RingEntry  g_ring[kRingSize] = {};
-uint32_t   g_ring_cursor = 0;        // under g_ring_lock
+uint32_t   g_ring_cursor = 0;
 std::mutex g_ring_lock;
 uint64_t   g_tsc_base_us = 0;
 
@@ -244,7 +227,7 @@ uint64_t now_us() {
     using namespace std::chrono;
     return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
 }
-} // namespace
+}
 
 void record_recent(uint32_t vram, uint32_t ra_vram) {
     std::lock_guard<std::mutex> lk(g_ring_lock);
@@ -255,8 +238,6 @@ void record_recent(uint32_t vram, uint32_t ra_vram) {
 
 namespace {
 void print_ring_impl(FILE* fp, const char* header) {
-    // try_lock: the crashing thread may already hold g_ring_lock mid-
-    // record_recent; a non-recursive mutex would deadlock the dump.
     if (!g_ring_lock.try_lock()) {
         std::fprintf(fp, "%s (skipped: ring lock held by crashing thread)\n", header);
         return;
@@ -265,8 +246,6 @@ void print_ring_impl(FILE* fp, const char* header) {
     uint32_t cur = g_ring_cursor;
     std::fprintf(fp, "%s (most recent first, %u entries max):\n", header, kRingSize);
     for (uint32_t off = 0; off < kRingSize; off++) {
-        // 'cur' is the next slot to write (oldest); walk backwards so [0]
-        // is the most recent push, like a stack trace.
         uint32_t idx = (cur + kRingSize - 1 - off) % kRingSize;
         const RingEntry& e = g_ring[idx];
         if (e.tsc_us == 0 && e.vram == 0 && e.ra_vram == 0) continue;
@@ -283,12 +262,8 @@ void print_ring_impl(FILE* fp, const char* header) {
                      std::hash<std::thread::id>{}(e.tid));
     }
 }
-} // namespace
+}
 
-// ----- KSEG0/KSEG1 -> RDRAM byte offset -----
-// KSEG0 (0x80000000-) / KSEG1 (0xA0000000-) are unmapped on the recomp's
-// gpr address space; the low 29 bits are the RDRAM byte offset (the
-// recomp MEM_W macro uses `rdram + (reg + 0x80000000)`).
 constexpr uint32_t kRdramMask = 0x1FFFFFFFu;
 
 bool rdram_offset_for_vram(uint32_t vram, uint32_t& off_out) {
@@ -297,11 +272,7 @@ bool rdram_offset_for_vram(uint32_t vram, uint32_t& off_out) {
     return false;
 }
 
-// ----- Native PC -> nearest recompiled function -----
 namespace {
-// Sanity ceiling: a real PC inside a recomp function is within a few KB
-// of its FuncEntry.func; further out is almost certainly a system DLL
-// and should not be misattributed to a random recomp body.
 constexpr uintptr_t kMaxRecompDistance = 64 * 1024;
 
 uint32_t native_pc_to_vram(const void* pc) {
@@ -316,13 +287,11 @@ uint32_t native_pc_to_vram(const void* pc) {
     }
     return best_v;
 }
-} // namespace
+}
 
-// ----- Crash handlers + dump plumbing -----
 namespace {
 
 #if defined(_WIN32)
-// Only Win32 calls this (POSIX uses signal names directly).
 const char* win32_exception_name(DWORD code) {
     switch (code) {
         case EXCEPTION_ACCESS_VIOLATION:  return "EXCEPTION_ACCESS_VIOLATION";
@@ -359,8 +328,6 @@ void print_native_backtrace(FILE* fp, const void* const* pcs, int n, const char*
         }
         char mbuf[112] = "";
 #if defined(AERO_CRASH_WIN32)
-        // Module name per frame: distinguishes "our exe" from ntdll/driver
-        // DLL frames, which makes a field dump attributable to the loaded build.
         HMODULE mod = nullptr;
         if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -397,16 +364,11 @@ void dump_crash_state(FILE* fp, const char* reason, uint32_t vram_guess) {
     print_ring_impl(fp, "Trace ring");
 }
 
-// Opens the durable crash report on first use. The path is resolved during
-// install(); the directory and the file are created only when a crash needs
-// them, so an ordinary session leaves nothing behind.
 FILE* crash_report_file() {
     if (g_crash_file == nullptr && !g_crash_report_path.empty()) {
         std::error_code ec;
         std::filesystem::create_directories(g_crash_report_path.parent_path(), ec);
 #if defined(_WIN32)
-        // _wfopen_s has the same signature on both Windows compilers, unlike
-        // the non-secure _wfopen.
         FILE* placeholder = nullptr;
         (void)_wfopen_s(&placeholder, g_crash_report_path.c_str(), L"wb");
         g_crash_file = placeholder;
@@ -426,18 +388,12 @@ void final_dump_and_die(const char* reason, uint32_t vram_guess,
     if (native_pcs && native_pcs_n > 0)
         print_native_backtrace(report, native_pcs, native_pcs_n, kind);
     std::fflush(report);
-    // Mirror the dump to the console when one exists: a terminal run still
-    // shows the crash the way it always did. A GUI-subsystem launch from
-    // Explorer has no stderr, so the report file is the only destination.
     if (report != stderr && aero_log_stderr_available()) {
         dump_crash_state(stderr, reason, vram_guess);
         if (native_pcs && native_pcs_n > 0)
             print_native_backtrace(stderr, native_pcs, native_pcs_n, kind);
         std::fflush(stderr);
     }
-    // _Exit (not abort): we finished the dump; do not re-enter via abort->SIGABRT.
-    // The session log is a buffered stream and _Exit skips its flush, so drain
-    // it here to keep the pre-crash context in the log file.
     aero_log_flush();
     std::_Exit(EXIT_FAILURE);
 }
@@ -446,15 +402,6 @@ void final_dump_and_die(const char* reason, uint32_t vram_guess,
 
 LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
     DWORD code = ep->ExceptionRecord->ExceptionCode;
-    // Positive fatal list only. A VEH sees every exception
-    // FIRST-CHANCE, before any catch/__except runs, so anything a later
-    // handler would swallow is normal control flow here: C++ throws (MinGW
-    // 0x20474343 "GCC ", MSVC 0xE06D7363 -- ultramodern ends guest threads
-    // by throwing thread_terminated THROUGH recompiled frames, so recomp-PC
-    // gating alone cannot save those), thread naming 0x406D1388,
-    // DBG_PRINTEXCEPTION_C, guard-page/invalid-handle probes from driver
-    // DLLs, debugger breakpoints. Act only on codes that are unrecoverable
-    // CPU faults; pass everything else down the chain.
     switch (code) {
         case EXCEPTION_ACCESS_VIOLATION:
         case EXCEPTION_ILLEGAL_INSTRUCTION:
@@ -467,20 +414,12 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
             return EXCEPTION_CONTINUE_SEARCH;
     }
 
-    // Even for fatal codes: only treat as a real crash if recompiled code is
-    // on the call chain, OR the fault address is a guest KSEG0/KSEG1 pointer.
-    // Windows DLLs (D3D12, NVIDIA driver, XInput) can raise-and-handle even
-    // AVs internally during init/teardown -- blanket _Exit on those kills the
-    // process during boot. CaptureStackBackTrace is VEH-safe.
     void* native_pcs[64];
     USHORT n = CaptureStackBackTrace(0, 64, (PVOID*)native_pcs, nullptr);
     bool has_recomp_pc = false;
     for (USHORT i = 0; i < n; i++) {
         if (native_pc_to_vram(native_pcs[i]) != 0) { has_recomp_pc = true; break; }
     }
-    // ACCESS_VIOLATION: ExceptionInformation[1] is the faulting address.
-    // Treat as a guest KSEG0/KSEG1 pointer iff the low 32 bits match the
-    // segment mask; otherwise it's a native host pointer.
     uint32_t vram_guess = 0;
     bool guest_fault = false;
     if (code == EXCEPTION_ACCESS_VIOLATION &&
@@ -496,9 +435,6 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
         return EXCEPTION_CONTINUE_SEARCH;
 
     if (code == EXCEPTION_STACK_OVERFLOW) {
-        // STACK_OVERFLOW: a recursive recomp trips the guard page; the
-        // dump path's own fprintf would re-fault it. _resetstkoflw bumps
-        // RSP past the guard, then we print a minimal banner and exit.
         _resetstkoflw();
         FILE* report = crash_report_file();
         if (report == nullptr) report = stderr;
@@ -518,21 +454,18 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
         }
         std::_Exit(EXIT_FAILURE);
     }
-    // Raw code + faulting address in the banner: a field report with only a
-    // symbolic name alone is not enough to reproduce a crash, so retain the
-    // raw code and faulting address in the report.
     char reason[128];
     std::snprintf(reason, sizeof(reason), "%s (code 0x%08lX at %p)",
                   win32_exception_name(code), (unsigned long)code,
                   ep->ExceptionRecord->ExceptionAddress);
     final_dump_and_die(reason, vram_guess,
                        (const void* const*)native_pcs, n, "Win32 CaptureStackBackTrace");
-    return EXCEPTION_CONTINUE_SEARCH;  // unreachable; final_dump_and_die is [[noreturn]]
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
-#elif !defined(__ANDROID__) // POSIX; Android retains debuggerd's native tombstones.
+#elif !defined(__ANDROID__)
 
-void posix_signal_handler(int sig, siginfo_t* info, void* /*ucontext*/) {
+void posix_signal_handler(int sig, siginfo_t* info, void* ) {
     const char* reason = nullptr;
     switch (sig) {
         case SIGSEGV: reason = "SIGSEGV (segmentation fault)"; break;
@@ -541,8 +474,6 @@ void posix_signal_handler(int sig, siginfo_t* info, void* /*ucontext*/) {
         case SIGILL:  reason = "SIGILL (illegal instruction)"; break;
         default:      reason = "<unknown signal>";             break;
     }
-    // si_addr is the faulting address; it's a guest pointer iff it parses
-    // as KSEG0/KSEG1.
     uint32_t vram_guess = 0;
     if (sig == SIGSEGV && info && info->si_addr) {
         uint32_t v = (uint32_t)(uintptr_t)info->si_addr;
@@ -553,16 +484,10 @@ void posix_signal_handler(int sig, siginfo_t* info, void* /*ucontext*/) {
     int n = backtrace(native_pcs, 64);
     final_dump_and_die(reason, vram_guess,
                        (const void* const*)native_pcs, n, "POSIX backtrace(3)");
-    std::_Exit(EXIT_FAILURE);  // unreachable
+    std::_Exit(EXIT_FAILURE);
 }
 
 void install_posix() {
-    // Alt-stack so SIGSEGV from stack-overflow delivers the handler frame
-    // off the just-overflowed stack. SIGSTKSZ is process-bound on glibc
-    // but defined as a non-constant runtime expression in modern glibc,
-    // so we use a hardcoded 64 KiB here (matches glibc's x86_64 default
-    // and is comfortably larger than what the backtrace+fprintf path
-    // needs).
     constexpr std::size_t kAltStackSize = 64 * 1024;
     static char alt_stack_buf[kAltStackSize];
     static stack_t alt_stack{};
@@ -574,11 +499,6 @@ void install_posix() {
 
     struct sigaction sa{};
     sa.sa_sigaction = posix_signal_handler;
-    // SA_ONSTACK: use the alt stack above. SA_RESETHAND: chain to OS
-    // default on the second crash (avoid infinite-loop dumps). SA_SIGINFO:
-    // get si_addr. SIGABRT is deliberately absent -- recomp'd do_break /
-    // switch_error use abort() for controlled terminations; treating
-    // those as crashes would emit spurious dumps on every debug branch.
     sa.sa_flags = SA_SIGINFO | SA_RESETHAND | SA_ONSTACK;
     sigemptyset(&sa.sa_mask);
     int fatal[] = { SIGSEGV, SIGBUS, SIGFPE, SIGILL };
@@ -589,16 +509,12 @@ void install_posix() {
 }
 
 #endif
-} // namespace
+}
 
 void install() {
     static std::atomic<bool> once{false};
     bool expected = false;
     if (!once.compare_exchange_strong(expected, true)) return;
-    // Resolve the crash-report destination before the handlers go in. The
-    // directory and the file are created only after a crash, so a later
-    // reproduction cannot erase the previous report and ordinary sessions
-    // leave no empty file behind.
     {
         std::filesystem::path report_dir;
         if (const char* override_dir = std::getenv("AERO_LOG_DIR");
@@ -625,8 +541,6 @@ void install() {
         g_crash_report_path = report_dir / name.str();
     }
 #if defined(AERO_CRASH_POSIX) && !defined(__ANDROID__)
-    // Install handlers BEFORE the syms file IO: a slow disk read of the
-    // .toml must not race a fault on another thread that just started.
     install_posix();
 #endif
     find_and_load_symbol_table();
@@ -647,8 +561,6 @@ void install() {
 }
 
 [[noreturn]] void crash_dump_and_die(const char* reason) {
-    // Walk the stack ourselves rather than re-entering via the OS signal
-    // path -- breakpoints / SIGABRT are filtered by some handlers / traps.
     void* native_pcs[64];
     int n = 0;
 #if defined(AERO_CRASH_WIN32)
@@ -666,4 +578,4 @@ void install() {
     std::_Exit(EXIT_FAILURE);
 }
 
-} // namespace aero::crash
+}

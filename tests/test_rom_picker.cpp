@@ -1,6 +1,3 @@
-// Exercise the real startup adapter with scripted native dialogs, without a
-// desktop, ROM or runtime threads. CTest also requires stderr diagnostics for
-// native-picker failures.
 #undef NDEBUG
 #include "aero_rom_desktop.h"
 #include "librecomp/game.hpp"
@@ -107,8 +104,6 @@ nfdresult_t NFD_OpenDialogU8(nfdu8char_t** out, const nfdu8filteritem_t*, nfdfil
 }
 void NFD_FreePathU8(nfdu8char_t* path) { std::free(path); }
 
-// Runtime fixture: validation accepts only the filenames this test marks as
-// valid and simulates the normalized import copy that librecomp would write.
 std::filesystem::path recomp::get_config_path() { return config_path; }
 std::u8string recomp::GameEntry::stored_filename() const { return game_id + u8".z64"; }
 recomp::RomValidationError recomp::select_rom(const std::filesystem::path& path, const std::u8string& game_id) {
@@ -154,7 +149,7 @@ int main(int argc, char** argv) {
         const auto result = run(mode == "init" ? "init" : "open", true);
         assert(!result.selection.region && !result.selection.cancelled);
         assert(result.selection.error == "Native ROM picker failed; pass a ROM path as the first argument.");
-        assert(messages == 1); // one picker error, not a duplicate guidance box
+        assert(messages == 1);
         assert(prompts.size() == 1);
         assert(opens == (fail_init ? 0 : 1));
         assert(quits == (fail_init ? 0 : 1));

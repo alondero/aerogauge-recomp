@@ -1,6 +1,3 @@
-// Runs SDL's patched Android surface callbacks and the event loop's EGL context
-// backup/restore against a recording boundary. The test inserts the production
-// code at PRODUCTION_SURFACE_CALLBACKS and PRODUCTION_CONTEXT_STEPS.
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -84,7 +81,6 @@ static void SDL_EGL_DestroySurface(SDL_VideoDevice *device, EGLSurface surface)
 static void SDL_Delay(Uint32 ms)
 {
     (void)ms;
-    // The main thread's event pump sets backup_done while the UI thread waits.
     if (++delays == backup_after_delays) {
         ((SDL_WindowData *)Android_Window->driverdata)->backup_done = SDL_TRUE;
     }
@@ -101,7 +97,6 @@ static void SDL_LogDebug(int category, const char *format, ...)
     strncat(log_text, "\n", sizeof(log_text) - strlen(log_text) - 1);
 }
 
-// Without EGL loaded, as for the Vulkan window, every GL call fails.
 static SDL_GLContext SDL_GL_GetCurrentContext(void) { gl_calls++; return NULL; }
 static int SDL_GL_MakeCurrent(SDL_Window *window, SDL_GLContext context)
 {
@@ -121,9 +116,7 @@ static int SDL_PushEvent(SDL_Event *event)
     return 1;
 }
 
-// PRODUCTION_CONTEXT_STEPS
 
-// PRODUCTION_SURFACE_CALLBACKS
 
 static int failures;
 
@@ -201,8 +194,6 @@ int main(int argc, char **argv)
         expect(errors, 1, "timeout errors");
         expect_log("EGL backup wait required, 490 ms");
     } else if (strcmp(scenario, "external-opengl") == 0) {
-        // The event pump never backs up an external context, so nothing
-        // would set backup_done. The window's own EGL surface is still SDL's.
         window.flags = SDL_WINDOW_OPENGL;
         external_context = SDL_TRUE;
         data.egl_surface = (EGLSurface)0x3000;

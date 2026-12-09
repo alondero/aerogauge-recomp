@@ -1,16 +1,3 @@
-// RT64 renderer context for the normal player path.
-//
-// The ultramodern graphics thread owns the task boundary. This module owns
-// the RT64 application setup, the SDL window-handle bridge, the settings
-// mapping, texture replacement paths, and the task-to-display-list call.
-// RT64 owns display-list interpretation and presentation. AERO_HEADLESS is
-// handled by stub_renderer.cpp instead.
-//
-// The live application pointer is published atomically because the game HUD
-// hook reads the current output aspect from the game thread. It is cleared
-// before the RT64 object is destroyed. Guest task addresses are masked and
-// interpreted as N64 addresses; they are not host pointers. See
-// docs/reference/renderer.md for the upstream/local boundary.
 
 #define HLSL_CPU
 #include <algorithm>
@@ -51,8 +38,6 @@
 
 namespace {
 
-// RT64 needs RSP DMEM/IMEM and MI/DPC register storage for HLE setup. These
-// arrays are backing storage for the renderer context, not guest RDRAM.
 uint8_t DMEM[0x1000];
 uint8_t IMEM[0x1000];
 
@@ -76,18 +61,6 @@ std::optional<std::filesystem::path> path_from_utf8(const std::string& path, con
     return converted;
 }
 
-// Live swapchain handle for the widescreen HUD rect-aspect helper. The
-// game-space 2D HUD geometry shifts key off the effective rect-pin aspect, which depends
-// on the live output size and hr_option -- see aero_ws_get_hud_rect_aspect_bits() below.
-// Sky backdrop handling is owned by RT64's local patch; this pointer is only
-// used for the HUD aspect calculation.
-//
-// Written on the gfx thread (RT64Context ctor/dtor), read every frame on the CPU/
-// game-logic thread inside aero_ws_get_hud_rect_aspect_bits() below -- unlike
-// get_resolution_scale() elsewhere in this file, which is only ever called from the
-// gfx thread itself. atomic (not a plain pointer) so the CPU thread can't observe a
-// torn or stale value; the dtor nulls it before `app` is torn down so a load racing
-// shutdown sees either the fully-live pointer or nullptr, never a dangling one.
 std::atomic<RT64::Application*> g_aero_active_app{nullptr};
 
 RT64::UserConfiguration::AspectRatio to_rt64(ultramodern::renderer::AspectRatio option) {
@@ -198,7 +171,6 @@ public:
     RT64Context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle, bool debug) {
         static unsigned char dummy_rom_header[0x40];
 
-        // Wire the RT64 application core to the runtime's state.
         RT64::Application::Core appCore{};
 #if defined(_WIN32)
         appCore.window = window_handle.window;
@@ -212,7 +184,7 @@ public:
         appCore.checkInterrupts = dummy_check_interrupts;
 
         appCore.HEADER = dummy_rom_header;
-        appCore.RDRAM = rdram; // N64Recomp/mupen byte-order convention -- RT64's native diet
+        appCore.RDRAM = rdram;
         appCore.DMEM = DMEM;
         appCore.IMEM = IMEM;
 
@@ -227,8 +199,6 @@ public:
         appCore.DPC_PIPEBUSY_REG = &DPC_PIPEBUSY_REG;
         appCore.DPC_TMEM_REG = &DPC_TMEM_REG;
 
-        // VI registers come from ultramodern's live VI state (the game's osViSwapBuffer
-        // path writes these), so RT64 can locate the color framebuffer origin.
         ultramodern::renderer::ViRegs* vi_regs = ultramodern::renderer::get_vi_regs();
         appCore.VI_STATUS_REG = &vi_regs->VI_STATUS_REG;
         appCore.VI_ORIGIN_REG = &vi_regs->VI_ORIGIN_REG;
@@ -246,15 +216,11 @@ public:
         appCore.VI_Y_SCALE_REG = &vi_regs->VI_Y_SCALE_REG;
 
         RT64::ApplicationConfiguration appConfig;
-        // Share AeroGaugeRecomp with graphics.json / saves. RT64's default
-        // detectDataPath(appId) would create a second folder (Windows:
-        // %LOCALAPPDATA%\aerogauge-recomp; Linux: ~/.config/.aerogauge-recomp).
         const auto storage = aero::paths::renderer_storage();
         appConfig.appId = storage.app_id;
         appConfig.detectDataPath = storage.detect_data_path;
         appConfig.dataPath = storage.data_path;
         appConfig.useConfigurationFile = false;
-        // Issue #82 measurement override; unset keeps RT64's automatic counts.
         if (const char* text = std::getenv("AERO_RT64_WORKERS")) {
             if (const std::optional<AeroRenderWorkers> workers = aero_parse_render_workers(text)) {
                 appConfig.rasterShaderThreads = workers->raster_shader;
@@ -271,9 +237,7 @@ public:
         auto cur_config = ultramodern::renderer::get_graphics_config();
         set_application_user_config(app.get(), cur_config);
         app->userConfig.developerMode = debug;
-        // Keep display-list branch behavior stable for the current texture path.
         app->enhancementConfig.f3dex.forceBranch = true;
-        // Scale LODs based on the output resolution.
         app->enhancementConfig.textureLOD.scale = true;
 
         switch (cur_config.api_option) {
@@ -293,8 +257,6 @@ public:
             AERO_LOG_ERROR("rt64", "RT64::Application::setup FAILED (SetupResult=%d)\n",
                          (int)setup_result);
 #if defined(__ANDROID__)
-            // RT64's partially initialized teardown is not safe on every driver.
-            // Report the failure before destroying the incomplete application.
             aero::android::startup_error("This GPU driver cannot start AeroGauge. On Adreno devices, import a compatible Mesa Turnip ZIP in Graphics & storage. You can also select the system driver or export diagnostics below.");
 #endif
             app = nullptr;
@@ -302,26 +264,15 @@ public:
         }
 
         AERO_LOG_INFO("rt64", "RT64 renderer initialised (api=%d)\n", (int)chosen_api);
-        // RT64 caps ubershader threads at its pipeline count; this is the requested count.
         AERO_LOG_INFO("rt64", "RT64 workers: logical=%u raster=%u ubershader=%u texture=%zu\n",
                       app->threadsAvailable, app->rasterShaderCache->threadCount,
                       app->rasterShaderCache->ubershaderThreadCount,
                       app->textureCache->streamThreads.size());
 
-        // Publish the app pointer for the widescreen HUD rect-aspect helper
-        // (aero_ws_get_hud_rect_aspect_bits reads this on the game-logic thread),
-        // then wire texture replacement. Order matters: register first so the
-        // dtor's reverse-order unpublish still fires while `app` is alive.
         g_aero_active_app = app.get();
 
-        // Texture replacement wiring. RT64 owns the replacement machinery;
-        // dump/hash/replace machinery; the port just points it at directories. Both
-        // are opt-in (empty path = off) and independent of developerMode, so an
-        // end-user pack loads without the F1 developer overlay.
         const std::string dump_dir = aero::config::texture_dump_dir();
         if (!dump_dir.empty()) {
-            // Setting this non-empty makes TextureManager::dumpTexture write every
-            // uploaded texture (raw TMEM + RDRAM + tile JSON) to the directory.
             if (auto path = path_from_utf8(dump_dir, "texture_dump")) {
                 app->state->dumpingTexturesDirectory = *path;
                 AERO_LOG_INFO("rt64", "texture dump enabled -> %s\n", dump_dir.c_str());
@@ -356,9 +307,6 @@ public:
         if (old_config == new_config) {
             return false;
         }
-        // wm_option (fullscreen) is deliberately NOT handled here: the SDL window is
-        // owned by the main thread (toggle_fullscreen in main.cpp), and RT64's
-        // setFullScreen would fight SDL over the same HWND.
         set_application_user_config(app.get(), new_config);
         app->updateUserConfig(true);
         if (new_config.msaa_option != old_config.msaa_option) {
@@ -372,9 +320,6 @@ public:
         app->updateEnhancementConfig();
     }
 
-    // RecompFrontend is drawn before a game starts, while ultramodern supplies
-    // a dummy VI. Clear its framebuffer with the same simple RT64 workload the
-    // shared frontend renderer uses so launcher controls have a clean canvas.
     void send_dummy_workload(uint32_t fb_address) override {
         app->state->listProcessBegin();
         app->state->rdp->setColorImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, 320, fb_address);
@@ -384,15 +329,6 @@ public:
         app->state->listProcessEnd();
     }
 
-    // Frame-pacing probe (PERMANENT harness instrumentation, same class as pace_probe):
-    // AERO_FRAME_LOG=<path> logs gfx-thread anomalies -- gaps between update_screen calls
-    // (the present cadence) and slow send_dl/update_screen bodies -- with ms timestamps.
-    // This is what root-caused the 1 Hz console-write hitch (the gated heartbeat above):
-    // spikes tagged hb=1 land exactly on heartbeat frames. Writes only on anomaly (few
-    // lines/sec worst case, to a buffered FILE*, never the console), so the probe itself
-    // cannot produce a periodic stall. Default off = one null-pointer check per frame.
-    // See the companion vi_pace_probe() in src/main.cpp for the VI-thread probe; they
-    // share aero::config::open_frame_log() so the env var behaviour stays in lock-step.
     FILE* frame_log() {
         static FILE* f = aero::config::open_frame_log("");
         return f;
@@ -412,19 +348,6 @@ public:
         }
         app->state->rsp->reset();
         aero_patch_racer_shadow_depth(app->core.RDRAM, 0x00800000u, task);
-        // AERO_DL_SKIP_DL=<hex,hex,...>: track-artefact-diagnosis Phase 3. At send_dl
-        // time, walk the frame DL and rewrite any G_DL command whose target is in the
-        // skip set to G_SPNOOP (0x00000000). A clean re-render with the DL skipped is
-        // the definitive "is this the cause?" evidence; env unset = no-op, parse
-        // amortised. KSEG0 target form (0x80xxxxxx), the address attribute tool
-        // (tools/rom/full_track_attr.py) returns.
-        //
-        // Safety: the RSP has already finished walking this DL by the time send_dl
-        // runs, and the game builds a fresh DL in RDRAM each frame from its course
-        // table -- mutating the in-memory command stream here cannot affect game
-        // logic or future frames. (TODO: this walker duplicates dlinspect::geom_walk
-        // from stub_renderer.cpp; lift the F3DEX command walk into a shared header
-        // when a third caller appears.)
         if (task && app->core.RDRAM) {
             static const char* s_skip_env = std::getenv("AERO_DL_SKIP_DL");
             if (s_skip_env) {
@@ -443,9 +366,6 @@ public:
                         p = end;
                     }
                     s_skip_init = true;
-                    // Build the address list into one buffer: a record per
-                    // entry would put a timestamp on every address and
-                    // scatter the line the skip trace is meant to show.
                     std::ostringstream line;
                     line << s_skip_n << " DL(s) marked for skip: ";
                     for (int i = 0; i < s_skip_n; ++i) {
@@ -466,11 +386,11 @@ public:
                     uint32_t w0 = *(const uint32_t*)(rdram + phys);
                     uint32_t w1 = *(const uint32_t*)(rdram + phys + 4);
                     uint8_t  op = (w0 >> 24) & 0xFFu;
-                    if (op == 0xB8u) break;                       // G_ENDDL
-                    if (op == 0x06u) {                              // G_DL
+                    if (op == 0xB8u) break;
+                    if (op == 0x06u) {
                         for (int i = 0; i < s_skip_n; ++i) {
                             if (w1 == s_skip[i]) {
-                                *(uint32_t*)(rdram + phys) = 0u; // G_SPNOOP, preserves target
+                                *(uint32_t*)(rdram + phys) = 0u;
                                 ++hits;
                                 AERO_LOG_DEBUG("dl-skip", "hit 0x%08X send_dl #%d\n",
                                              s_skip[i], count);
@@ -478,7 +398,6 @@ public:
                             }
                         }
                     } else if (op == 0xBCu && (w0 & 0xFFu) == 0x06u) {
-                        // gsSPSegment(seg, base) -> seg[(w0>>8)&0xF] = w1
                         uint32_t segnum = ((w0 >> 8) & 0xFFFFu) >> 2;
                         if (segnum < 16) seg[segnum] = w1;
                     }
@@ -487,34 +406,10 @@ public:
                 if (hits) std::fflush(stderr);
             }
         }
-        // Match the swrender's KSEG0 call-site convention (stub_renderer.cpp send_dl)
-        // so resolve()'s hi>=0x80 branch handles both call sites; the seg[0]={0} default
-        // would silently mis-resolve in RT64 if the root DL ever set segment 0.
-        // Game-specific fog policy is not part of this generic task bridge.
         app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
-        // Same sustained-pipeline heartbeat as the headless context, so RT64 runs are
-        // comparable against headless logs. VI_ORIGIN/STATUS prove the present path is
-        // scanning out the game's framebuffer, not the renderer's dummy setup store.
-        //
-        // GATED (AERO_HARNESS_LOG=1, default off): this fires exactly once per second
-        // (30 send_dls at this title's 30 fps) ON THE GFX THREAD, and when stderr is a
-        // live console the synchronous console write measured 10-77 ms -- a visible
-        // hitch every second of play. Diagnostic runs opt back in via the env var.
         if (aero::config::harness_log() && count % 30 == 0) {
             const ultramodern::renderer::ViRegs* vr = ultramodern::renderer::get_vi_regs();
-            // Interpolation health: viOriginalRate is the game's
-            // detected update rate (30 for this title), targetRate the present pace RT64 aims
-            // for (display Hz when RefreshRate::Display), and interp count/presented the
-            // per-workload synthesized-frame counters -- count ~= targetRate/viOriginalRate
-            // when interpolation is live; 0 means RT64 is presenting game frames raw.
-            //
-            // DIAGNOSTICS-GRADE SAMPLING: interpolatedMutex synchronises with the present
-            // queue's counter updates, but RT64's workload thread writes the index/rate
-            // fields WITHOUT any lock (rt64_workload_queue.cpp:1020-1044, :237), so a
-            // fully synchronised read is impossible without patching the submodule. These
-            // are aligned word loads sampled once per second for a log line -- treat a
-            // single odd line as sampling noise, only a sustained pattern as signal.
             RT64::SharedQueueResources* sq = app->sharedQueueResources.get();
             uint32_t vi_rate, target_rate, swap_hz, interp_count, interp_presented;
             float res_scale_x, res_scale_y;
@@ -527,10 +422,6 @@ public:
                 swap_hz = sq->swapChainRate;
                 interp_count = fc.count;
                 interp_presented = fc.presented;
-        // Widescreen health probe: resolutionScale.x carries the
-                // aspectRatioScale factor (rt64_workload_queue.cpp:211) -- x > y means the
-                // Expand config reached the workload layer; x == y means the target aspect
-                // never derived (swapchain size unknown or config lost).
                 res_scale_x = sq->resolutionScale.x;
                 res_scale_y = sq->resolutionScale.y;
             }
@@ -540,8 +431,6 @@ public:
                          count, vr->VI_ORIGIN_REG, vr->VI_STATUS_REG, vr->VI_WIDTH_REG,
                          vi_rate, target_rate, swap_hz, interp_count, interp_presented,
                          res_scale_x, res_scale_y);
-            // Worker backlog: queued specialised shaders and texture-pack loads, and
-            // how many workers are busy with them. Ready counts compiled shaders.
             RT64::RasterShaderCache* shaders = app->rasterShaderCache.get();
             RT64::TextureCache* textures = app->textureCache.get();
             size_t shaders_queued, shaders_ready, textures_queued;
@@ -565,8 +454,6 @@ public:
                            count, shaders_queued, shaders_busy, shaders_ready,
                            textures_queued, textures_busy);
         }
-        // Flag slow send_dl bodies; hb=1 marks heartbeat frames (count%30==0) so a
-        // correlation between hitches and the harness heartbeat is directly visible.
         if (FILE* f = frame_log()) {
             double dur = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - fp_start).count();
             if (dur > 10.0) {
@@ -583,8 +470,6 @@ public:
             directories.reserve(paths->size() + 1);
             for (const auto& path : *paths) directories.emplace_back(path);
 
-            // The legacy config key or environment override remains
-            // the final, highest-priority texture replacement source.
             const std::string legacy_pack = aero::config::texture_pack_path();
             if (!legacy_pack.empty()) {
                 if (auto path = path_from_utf8(legacy_pack, "texture_pack"))
@@ -594,8 +479,6 @@ public:
             if (directories.empty()) app->textureCache->clearReplacementDirectories();
             else app->textureCache->loadReplacementDirectories(directories);
         }
-        // Present cadence: update_screen is called once per VI tick (60 Hz);
-        // a gap >25 ms means the display visibly stalled -- log gap and body duration.
         FILE* f = frame_log();
         if (f == nullptr) {
             app->updateScreen();
@@ -649,10 +532,8 @@ private:
     std::unique_ptr<RT64::Application> app;
 };
 
-} // anonymous namespace
+}
 
-// Full rendered aspect for race-intro coverage, independent of the HUD clamp.
-// Read swapchain dimensions under the same lock as the HUD helper below.
 extern "C" uint32_t aero_ws_get_output_aspect_bits(void) {
     float aspect = 4.0f / 3.0f;
     const auto cfg = ultramodern::renderer::get_graphics_config();
@@ -669,10 +550,6 @@ extern "C" uint32_t aero_ws_get_output_aspect_bits(void) {
     return bits;
 }
 
-// Effective aspect the extended-GBI HUD rect pins travel to, returned as raw
-// float bits. Full reaches the real edges, Clamp16x9 stops at 16:9, and
-// Original does not move. Geometry must match these rect pins rather than the
-// raw output aspect. The shared-state read uses RT64's configuration lock.
 extern "C" uint32_t aero_ws_get_hud_rect_aspect_bits(void) {
     const float source = 4.0f / 3.0f;
     float aspect = source;
@@ -730,4 +607,4 @@ create_render_context(uint8_t* rdram, ultramodern::renderer::WindowHandle window
     return ctx;
 }
 
-} // namespace aero_rt64
+}

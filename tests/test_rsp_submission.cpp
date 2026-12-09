@@ -1,5 +1,3 @@
-// Exercise production task submission without a renderer or ROM. The game reuses
-// its OSTask and audio command buffer as soon as submission returns.
 #undef NDEBUG
 #include <array>
 #include <cassert>
@@ -45,8 +43,6 @@ int main() {
     submitting_thread = std::this_thread::get_id();
     osSetEventMesg(rdram, OS_EVENT_SP, QueueAddress, CompletionMessage);
 
-    // Successful, failed, then successful tasks must all finish and signal SP
-    // before the caller reuses the descriptor. Failure must not exit the game.
     for (unsigned i = 0; i < 3; ++i) {
         task_succeeds = i != 1;
         expected_size = 0x120 + i * 8;
@@ -54,7 +50,7 @@ int main() {
         task->t.data_size = expected_size;
         ultramodern::submit_rsp_task(rdram, TaskAddress);
         assert(executions == i + 1 && completions == i + 1);
-        task->t.data_size = 0; // Reuse immediately, like the game.
+        task->t.data_size = 0;
     }
     std::puts("PASS: audio tasks execute before reuse and complete after failure");
 }

@@ -1,16 +1,3 @@
-// Whole-function recovery of the scene viewport/scissor/background builder.
-// USA entry func_800227E4; Japan Rev A entry jp_func_80023238.
-//
-// Guest ABI: a0 is a 32-byte viewport descriptor and a1 is a base pointer whose
-// +0x18BD8 word names the color image for the optional background clear. The
-// builder advances the fixed display-list cursor holder by eight bytes per
-// emitted command. All descriptor, pointer, and display-list fields use guest
-// endian MEM helpers. The only translated callee is osVirtualToPhysical.
-//
-// The full-screen viewport already maps NDC to 320x240. Its descriptor adds
-// 16/8-pixel overscan insets, and the ROM subtracts another pixel at the right
-// and bottom. The frozen enhancement removes those margins only for that exact
-// measured descriptor. Split-screen views and custom crops keep stock output.
 #include "recomp.h"
 #include "aero_region.h"
 
@@ -77,9 +64,6 @@ void aero_build_scene_viewport(uint8_t* rdram, recomp_context* ctx) {
     const gpr descriptor = ctx->r4;
     const gpr base = ctx->r5;
 
-    // Scale and translation are signed quarter-pixel values. The ROM divides
-    // both by four with arithmetic shifts, then truncates center +/- half-extent
-    // results to signed 16 bits before clamping the pixel rectangle.
     const int32_t half_x = ((int32_t)MEM_H(AERO_DESC_SCALE_X, descriptor)) >> 2;
     const int32_t half_y = ((int32_t)MEM_H(AERO_DESC_SCALE_Y, descriptor)) >> 2;
     const int32_t center_x = ((int32_t)MEM_H(AERO_DESC_TRANS_X, descriptor)) >> 2;
@@ -98,13 +82,11 @@ void aero_build_scene_viewport(uint8_t* rdram, recomp_context* ctx) {
     const gpr holder = guest(AERO_CURSOR_HOLDER);
     gpr cursor = MEM_W(0, holder);
 
-    // G_SETSCISSOR carries unsigned 10.2 coordinates. Its lower-right bounds
-    // are exclusive; the ROM's lower coordinate calculation includes its -1 pixel.
     uint32_t scissor_w0;
     uint32_t scissor_w1;
     if (enhance) {
         scissor_w0 = 0xed000000u;
-        scissor_w1 = 0x005003c0u; // (0,0)..(320,240), exclusive
+        scissor_w1 = 0x005003c0u;
     } else {
         const uint32_t upper_x = (uint32_t)((left + (int32_t)inset_left) * 4) & 0xfffu;
         const uint32_t upper_y = (uint32_t)((top + (int32_t)inset_top) * 4) & 0xfffu;
@@ -136,13 +118,11 @@ void aero_build_scene_viewport(uint8_t* rdram, recomp_context* ctx) {
 
     cursor = emit_command(rdram, holder, cursor, 0xf7000000u, color);
 
-    // G_FILLRECT uses pixel coordinates in these 10-bit fields. Unlike the
-    // scissor, its lower bounds are inclusive; the stock builder subtracts 2.
     uint32_t fill_w0;
     uint32_t fill_w1;
     if (enhance) {
         fill_w0 = 0xf64fc3bcu;
-        fill_w1 = 0; // (0,0)..(319,239), inclusive
+        fill_w1 = 0;
     } else {
         const uint32_t lower_x = (uint32_t)(right - (int32_t)inset_right - 2) & 0x3ffu;
         const uint32_t lower_y = (uint32_t)(bottom - (int32_t)inset_bottom - 2) & 0x3ffu;

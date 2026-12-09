@@ -1,14 +1,3 @@
-// Behavioural spec for the scheduler audio-backlog recovery in
-// src/aero_audio_sched.c, hooked at the entry of the ROM's stock libultra
-// __scSchedule (USA func_80065240, Japan Rev A 0x80065BE8).
-//
-// The model below reproduces the two ROM rules that matter, read from the
-// disassembly: __scAppendList (USA func_800650D8) sets doAudio whenever it
-// appends an audio task, and __scSchedule clears doAudio when it takes the
-// audio list head. One append therefore buys exactly one audio start. The
-// retrace handler appends the task the audio thread posted last frame; the
-// RSP-done handler calls __scSchedule again. A port-side boot stall that leaves
-// two tasks queued never recovers without the hook.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +12,7 @@ extern "C" void aero_audio_sched_schedule(uint8_t* rdram, recomp_context* ctx);
 extern "C" void aero_audio_sched_reset_for_test(int enabled);
 
 #define RDRAM_SIZE (8u * 1024u * 1024u)
-#define SC 0x801A8868u // the ROM's OSSched (osCreateScheduler a0)
+#define SC 0x801A8868u
 #define SC_AUDIO_HEAD 0x264u
 #define SC_AUDIO_TAIL 0x26Cu
 #define SC_DO_AUDIO 0x280u
@@ -43,7 +32,6 @@ static void hook(uint32_t sc) {
     aero_audio_sched_schedule(rdram, &ctx);
 }
 
-// __scAppendList for an audio task.
 static void append_audio(uint32_t task) {
     w32(task + TASK_NEXT, 0);
     const uint32_t tail = r32(SC + SC_AUDIO_TAIL);
@@ -52,8 +40,6 @@ static void append_audio(uint32_t task) {
     w32(SC + SC_DO_AUDIO, 1);
 }
 
-// __scSchedule's audio branch with the RSP free and no parallel gfx task,
-// preceded by the entry hook. Returns the started task or 0.
 static uint32_t schedule_audio(bool with_hook) {
     if (with_hook) hook(SC);
     if (r32(SC + SC_DO_AUDIO) == 0) return 0;
@@ -76,8 +62,6 @@ static void reset(int enabled) {
     aero_audio_sched_reset_for_test(enabled);
 }
 
-// One retrace: append last frame's task, start what the scheduler allows, and
-// keep scheduling on each synchronous RSP-done exactly as the port runs audio.
 static int retrace(uint32_t posted_task, bool with_hook) {
     append_audio(posted_task);
     int started = 0;
@@ -87,7 +71,6 @@ static int retrace(uint32_t posted_task, bool with_hook) {
 
 static void backlog_persists_without_recovery(void) {
     reset(0);
-    // Boot stall: two posted tasks are already queued when steady state starts.
     append_audio(TASK_BASE + 0x000);
     append_audio(TASK_BASE + 0x7C0);
     w32(SC + SC_DO_AUDIO, 0);
@@ -112,10 +95,8 @@ static void backlog_drains_on_first_schedule(void) {
 
 static void normal_state_is_unchanged(void) {
     reset(1);
-    // Nothing queued: doAudio stays clear.
     hook(SC);
     assert(r32(SC + SC_DO_AUDIO) == 0);
-    // Freshly appended task: the ROM already set doAudio, the hook leaves it.
     append_audio(TASK_BASE);
     hook(SC);
     assert(r32(SC + SC_DO_AUDIO) == 1);

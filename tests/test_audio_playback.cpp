@@ -1,5 +1,3 @@
-// Exercise the real sink and SDL resampler with a deterministic host device.
-// The device consumes 10 ms blocks, independently of 60 Hz guest submissions.
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <cstdio>
@@ -55,10 +53,6 @@ static void playback(bool adaptive) {
         if (ms * 60 >= submits * 1000) {
             cb.queue_samples(pcm.data(), (adaptive ? next_frames : 367 + (submits & 1)) * 2);
             if (adaptive) {
-                // ROM func_80001CA0: submit the preceding task, read AI length,
-                // then size the NEXT task (target 368, minimum 352, align 16).
-                // Include ultramodern's 0.5 * sizeof(int16_t) * (22050 / 60)
-                // byte lookahead before the ROM converts bytes to stereo frames.
                 const unsigned bytes = cb.get_frames_remaining() * 4;
                 const unsigned remaining = bytes > 367 ? (bytes - 367) / 4 : 0;
                 require(remaining < 464, "feedback grew beyond the mixer target");
@@ -78,8 +72,6 @@ static void playback(bool adaptive) {
     require(queued < (unsigned)device.freq * device.channels *
                     (SDL_AUDIO_BITSIZE(device.format) / 8) / 5,
             "playback latency grows beyond 200 ms");
-    // Recover from a long host stall by buffering again, not immediately playing
-    // the first short resampler output into another underrun.
     queued = 0;
     cb.queue_samples(pcm.data(), 928);
     require(paused, "starved device restarted before rebuilding the buffer");

@@ -174,6 +174,13 @@ On Linux, replace gdb.exe with gdb and use the Linux executable. The crash
 handler and GDB answer different questions: the handler maps a guest PC and
 keeps a recent event ring; GDB shows the native call stack and live variables.
 
+The crash handler is a last-resort diagnostic boundary. It reports the native
+fault, maps a generated native program counter back to a guest address when
+symbols are available, and prints the recent trace ring. It does not allocate
+complex runtime state, flush deferred settings, or attempt to resume a crashed
+game thread. A symbol lookup returns no name below the first symbol, inside a
+gap, or beyond the final symbol rather than inventing a nearest match.
+
 The tracked debugger scripts are:
 
 - tests/haptics_watch.gdb, used by test_haptics_e2e.ps1;
@@ -225,6 +232,33 @@ AERO_STATE_SAVE and AERO_STATE_LOAD. A snapshot is the low 8 MiB guest-memory
 image plus a small header. It does not contain native stacks or in-flight
 background work.
 
+The current file format is deliberately local to this debug feature. Its
+32-byte host-endian header contains:
+
+| Field | Meaning |
+| --- | --- |
+| magic | `AEROSTAT` |
+| version | 2 |
+| RDRAM size | 0x800000 |
+| scene | Captured current-scene word, informational only |
+| region | 0 for USA, 1 for Japan Rev A |
+| osGetTime sample | Save-process clock sample used to rebase RAM-resident time anchors |
+
+Magic, version, size, region, and payload length are validated in a scratch
+buffer before any live RDRAM is replaced. The write path publishes through a
+temporary file and rename. Windows cannot rename over an existing file, so
+only after the first rename fails does the port remove the old file and retry;
+if publication still fails, the complete temporary snapshot is retained rather
+than destroying both copies.
+
+After a restore, ultramodern repoints guest `OSThread.context` fields to this
+process's live native thread contexts. That repair covers threads created in
+both processes during boot. It cannot invent a native thread that exists only
+in the snapshot, which is one reason the feature is limited to settled scenes.
+The runtime clock is process-local, so the race timekeeper anchor at USA
+`0x8016C4F0` (Japan Rev A `0x801694F0`) is rebased by the save/load clock
+difference.
+
 Only save or load after the scene has been stable for the required settle
 window. A mid-load or live-renderer load can race native readers. The
 windowed-restore failure is tracked by the
@@ -244,6 +278,6 @@ Open a regular issue for a ROM, guest-memory, runtime, or renderer question
 that is not yet confirmed. Keep the fixed inputs, observation, hypothesis,
 falsifying check, and remaining uncertainty in the issue body.
 
-When the answer is confirmed, move the lasting rule into the owning source
-comment, focused test, or stable reference page. Close the issue. Do not
-create a dated document just to record that a check was not run.
+When the answer is confirmed, move the lasting rule into a focused test or
+stable reference page. Close the issue. Do not create a dated document just to
+record that a check was not run.

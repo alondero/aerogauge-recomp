@@ -150,7 +150,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp build/aerogauge_modern build/linux-build-info.txt dist/
-          cp -r build/assets dist/
+          cp -R build/assets dist/
           cp scripts/install_linux_launcher.sh dist/
           # Symbol table: probed next to the exe at runtime so field crash
           # dumps show function names, not raw N64 PCs.

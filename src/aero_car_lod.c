@@ -19,9 +19,6 @@ enum {
     PART_MESH = 0xAC,
 };
 
-// The game thread owns these camera and car records for the duration of the
-// call. ROM tables and record offsets are regional; MEM helpers use guest
-// byte order. The translated callees use temporary space on the guest stack.
 #define GUEST(us, jp) ((gpr)(int32_t)AERO_ADDR(us, jp))
 #define RENDER_OFFSET(us) AERO_ADDR(us, (us) - 12)
 
@@ -105,7 +102,6 @@ void aero_update_car_visibility(uint8_t* rdram, recomp_context* ctx) {
         }
         gpr primary_node = 0;
         if (culled) {
-            // Rev A uses bit 1 when the rejected car belongs to this camera.
             MEM_BU(0, car) |= (AERO_IS_JP && MEM_W(4, camera) == (int32_t)car)
                 ? CAMERA_CAR_CULLED : CULLED;
         } else {
@@ -145,8 +141,6 @@ void aero_rebuild_car_model(uint8_t* rdram, recomp_context* ctx) {
     const gpr transforms = distant ? GUEST(0x800984A4, 0x80095D14) : GUEST(0x80098330, 0x80095BA0);
     const gpr materials = distant ? GUEST(0x8008F910, 0x8008D870) : GUEST(0x8008F820, 0x8008D780);
     const gpr root = ADD32(car, RENDER_OFFSET(0x498));
-    // An installed mesh may outlive a settings change or a save-state restore.
-    // Use the same selected table for the rebuild gate and the part writes.
     if (!(MEM_BU(1, car) & REBUILD_MODEL) &&
         (!part_count || MEM_W(PART_MESH, root) == MEM_W(first_part * 4, meshes))) return;
 
@@ -173,12 +167,6 @@ void aero_rebuild_car_model(uint8_t* rdram, recomp_context* ctx) {
     MEM_BU(1, car) &= ~REBUILD_MODEL;
 }
 
-// USA 8005A2D4 / Rev A 8005A660 take one car pointer in a0 and return
-// through memory. First the 254F0/26130 helper steps the float at +0x64
-// toward +0x5C with a divisor of 5. The craft byte selects writes at
-// +0x59C/+0x654 (and +0x70C/+0x7C4 for craft 3). Rev A shifts these
-// destinations and the matrix inputs by -12. The other car fields retain
-// their ROM offsets until their meaning is established.
 void aero_update_car_animation(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     const gpr stack = ctx->r29;
@@ -236,8 +224,6 @@ void aero_update_car_animation(uint8_t* rdram, recomp_context* ctx) {
         break;
     }
 
-    // 20B68/2152C reads each part's float inputs and writes its matrix in
-    // place. Both common calls happen even for an out-of-range craft byte.
     const unsigned matrix_count = craft == 3 ? 4 : 2;
     for (unsigned i = 0; i < matrix_count; ++i) {
         ctx->r4 = ADD32(car, RENDER_OFFSET(0x550) + i * PART_STRIDE);

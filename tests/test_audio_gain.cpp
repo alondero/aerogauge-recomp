@@ -1,9 +1,3 @@
-// Host master gain: the audio module must scale the host copy of the submitted
-// PCM, leave the guest buffer untouched, and keep draining the virtual AI FIFO
-// while muted.
-//
-// The device stub captures the queued bytes so the test can inspect the exact
-// samples the host would play back.
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <atomic>
@@ -48,9 +42,6 @@ static void require(bool condition, const char* message) {
     if (!condition) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); }
 }
 
-// The audio module reads AERO_HEADLESS with the C runtime's getenv, so the
-// switch has to go through the C runtime. SDL_setenv only updates the Win32
-// environment block, which getenv does not see.
 static void set_environment(const char* name, const char* value) {
 #if defined(_WIN32)
     _putenv_s(name, value != nullptr ? value : "");
@@ -62,7 +53,6 @@ static void set_environment(const char* name, const char* value) {
 
 static ultramodern::audio_callbacks_t callbacks{};
 
-// The queued bytes are int16 stereo samples in host order.
 static std::vector<int16_t> queued_samples(size_t from = 0) {
     std::vector<int16_t> out((queued_bytes.size() - from) / sizeof(int16_t));
     if (!out.empty()) {
@@ -71,8 +61,6 @@ static std::vector<int16_t> queued_samples(size_t from = 0) {
     return out;
 }
 
-// The guest submits a byte-swapped stereo buffer: the audio path un-swizzles
-// each pair before the host conversion.
 static int16_t host_sample(const std::vector<int16_t>& pcm, size_t index) {
     return pcm[index ^ 1];
 }
@@ -110,9 +98,6 @@ static void intermediate_gain_rounds_away_from_zero() {
     callbacks.queue_samples(pcm.data(), pcm.size());
     const auto queued = queued_samples(before);
     require(queued.size() == pcm.size(), "half gain did not queue every sample");
-    // The host sees the guest's pair in the reversed order the audio path
-    // restores, so the expectations follow host_sample().
-    // Half of three is 1.5: rounded away from zero on both signs.
     require(queued[0] == -2 && queued[1] == 2, "half gain did not round away from zero");
     require(queued[2] == -500 && queued[3] == 500, "half gain scaled incorrectly");
     require(queued[4] == -16384 && queued[5] == 16384, "half gain clipped a full-scale sample");
@@ -127,7 +112,6 @@ static void scaling_saturates_and_never_amplifies() {
     require(aero::audio::scale_sample(32767, 2.0f) == 32767, "a positive overshoot did not saturate");
     require(aero::audio::scale_sample(-32768, 2.0f) == -32768, "a negative overshoot did not saturate");
     require(aero::audio::scale_sample(1000, -1.0f) == 0, "a negative gain was not muted");
-    // The published gain is clamped, so the port can never amplify the source.
     aero::audio::set_master_gain(4.0f);
     require(aero::audio::master_gain() == 1.0f, "the published gain was not clamped");
     aero::audio::set_master_gain(-1.0f);
@@ -161,8 +145,6 @@ static void concurrent_changes_never_mix_gains() {
             aero::audio::set_master_gain(0.5f);
         }
     });
-    // A constant guest buffer makes each queued block either fully scaled or
-    // fully unscaled; a torn snapshot would show a value in between.
     std::vector<int16_t> pcm(64, 1000);
     for (int round = 0; round < 400; ++round) {
         const size_t before = queued_bytes.size();
@@ -176,14 +158,10 @@ static void concurrent_changes_never_mix_gains() {
     flipper.join();
 }
 
-// The virtual AI FIFO models the guest-side drain when there is no host
-// device. Muting changes what the host plays, not the drain model, so the
-// backlog the guest sees must stay the same.
 static void mute_keeps_the_virtual_drain_advancing() {
-    std::vector<int16_t> pcm(64, 1000);  // 32 stereo frames
+    std::vector<int16_t> pcm(64, 1000);
     const auto drain = [&] {
         while (callbacks.get_frames_remaining() > 0) {
-            // Spin until the modelled backlog is empty.
         }
     };
     drain();
@@ -214,11 +192,8 @@ int main() {
     reused_guest_buffer_is_not_attenuated_twice();
     concurrent_changes_never_mix_gains();
 
-    // The device is never reopened for a gain change.
     require(open_count == 1, "a gain change reopened the audio device");
 
-    // Headless: no device, so the submission is dropped, but the guest buffer
-    // still must not be touched and the call must not fault.
     aero::audio::shutdown();
     set_environment("AERO_HEADLESS", "1");
     aero::audio::init(48000);

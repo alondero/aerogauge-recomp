@@ -1,15 +1,3 @@
-// RecompFrontend launcher and settings integration.
-//
-// The SDL/main thread calls attach(), handle_event(), update(), and
-// toggle_fullscreen(). RecompFrontend owns the temporary page state; the
-// configuration module owns JSON persistence; the renderer and runtime own
-// live graphics state.
-//
-// This is intentionally a narrow integration layer. The shared settings
-// overlay is built on the Windows and Linux paths. No disk I/O runs under the
-// frontend lock: the configuration layer records changes in memory and a
-// background worker coalesces and writes them, so the queued actions drained by
-// update() only touch in-memory config state and the SDL window.
 
 #include "aero_menu.h"
 #include "aero_config.h"
@@ -29,7 +17,6 @@
 #include <vector>
 #include "aero_log.h"
 
-// RecompFrontend host contract. SDL owns the window; RT64 owns rendering.
 SDL_Window* window = nullptr;
 std::vector<recomp::GameEntry> supported_games;
 void init_hook(plume::RenderInterface*, plume::RenderDevice*);
@@ -69,7 +56,6 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         recompui::config::set_tab(pending_mod_error.empty() ? "graphics" : "mods");
         recompui::config::open();
     } else if (request == Request::Close) {
-        // Preserve the Apply/Discard prompt when a confirmation-backed page is dirty.
         if (recompui::config::close()) recompui::hide_all_contexts();
     }
     request = Request::None;
@@ -80,7 +66,6 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         recompui::open_info_prompt("Unable to load mods", message, "OK", {},
                                    recompui::ButtonStyle::Tertiary);
     }
-    // Keep the shared launcher interactive while the game has not started.
     if (!ultramodern::is_game_started() || capture.load()) draw_hook(commands, framebuffer);
     capture.store(recompui::is_context_capturing_input(), std::memory_order_release);
 }
@@ -94,8 +79,6 @@ void deinitialize() {
 }
 
 void enqueue(std::function<void()> action) {
-    // Most calls happen while the frontend lock is held by the presentation
-    // callback. Keep this safe for callbacks or tests that enqueue elsewhere.
     std::lock_guard lock(frontend_mutex);
     actions.push_back(std::move(action));
 }
@@ -121,8 +104,6 @@ void report_mod_load_error(const char* message) {
 
 void update() {
     std::lock_guard lock(frontend_mutex);
-    // Persistence, config snapshots and SDL window changes belong to the main
-    // thread. Never execute these from RT64's presentation callback.
     auto pending = std::move(actions);
     actions.clear();
     for (auto& action : pending) action();
@@ -139,8 +120,6 @@ void attach(SDL_Window* value) {
     recompui::programconfig::set_program_id(u8"AeroGaugeRecomp");
     recompui::register_primary_font("LatoLatin-Regular.ttf", "LatoLatin");
     recompui::register_extra_font("LatoLatin-Bold.ttf");
-    // Keep package installation reachable before the game starts; the shared
-    // mod scanner closes its loaded package handles when it refreshes the list.
     recompui::register_launcher_init_callback([](recompui::LauncherMenu* launcher) {
         auto* options = launcher->init_game_options_menu(
             AERO_BRANCH(u8"aerogauge.us", u8"aerogauge.jp.rev_a"),
@@ -187,22 +166,18 @@ bool handle_event(const SDL_Event& event) {
         SDL_free(event.drop.file);
         return true;
     }
-    // Hotplug must still reach the game's existing controller owner.
     if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED) {
         recompui::queue_event(event);
         return false;
     }
     if (!ready || !captures_input()) return false;
-    // Pass controller events through unchanged. RecompFrontend maps the active
-    // controller profile, tracks controller-vs-keyboard focus, and selects the
-    // matching button hints. Synthesizing keyboard events would lose that state.
     recompui::queue_event(event);
     return true;
 }
 
 void apply_window_settings() {
 #if defined(__ANDROID__)
-    return; // Android owns the full-screen surface and physical dimensions.
+    return;
 #endif
     if (!window) return;
     const auto cfg = aero::config::current_graphics();
@@ -228,4 +203,4 @@ void toggle_fullscreen() {
                                                     : ultramodern::renderer::WindowMode::Windowed);
     refresh_settings();
 }
-} // namespace aero::menu
+}

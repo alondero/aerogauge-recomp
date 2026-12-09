@@ -17,7 +17,6 @@ void *operator new(size_t size) {
     if (void *memory = std::malloc(size ? size : 1)) return memory;
     throw std::bad_alloc();
 }
-// Temporary buffers (std::stable_sort) use the nothrow form.
 void *operator new(size_t size, const std::nothrow_t &) noexcept {
     allocations++;
     return std::malloc(size ? size : 1);
@@ -31,7 +30,6 @@ void operator delete[](void *memory) noexcept { std::free(memory); }
 using namespace RT64;
 typedef std::pair<uint32_t, uint32_t> IndexPair;
 
-// Matrix IDs: 0 is G_EX_ID_IGNORE, 1 is G_EX_ID_AUTO, others are game IDs.
 struct Group {
     uint32_t matrixId;
     bool autoOrdering;
@@ -42,7 +40,6 @@ struct Workload {
     std::vector<uint32_t> faceLookAts;
 };
 
-// The parts of a draw call frame matching reads.
 struct Call {
     uint64_t hash;
     uint32_t workloadIndex;
@@ -73,8 +70,6 @@ static bool transformsMatch(const Group &cur, const Group &prev) {
     return (cur.matrixId == prev.matrixId) && ((cur.matrixId == 1) || ((cur.matrixId != 0) && cur.autoOrdering));
 }
 
-// Upstream RT64: every current call with every previous call of equal hash,
-// through std::multimap and std::set.
 static void reference(const Frame &cur, const Frame &prev, CheckSets &sets) {
     std::multimap<uint64_t, const Call *> curMap, prevMap;
     for (const Call &call : cur.calls) curMap.emplace(call.hash, &call);
@@ -118,7 +113,6 @@ static void reference(const Frame &cur, const Frame &prev, CheckSets &sets) {
     sets.lookAts.assign(lookAts.begin(), lookAts.end());
 }
 
-// What GameFrame::buildCallKeys stores for each call.
 static void buildKeys(const Frame &frame, GameCallKeys &keys) {
     keys.clear();
     for (const Call &call : frame.calls) {
@@ -159,7 +153,6 @@ static void production(const Frame &cur, const Frame &prev, GameCallKeys &curCal
         }
     };
 
-    // Look ats are read from both frames; the current frame's keys are in curCallKeys.
     const auto lookAtIndex = [&](const CallLookAtKey &key) {
         const bool isCur = (&key >= curCallKeys.lookAts.data()) && (&key < curCallKeys.lookAts.data() + curCallKeys.lookAts.size());
         if (sets.recordReads) {
@@ -171,7 +164,6 @@ static void production(const Frame &cur, const Frame &prev, GameCallKeys &curCal
     };
 
     pairCallKeys(curCallKeys, prevCallKeys, addTransformPairs, lookAtIndex, tileCheckSet, lookAtCheckSet);
-    // PRODUCTION_NORMALIZE
 }
 
 struct Shape {
@@ -211,7 +203,6 @@ static Frame makeFrame(std::mt19937 &random, const Shape &shape) {
         call.tmem[0] = random() % shape.tmems;
         call.tmem[1] = random() % shape.tmems;
         call.textureGen = (random() % 4) == 0;
-        // Rectangle calls have no face indices: an out-of-range start must never be read.
         call.faceIndicesStart = call.textureGen ? (random() % shape.calls) : 0xFFFFFFFFu;
         frame.calls.push_back(call);
     }
@@ -243,7 +234,6 @@ int main() {
     static GameCallKeys curKeys, prevKeys;
     static CheckSets sets;
 
-    // Repeated scenery: few hashes and few matrices give long runs of equal keys.
     const Shape shapes[] = {
         { 300, 4, 3, 1, 2 },
         { 300, 40, 200, 2, 8 },
@@ -261,14 +251,11 @@ int main() {
         }
     }
 
-    // An empty side pairs nothing.
     const Frame empty;
     const Frame some = makeFrame(random, shapes[0]);
     compare(empty, some, curKeys, prevKeys, sets, trial++);
     compare(some, empty, curKeys, prevKeys, sets, trial++);
 
-    // Same calls in another order each frame: after the first frame every
-    // container has its size, so any allocation would be per frame.
     Frame cur = makeFrame(random, shapes[0]);
     Frame prev = makeFrame(random, shapes[0]);
     sets.recordReads = false;

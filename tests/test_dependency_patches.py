@@ -27,8 +27,8 @@ class PatchManifestTests(unittest.TestCase):
             with self.subTest(platform=platform):
                 plan = dependency_patches.patch_plan(ROOT, platform)
                 names = [patch.name[:4] for patches in plan.values() for patch in patches]
-                self.assertIn("0013", names)  # Steam Deck audio crash, PR 51.
-                self.assertIn("0027", names)  # Android focus recovery, PR 74.
+                self.assertIn("0013", names)
+                self.assertIn("0027", names)
                 self.assertLess(names.index("0027"), names.index("0028"))
 
     def test_platform_specific_patches_are_excluded_from_other_hosts(self):

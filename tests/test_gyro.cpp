@@ -20,8 +20,6 @@ static void calibrate(Steering& filter, double start = 1, float neutral = 0) {
     require(filter.status() == Status::Ready, "half a second of stationary readings calibrates");
 }
 static void turn(Steering& filter, double start, float from, float to) {
-    // One second of physical rotation: gyro is clockwise-negative and includes
-    // a known 0.02 rad/s resting bias, independent of the expected steering.
     for (int i = 1; i <= 100; ++i)
         filter.update(sample(start + i * 0.01, from + (to - from) * i / 100, 0.02f - (to - from) * rad));
 }
@@ -65,11 +63,6 @@ int main() {
     first.reset();
     require(first.status() == Status::Uncalibrated, "source/orientation/lifecycle reset needs explicit calibration");
 
-    // Fixed natural-axis vectors from Android's screen rotation geometry, also
-    // used by the pinned SDL SDLSurface.onSensorChanged accelerometer path:
-    // at ROTATION_90 natural +X points up; at ROTATION_270 natural -X points up.
-    // Each row is the same clockwise screen tilt. Do not generate these inputs
-    // with screen_sample or confuse rotation-matrix axes with vector components.
     const Sample rotated[] = {
         {1, -3, 8, 0, 0, 0, -0.2f}, {1, 8, 3, 0, 0, 0, -0.2f},
         {1, 3, -8, 0, 0, 0, -0.2f}, {1, -8, -3, 0, 0, 0, -0.2f}};
@@ -90,9 +83,6 @@ int main() {
         }
         require(physical.status() == Status::Ready && physical.steering(enabled) == 0,
                 "physical upright vectors calibrate to neutral in every orientation");
-        // Hold the fixed clockwise tilt, then its counterclockwise counterpart.
-        // The gyro is stationary in both holds; gravity must settle to the right
-        // direction without sustained disagreement with gyro integration.
         auto tilted = screen_sample(rotated[rotation], rotation);
         tilted.gz = 0.02f;
         for (int i = 1; i <= 300; ++i) {

@@ -1,12 +1,3 @@
-// Report whether thread_local destructors see live thread storage when built
-// with src/aero_thread_exit.c and -Wl,--wrap=__cxa_thread_atexit.
-//
-// Each worker sets a trivially destructible thread_local marker and touches a
-// thread_local Probe. Probe's destructor reads the marker, and on the
-// std::thread worker it also touches a second thread_local for the first time,
-// whose destructor reads the marker too. 42 means the storage was live; 0
-// means the thread's emulated TLS had already been released and the read
-// re-created it.
 #include <windows.h>
 
 #include <atomic>

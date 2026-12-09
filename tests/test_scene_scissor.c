@@ -1,6 +1,3 @@
-// Compare the live scene viewport entry with the same ROM code unhooked.
-// The public seam is the original guest entry ABI: persistent RDRAM output and
-// ordered osVirtualToPhysical calls, not the native implementation's registers.
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
@@ -172,19 +169,16 @@ static void compare_stock(const Fixture* fixture) {
 
 static void stock_parity(void) {
     static const Fixture fixtures[] = {
-        // Captured full-screen race viewport and its split-screen/custom-crop variants.
         {640, 480, 640, 480, 16, 8, 16, 8, 0x12341234, 0},
         {320, 480, 320, 480, 16, 8, 16, 8, 0x12341234, 0},
         {320, 480, 960, 480, 16, 8, 16, 8, 0x12341234, 0},
         {640, 240, 640, 240, 16, 8, 16, 8, 0x12341234, 0},
         {640, 240, 640, 720, 16, 8, 16, 8, 0x12341234, 0},
         {640, 480, 640, 480, 32, 24, 32, 24, 0x12341234, 0},
-        // Clamped out-of-bounds centers and negative or wrapping signed inputs.
         {640, 480, 0, 0, 0, 0, 0, 0, 0x12341234, 0},
         {640, 480, 2000, 1800, 0, 0, 0, 0, 0x12341234, 0},
         {-640, -480, 640, 480, 16, 8, 16, 8, 0x12341234, 0},
         {32764, -32768, 32764, -32768, 0, 0, 0, 0, 0x12341234, 0},
-        // Unsigned inset extremes feed the fixed-point masks without touching inputs.
         {640, 480, 640, 480, 65535, 65535, 65535, 65535, 0x12341234, 0},
     };
     set_overscan_enabled(0);
@@ -196,8 +190,6 @@ static void stock_parity(void) {
         }
     }
 
-    // Deterministic bit-pattern coverage for the signed 16-bit geometry inputs
-    // and unsigned insets, including wrapping center +/- half-extent cases.
     uint32_t state = 0xAE04711Fu;
     for (unsigned i = 0; i < 96; ++i) {
         unsigned values[8];
@@ -217,7 +209,7 @@ static void stock_parity(void) {
 
 static void enhanced_parity(void) {
     const Fixture full = {640, 480, 640, 480, 16, 8, 16, 8, 0x12341234, 0};
-    clear_overscan_override(); // unset is the default enabled mode
+    clear_overscan_override();
     for (int clear = 0; clear < 2; ++clear) {
         Fixture fixture = full;
         fixture.clear = clear;
@@ -240,8 +232,6 @@ static void enhanced_parity(void) {
         }
     }
 
-    // The enhancement remains frozen to the measured full-screen overscan case:
-    // sub-viewports and custom crops are bit-identical to the ROM even when enabled.
     static const Fixture passthrough[] = {
         {320, 480, 320, 480, 16, 8, 16, 8, 0x12341234, 0},
         {320, 480, 960, 480, 16, 8, 16, 8, 0x12341234, 0},

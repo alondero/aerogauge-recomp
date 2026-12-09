@@ -22,6 +22,22 @@ depend on the public runtime interfaces and its documented callback contracts,
 not on an internal runtime object unless the dependency change is captured as
 a local patch.
 
+## Ignored libultra helpers
+
+N64Recomp rewrites calls to both `reimplemented` and `ignored` canonical SDK
+symbols with the `_recomp` suffix. A `reimplemented` symbol receives a native
+runtime implementation; an `ignored` symbol does not. Any ignored helper whose
+callers remain must therefore still have a local `_recomp` definition, even if
+that definition is a deliberate no-op.
+
+`__osSetSR` is one deliberate no-op in this port. The ROM body writes the N64
+CP0 Status register, but ultramodern replaces the CP0/interrupt kernel with
+native threads and owns floating-point register-mode setup. Dropping that
+guest Status write avoids inventing a second processor-control owner. Each
+additional ignored helper needs the same byte-level evidence and an explicit
+owner; an unverified helper must remain a tracked question rather than become
+a silent no-op.
+
 ## Memory model
 
 The runtime exposes the guest's low 8 MiB of RDRAM to translated code and

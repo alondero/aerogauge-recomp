@@ -1,4 +1,3 @@
-// Exercise the real display-list retag pass with ROM-derived message geometry.
 #undef NDEBUG
 #include <assert.h>
 #include "../src/aero_hud_widescreen.c"
@@ -19,7 +18,6 @@ static void rect(gpr* cur, int x, int y, int width) {
     emit_at(ram, cur, 0xB3000000u, 0x04000400u);
 }
 
-// Decode actual emitted align commands, then check every rect's effective origin.
 static void check_origins(gpr start, gpr end, int message_rects) {
     uint8_t* rdram = ram;
     unsigned origin = G_EX_ORIGIN_NONE;
@@ -28,12 +26,11 @@ static void check_origins(gpr start, gpr end, int message_rects) {
         uint32_t w0 = MEM_W(0, p), w1 = MEM_W(4, p);
         if (w0 == ((RT64_EXTENDED_OPCODE << 24) | G_EX_SETRECTALIGN_V1)) {
             origin = w1 & 0xFFFu;
-            p += 8; // align payload is not a command
+            p += 8;
         } else if ((w0 >> 24) == 0xE4) {
             unsigned expected = seen == 0 ? G_EX_ORIGIN_RIGHT :
                 seen <= message_rects ? G_EX_ORIGIN_NONE : G_EX_ORIGIN_LEFT;
             assert(origin == expected);
-            // Re-emission must preserve the texrect's texture-coordinate payload.
             assert((uint32_t)MEM_W(8, p) == 0xB4000000u);
             assert((uint32_t)MEM_W(16, p) == 0xB3000000u);
             assert((uint32_t)MEM_W(20, p) == 0x04000400u);
@@ -49,8 +46,6 @@ static void check_position_group(void) {
     const gpr start = (gpr)(int32_t)0x80200000u;
     const float aspects[] = {4.0f / 3.0f, 16.0f / 10.0f, 16.0f / 9.0f,
                              21.0f / 9.0f, 32.0f / 9.0f};
-    // func_8001ADC4: rank at (24,16), count at (+42,+16), slash at
-    // (+30,+16), and POSITION at (+31,+4). Keep their native offsets.
     const int layout[][3] = {{24, 16, 30}, {66, 32, 18},
                              {54, 32, 12}, {55, 20, 52}};
     for (unsigned a = 0; a < sizeof(aspects) / sizeof(aspects[0]); ++a) {
@@ -70,15 +65,15 @@ static void check_position_group(void) {
             aero_ws_hud_frame_end(ram, NULL);
             gpr end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
             int wide = test_aspect > 4.0f / 3.0f;
-            assert(end == cur + (wide ? 80 : 0)); // one shared LEFT bracket
+            assert(end == cur + (wide ? 80 : 0));
             unsigned origin = G_EX_ORIGIN_NONE;
             unsigned seen = 0;
             for (gpr p = start; p < end; p += 8) {
                 uint32_t w0 = MEM_W(0, p), w1 = MEM_W(4, p);
                 if (w0 == ((RT64_EXTENDED_OPCODE << 24) | G_EX_SETRECTALIGN_V1)) {
                     origin = w1 & 0xFFFu;
-                    assert((w1 >> 12) == origin); // both rectangle corners
-                    assert((uint32_t)MEM_W(8, p) == 0); // no pixel correction
+                    assert((w1 >> 12) == origin);
+                    assert((uint32_t)MEM_W(8, p) == 0);
                     assert((uint32_t)MEM_W(12, p) == 0);
                     p += 8;
                 } else if ((w0 >> 24) == 0xE4) {
@@ -106,25 +101,20 @@ int main(void) {
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = (int32_t)start;
     aero_ws_hud_scan_begin(ram, NULL);
     aero_ws_message_begin(ram, cur);
-    // func_8001024C/80010C88: notification origin (116,131).
-    // Font 0x8008C31C has 14x10 glyphs; func_8001F790 advances 14 per letter.
     for (int i = 0; i < 9; i++) rect(&cur, 116 + 14 * i, 131, 14);
     aero_ws_message_end(ram, cur);
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
     aero_ws_retag_rects(ram, start, cur);
     gpr end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
-    assert(end == cur); // no pin brackets for a centred announcement
+    assert(end == cur);
 
-    // Message ranges must survive insertion of an earlier HUD bracket. Include
-    // multiple ranges, multi-call text, and tiles on both sides of the deadband.
     cur = start;
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
     aero_ws_hud_scan_begin(ram, NULL);
-    rect(&cur, 247, 172, 53); // dial: remains RIGHT
+    rect(&cur, 247, 172, 53);
     int messages = 0;
     const int origins[] = {116, 106, 124, 132, 84};
     const int lengths[] = {9, 9, 9, 7, 13};
-    // Final lap, wrong way, ending banners, and lap ordinal/time layouts.
     for (unsigned m = 0; m < sizeof(origins) / sizeof(origins[0]); m++) {
         aero_ws_message_begin(ram, cur);
         for (int i = 0; i < lengths[m]; i++) {
@@ -133,48 +123,44 @@ int main(void) {
         }
         aero_ws_message_end(ram, cur);
     }
-    aero_ws_message_begin(ram, cur); // N + LAPS + LEFT are one ownership range
+    aero_ws_message_begin(ram, cur);
     rect(&cur, 116, 131, 14);
     rect(&cur, 134, 134, 32);
     rect(&cur, 170, 134, 32);
     messages += 3;
     aero_ws_message_end(ram, cur);
-    aero_ws_message_begin(ram, cur); // tiled central sprite spanning both thresholds
+    aero_ws_message_begin(ram, cur);
     rect(&cur, 89, 103, 10);
     rect(&cur, 200, 103, 20);
     messages += 2;
     aero_ws_message_end(ram, cur);
-    rect(&cur, 20, 194, 44); // GLPS: remains LEFT
+    rect(&cur, 20, 194, 44);
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
     MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR) = 5;
     MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 3;
     aero_ws_hud_frame_end(ram, NULL);
     end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
-    assert(end == cur + 2 * 80); // only the two edge HUD groups add brackets
+    assert(end == cur + 2 * 80);
     check_origins(start, end, messages);
 
-    // Reusing the same DL next frame must not retain message ownership.
     cur = start;
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
     aero_ws_hud_scan_begin(ram, NULL);
-    aero_ws_message_end(ram, cur); // early return without a matching begin
+    aero_ws_message_end(ram, cur);
     rect(&cur, 200, 112, 14);
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
     aero_ws_hud_frame_end(ram, NULL);
     assert((gpr)MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) == cur + 80);
     assert(s_message_count == 0);
 
-    // Championship replay pages (func_8001C030): per-round statistics and
-    // the final ROUND/RANK/POINT table share one stack-local cursor. Their
-    // rows span both HUD thresholds, including the minimap containment box.
     for (int page = 0; page < 2; page++) {
         cur = start;
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
         MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 7;
         aero_ws_hud_scan_begin(ram, NULL);
         rect(&cur, 247, 172, 53);
-        aero_ws_message_begin(ram, cur); // func_8001C030 entry hook
-        emit_at(ram, &cur, 0xED040080u, 0x004BC33Cu); // results scissor
+        aero_ws_message_begin(ram, cur);
+        emit_at(ram, &cur, 0xED040080u, 0x004BC33Cu);
         messages = 0;
         const int x = page ? 52 : 28;
         for (int row = 0; row < 4; row++) {
@@ -183,7 +169,7 @@ int main(void) {
                 messages++;
             }
         }
-        aero_ws_message_end(ram, cur); // 8001C250, before stack restoration
+        aero_ws_message_end(ram, cur);
         rect(&cur, 20, 194, 44);
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
         aero_ws_hud_frame_end(ram, NULL);
@@ -192,7 +178,6 @@ int main(void) {
         assert(end == cur + 2 * 80);
     }
 
-    // Unclosed or over-capacity metadata must leave both passes inactive.
     for (int overflow = 0; overflow < 2; overflow++) {
         cur = start;
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
@@ -206,9 +191,6 @@ int main(void) {
         aero_ws_hud_frame_end(ram, NULL);
         assert((gpr)MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) == cur);
     }
-    // The real frame-end hook must leave the stream and needle matrix intact
-    // when the effective HUD aspect is 4:3. Changing the aspect on the next
-    // frame must re-enable both passes without a restart.
     const gpr matrix = (gpr)(int32_t)0x80210000u;
     for (int wide = 0; wide < 2; ++wide) {
         test_aspect = wide ? 16.0f / 9.0f : 4.0f / 3.0f;

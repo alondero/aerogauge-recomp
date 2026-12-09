@@ -82,8 +82,6 @@ unsigned long process_id() {
 #endif
 }
 
-// True when the process has a usable stderr handle. A GUI-subsystem launch
-// from Explorer has none, which is why the console is opt-in.
 bool stderr_available() {
 #if defined(_WIN32)
     HANDLE error_handle = GetStdHandle(STD_ERROR_HANDLE);
@@ -96,25 +94,15 @@ bool stderr_available() {
 
 void open_console() {
 #if defined(_WIN32)
-    // A test harness or terminal may already have supplied a pipe/console
-    // handle even when GetConsoleWindow() is null. Preserve that inherited
-    // sink; only create a new window for an Explorer-style launch.
     HANDLE error_handle = GetStdHandle(STD_ERROR_HANDLE);
     const bool inherited_sink = error_handle != nullptr &&
         error_handle != INVALID_HANDLE_VALUE && GetFileType(error_handle) != FILE_TYPE_UNKNOWN;
-    // An existing console already has correctly inherited CRT handles. This
-    // also preserves deliberate stdout/stderr redirection from a shell.
     if (GetConsoleWindow() != nullptr || inherited_sink) {
         g_stderr_sink.store(true, std::memory_order_release);
         return;
     }
-    // A GUI process started from cmd/PowerShell often has no inherited
-    // standard handles. Attach to that parent before falling back to a new
-    // console, so --console behaves like a normal CLI switch.
     if (AttachConsole(ATTACH_PARENT_PROCESS) == 0 && AllocConsole() == 0) return;
     g_stderr_sink.store(true, std::memory_order_release);
-    // freopen() rather than freopen_s(): the two compilers disagree on the
-    // secure variant's fourth parameter, and the plain form is standard C.
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable : 4996)
@@ -141,8 +129,6 @@ void prune_old_logs(const std::filesystem::path& directory) {
             filename.stem().string().rfind("aerogauge-", 0) == 0)
             files.push_back(entry);
     }
-    // The name starts with a sortable timestamp, so sorting descending puts
-    // the newest first. Keep the ten newest and drop the rest.
     std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) {
         return a.path().filename() > b.path().filename();
     });
@@ -150,9 +136,6 @@ void prune_old_logs(const std::filesystem::path& directory) {
 }
 
 void write_threshold(AeroLogLevel requested) {
-    // The console shows exactly what was asked for. The session file never
-    // drops below INFO: the file is the main diagnostic channel for a player
-    // reporting a bug, and it costs no frame time to write there.
     const int console = static_cast<int>(requested);
     const int file = console > static_cast<int>(AERO_LEVEL_INFO)
         ? console
@@ -161,7 +144,7 @@ void write_threshold(AeroLogLevel requested) {
     AERO_LOG_STORE(&g_aero_log_file_threshold, file);
 }
 
-} // namespace
+}
 
 extern "C" {
 volatile int g_aero_log_file_threshold = AERO_LEVEL_INFO;
@@ -195,19 +178,11 @@ extern "C" bool aero_log_parse_args(int argc, char** argv) {
                 valid = false;
             }
         } else if (aero::cli::separate_value_option(arg)) {
-            // Launcher path options share argv with logging options. Consume
-            // their values here as well; the port validates their contents in
-            // aero::cli::parse before startup selects a data root or ROM.
             if (i + 1 < argc) ++i;
         } else if (arg[0] != '-') {
-            // Not a switch and not switch-shaped: this argument belongs to
-            // the port. The first one is the ROM path.
             if (g_first_free_argument < 0) g_first_free_argument = i;
         }
     }
-    // AERO_HARNESS_LOG predates the level system and means "show the
-    // low-rate hot-thread diagnostics". Treat it as an alias for --verbose so
-    // existing diagnostic runs keep working.
     if (const char* harness = std::getenv("AERO_HARNESS_LOG");
         harness != nullptr && harness[0] != '\0' && std::strcmp(harness, "0") != 0) {
         if (requested < AERO_LEVEL_DEBUG) requested = AERO_LEVEL_DEBUG;
@@ -262,8 +237,6 @@ extern "C" bool aero_log_initialize(void) {
 }
 
 extern "C" const char* aero_log_path(void) {
-    // Return a per-thread snapshot so callers never retain a pointer into the
-    // mutable path string while shutdown/reinitialization holds g_mutex.
     thread_local std::string path_snapshot;
     std::lock_guard<std::mutex> lock(g_mutex);
     path_snapshot = g_path;
@@ -280,8 +253,6 @@ extern "C" void aero_log_shutdown(void) {
 }
 
 extern "C" void aero_log_flush(void) {
-    // Opportunistic lock: an exit path that is also a crash handler must
-    // never block on a mutex the crashing thread might still hold.
     std::unique_lock<std::mutex> lock(g_mutex, std::try_to_lock);
     if (!lock.owns_lock()) return;
     if (g_file.good()) g_file.flush();
@@ -323,10 +294,6 @@ extern "C" void aero_log_write(AeroLogLevel level, const char* tag, const char* 
     const bool to_console = level <=
         static_cast<AeroLogLevel>(AERO_LOG_LOAD(&g_aero_log_console_threshold));
     if (!g_initialized) {
-        // The logger was never started. A host test that links the port's
-        // source files directly reaches this path. Fall back to stderr rather
-        // than dropping the message, which is what the port did before the
-        // logger existed.
         if (to_console && stderr_available())
             std::fwrite(text.data(), 1, text.size(), stderr);
         return;

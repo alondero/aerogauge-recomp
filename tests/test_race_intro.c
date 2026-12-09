@@ -1,4 +1,3 @@
-// Compare the normal recompiled entry points with the same ROM code unhooked.
 #undef NDEBUG
 #include <assert.h>
 #include <stdbool.h>
@@ -49,8 +48,6 @@ typedef struct {
 static FormatCall formatted[2];
 static unsigned format_count;
 
-// The formatter is outside the drawing boundary. Verify its arguments, then
-// feed the same fixture to the actual ROM text and glyph routines.
 void func_8006BA04(uint8_t* rdram, recomp_context* ctx) {
     assert(format_count < 2);
     FormatCall* call = &formatted[format_count++];
@@ -98,7 +95,6 @@ void jp_func_80009A0C(uint8_t* rdram, recomp_context* ctx) {
     func_80009488(rdram, ctx);
 }
 
-// Unreachable tail of the Japanese texture-coordinate helper's symbol span.
 #define UNREACHABLE(name) \
     void name(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; abort(); }
 UNREACHABLE(jp_func_8006C630)
@@ -142,8 +138,6 @@ static void seed_text(void) {
     MEM_W(0, derivatives) = 0x3ff00000;
     MEM_W(8, derivatives) = 0x3ff00000;
 
-    // Distinct captions make it possible to compare all JP jump-table arms
-    // and both race modes without embedding the shipped strings.
     static const uint32_t captions[] = {
         0x80092f80, 0x80092fa0, 0x80092fc0, 0x80092fec, 0x80093018,
         0x80093040, 0x80093064, 0x80093090, 0x800930bc, 0x800930e8,
@@ -300,8 +294,6 @@ static void compare_wide_ticker(Fixture f, float aspect) {
                             : (int)fmaxf(230 - 3 * f.frame, -500);
     float shift = extra + 90 + (origin - 230) * ((1 + extra / 160) - 1);
     int start_x = origin - (AERO_IS_JP && (f.course == 2 || f.course == 4) ? 30 : 0);
-    // These fixtures use fixed spacing and contain a missing glyph between
-    // the first and second visible glyphs, so each rectangle advances once.
     unsigned glyphs = 0;
     Result expected = {0};
     open_expected(&expected, dx);
@@ -333,7 +325,7 @@ static void compare_wide_fades(float aspect) {
 
     Result expected = {0};
     int dx = (int)ceilf(fminf((120 * aspect - 160) * 4, INT16_MAX - 1280));
-    append(&expected, stock.words[0], stock.words[1]); // dispatcher's scissor
+    append(&expected, stock.words[0], stock.words[1]);
     assert(stock.word_count == 2 + 2 * 20);
     for (size_t start = 2; start < stock.word_count; start += 20) {
         open_expected(&expected, dx);

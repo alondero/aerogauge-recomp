@@ -31,7 +31,6 @@ def patched_file(submodule, path, tree):
         target.write_bytes(subprocess.check_output(["git", "show", f"HEAD:{path}"], cwd=submodule))
     else:
         target.unlink(missing_ok=True)
-    # Use Android's composed series; Windows-only ABI patches do not alter these fixtures.
     for patch in patch_plan(ROOT, "android")[submodule]:
         if f"+++ b/{path}\n" in patch.read_text(encoding="utf-8"):
             result = subprocess.run(["git", "apply", "--ignore-whitespace", f"--include={path}", str(patch)],

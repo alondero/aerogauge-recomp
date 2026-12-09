@@ -34,7 +34,6 @@ class FrameMatchingTests(unittest.TestCase):
                                 str(patch)], cwd=tree,
                                check=True, capture_output=True)
             source = (tree / "src/hle/rt64_game_frame.cpp").read_text(encoding="utf-8")
-            # matchScene pairs calls only through the joined keys.
             self.assertIn("pairCallKeys(curCallKeys, prevCallKeys, addTransformPairs, lookAtIndex, tileCheckSet, lookAtCheckSet);", source)
             self.assertNotIn("equal_range", between(source, "void GameFrame::matchScene", "void GameFrame::matchTransform"))
             normalize = between(source, "for (std::vector<IndexPair> *checkSet", "// Compute all the differences")

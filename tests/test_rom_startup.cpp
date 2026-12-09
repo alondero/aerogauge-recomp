@@ -1,6 +1,3 @@
-// Workflow expectations: explicit CLI inputs are authoritative; first-launch
-// desktop setup may retry/cancel, automated runs must never open a dialog.
-// Runtime hash and byte-order validation are checked separately with real ROMs.
 #undef NDEBUG
 #include "aero_rom_startup.h"
 #include <cassert>
@@ -34,8 +31,6 @@ int main() {
     result = resolve({}, candidates, validate);
     assert(result.region == Region::JapanRevA);
     assert((seen == std::vector<Path>{"local-us", "local-jp"}));
-    // A valid local Japanese ROM precedes a cached USA ROM; USA still wins if
-    // both local files are valid because the caller orders USA first.
     seen.clear();
     const std::vector<Path> cache_only{"corrupt-cache", "cache-us", "cache-jp"};
     result = resolve({}, cache_only, validate);
@@ -44,7 +39,7 @@ int main() {
 
     const std::vector<Path> invalid{"corrupt-cache"};
     seen.clear();
-    result = resolve({}, invalid, validate); // no picker: headless/Android
+    result = resolve({}, invalid, validate);
     assert(!result.region && !result.cancelled && result.error == "unsupported file");
     assert(seen == invalid);
     result = resolve({}, {}, validate);

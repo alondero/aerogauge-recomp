@@ -1,6 +1,4 @@
 #undef NDEBUG
-// One per-user data folder. Compile from the repo root:
-//   g++ -std=c++20 -o test_user_data_dir tests/test_user_data_dir.cpp -I src
 #include <cassert>
 #include <chrono>
 #include <filesystem>
@@ -19,18 +17,13 @@ std::string read_file(const std::filesystem::path& path) {
                        std::istreambuf_iterator<char>());
 }
 
-} // namespace
+}
 
-// aero_config.cpp queues graphics changes through ultramodern. This TU does not
-// link that; the path helper is the contract under test.
 int main() {
     using aero::paths::kAppFolderName;
     using aero::paths::app_data_dir;
     using aero::paths::renderer_storage;
 
-    // This is the conversion used by RT64's startup and live texture updates.
-    // Never substitute an empty native path for a failed conversion: the
-    // replacement loader could then interpret it as the working directory.
     assert(!aero::paths::from_utf8(""));
     const auto ascii = aero::paths::from_utf8("packs with spaces/test.rtz");
     assert(ascii && *ascii == std::filesystem::path("packs with spaces/test.rtz"));
@@ -45,7 +38,6 @@ int main() {
 #if defined(_WIN32)
         assert(!path && "unconvertible input must be skipped without throwing");
 #else
-        // POSIX paths can contain arbitrary bytes; no transcoding is required.
         assert(path && path->native() == malformed);
 #endif
     }

@@ -23,10 +23,6 @@ struct Selection {
     std::string error;
 };
 
-// Main-thread startup policy. An explicit argument is authoritative even when
-// invalid. Automatic candidates are ordered local files, then runtime caches.
-// A missing picker means noninteractive startup (headless/Android). Its null
-// result means cancellation; validation failures allow another choice.
 inline Selection resolve(
     const std::optional<std::filesystem::path>& explicit_path,
     std::span<const std::filesystem::path> candidates,
@@ -52,5 +48,5 @@ inline Selection resolve(
     return {{}, false, error};
 }
 
-} // namespace aero::rom
+}
 #endif

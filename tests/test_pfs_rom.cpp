@@ -1,5 +1,3 @@
-// Exercises the actual ROM SDK filesystem against our block device, including
-// a ghost-sized note surviving a fresh guest RAM and device initialization.
 #undef NDEBUG
 #include <cassert>
 #include <chrono>
@@ -17,13 +15,11 @@
 #endif
 
 extern "C" {
-void func_8006B440(uint8_t*, recomp_context*); // osPfsInitPak
-void func_8006F040(uint8_t*, recomp_context*); // osPfsAllocateFile
-void func_8006CDE0(uint8_t*, recomp_context*); // osPfsFindFile
-void func_8006EC1C(uint8_t*, recomp_context*); // osPfsReadWriteFile
-void func_8006D0F0(uint8_t*, recomp_context*); // osPfsFreeBlocks
-// Only the SDK's SI lock uses queues in this single-threaded harness. Hardware
-// transfers are replaced at the block boundary, exactly as in the shipping port.
+void func_8006B440(uint8_t*, recomp_context*);
+void func_8006F040(uint8_t*, recomp_context*);
+void func_8006CDE0(uint8_t*, recomp_context*);
+void func_8006EC1C(uint8_t*, recomp_context*);
+void func_8006D0F0(uint8_t*, recomp_context*);
 void osCreateMesgQueue_recomp(uint8_t*, recomp_context*) {}
 void osRecvMesg_recomp(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
 void osSendMesg_recomp(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
@@ -38,12 +34,11 @@ int main(int argc, char** argv) {
     constexpr gpr pfs = (gpr)(int32_t)0x80400000;
     constexpr gpr name = pfs + 0x100, ext = name + 32, number = ext + 32;
     constexpr gpr buffer = pfs + 0x1000;
-    constexpr int size = 0x2DE0; // AeroGauge ghost slot size
+    constexpr int size = 0x2DE0;
     std::vector<uint8_t> memory(8 * 1024 * 1024);
     auto* rdram = memory.data();
     recomp_context ctx{};
     for (int run = 0; run < 2; ++run) {
-        // Reset SDK caches and globals to their original ROM values.
         std::fill(memory.begin(), memory.end(), 0);
         std::ifstream rom(argv[1], std::ios::binary);
         assert(rom);

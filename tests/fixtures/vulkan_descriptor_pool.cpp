@@ -1,6 +1,3 @@
-// Compiled with Plume's real descriptor constructor and pool builder appended.
-// The Vulkan boundary models drivers that charge a variable binding's layout
-// capacity to its pool, even when the allocation requests fewer descriptors.
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -105,7 +102,6 @@ int main(int argc, char **argv) {
     const std::string scenario = argv[1];
     chargeLayout = scenario != "normal";
     failAlways = scenario == "persistent-failure" || scenario == "full-capacity-failure";
-    // Multiple ranges of the same type must accumulate, including on retry.
     RenderDescriptorRange ranges[] = {{1, 7}, {2, 3}, {1, 8192}};
     const bool variable = scenario != "fixed";
     const uint32_t requested = scenario == "nonzero-count" ? 100 :

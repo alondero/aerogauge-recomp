@@ -1,5 +1,3 @@
-// Exercise the frontend's real RmlUi key-event and navigation-tree boundary.
-// No ROM, SDL window, or graphics device is needed.
 #include "recompui/recompui.h"
 #include "elements/ui_document.h"
 #include "librecomp/game.hpp"
@@ -79,7 +77,6 @@ int main(int argc, char** argv) {
         auto* group = context.create_element<recompui::Element>(outer);
         group->enable_focus();
         group->set_as_navigation_container(recompui::NavigationType::Horizontal);
-        // Keep context mutation separate from the real key-event path.
         auto navigate = [&](Rml::Input::KeyIdentifier key) {
             context.close();
             rml->ProcessKeyDown(key, 0);
@@ -108,8 +105,6 @@ int main(int argc, char** argv) {
                 candidates.push_back(control);
             }
             rml->Update();
-            // The middle control is included in the wrap destination, but the
-            // nearest other candidate must still win in either direction.
             for (auto key : {Rml::Input::KI_DOWN, Rml::Input::KI_UP}) {
                 require(candidates[1]->focus(), "Multi-candidate focus failed");
                 navigate(key);
@@ -139,8 +134,6 @@ int main(int argc, char** argv) {
             require(group->focus(), "Container focus failed");
             group->display_hide();
             group->clear_children();
-            // This public cache accessor gives a deterministic lifetime check
-            // before any rebuild or allocator reuse can mask a freed pointer.
             require(group->get_nav_children()->empty(),
                     "clear_children must invalidate cached navigation descendants immediately");
             group->display_show();

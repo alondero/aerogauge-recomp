@@ -1,5 +1,3 @@
-# Real-device regression: intro through attract-mode demo, with no playback starvation.
-# Needs a Windows desktop/audio device, the ROM, and a built executable.
 param([Parameter(Mandatory = $true)][string]$Exe,
       [string]$RepoRoot)
 $ErrorActionPreference = 'Stop'

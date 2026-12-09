@@ -18,15 +18,11 @@
 
 extern "C" void aero_flush_eeprom();
 namespace {
-// The Java UI thread publishes a complete touch sample. Only the SDL thread
-// merges it with keyboard/gamepad input; game threads retain their usual snapshot.
 std::atomic<uint32_t> touch{0};
 std::mutex lifecycle_mutex;
 bool activity_background = false;
 bool surface_background = false;
 
-// JNI and SDL can report distinct pause reasons. A focus/surface notification
-// must not resume the game underneath the Android action sheet.
 void publish_background() {
     const bool suspended = activity_background || surface_background;
     aero::gyro::suspend(suspended);
@@ -45,8 +41,6 @@ Java_io_github_alondero_aerogaugerecomp_GameActivity_nativeBackground(JNIEnv*, j
         activity_background = value;
         publish_background();
     }
-    // JNI runs this before SDLActivity enters nativePause. Do not defer to a
-    // main-thread pump: SDL_PollEvent can already be waiting for resume there.
     if (value) aero::android::flush_stores();
 }
 
@@ -77,12 +71,10 @@ namespace aero::android {
         std::fclose(file);
     }
     AERO_LOG_INFO("android", "%s\n", message);
-    std::_Exit(1); // Confined to the game process; the launcher displays the error.
+    std::_Exit(1);
 }
 
 void flush_stores() {
-    // Both store barriers are thread-safe and use their existing writer threads.
-    // Never wait for them with the lifecycle or frontend mutex held.
     aero_flush_eeprom();
     aero::config::flush_config_writes();
 }
@@ -96,7 +88,6 @@ bool initialize() {
     std::error_code error;
     std::filesystem::current_path(storage, error);
     if (error) return false;
-    // Keep native diagnostics available for the launcher's Share diagnostics action.
     FILE* output = std::freopen("native.log", "w", stdout);
     if (output) { dup2(fileno(stdout), fileno(stderr)); setvbuf(stdout, nullptr, _IONBF, 0); }
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
@@ -111,13 +102,10 @@ void notify_event(const SDL_Event& event) {
         surface_background = event.type != SDL_APP_DIDENTERFOREGROUND;
         publish_background();
     }
-    // SDL invokes its event filter before parking the Android event pump.
     if (event.type != SDL_APP_DIDENTERFOREGROUND) flush_stores();
 }
 
 void controller_back() {
-    // Back closes the settings page first, then opens the Android action sheet.
-    // This gives controller-only players a reliable route back to the launcher.
     if (aero::menu::captures_input()) {
         aero::menu::toggle();
         return;

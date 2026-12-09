@@ -1,31 +1,3 @@
-<#
-.SYNOPSIS
-    Regression test: the coordinated game-thread shutdown must stop every guest
-    thread and must not crash.
-
-.DESCRIPTION
-    The coordinated shutdown is the port's quit path (issue #114). The port
-    requests the shutdown, the runtime releases the guest threads, and the port
-    joins them before it lets the runtime release RDRAM. A guest thread that
-    unwinds has to leave the guest message queue it was blocked on: the queues
-    live in guest memory, so a stale entry makes a later send resume a thread
-    whose context has already been released. That was a use-after-free, and it
-    showed up as an intermittent EXCEPTION_ACCESS_VIOLATION in the scheduler.
-
-    Runs the real binary with AERO_QUIT_AFTER_MS, which requests the same
-    coordinated quit that closing the window requests. Asserts:
-      1. the run reached the game (the VI retrace marker is present);
-      2. the coordinated shutdown joined every guest thread;
-      3. the process exited with status 0 and printed the boot summary;
-      4. no native crash report was produced.
-
-    Requires the ROM at the repo root (same requirement as the build itself).
-    Runs on the headless path, so it needs no graphics device and no window.
-
-.EXAMPLE
-    powershell -ExecutionPolicy Bypass -File tests/test_coordinated_shutdown.ps1 `
-        -Exe build/aerogauge_modern.exe -RepoRoot .
-#>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
@@ -36,8 +8,6 @@ $ErrorActionPreference = 'Stop'
 $Exe = (Resolve-Path $Exe).Path
 $RepoRoot = (Resolve-Path $RepoRoot).Path
 
-# No VI cap: the quit comes from the coordinated shutdown, not from the
-# bounded headless exit.
 $env:AERO_MODERN_MAX_VIS = '100000'
 $env:AERO_HEADLESS = '1'
 $env:AERO_QUIT_AFTER_MS = '4000'

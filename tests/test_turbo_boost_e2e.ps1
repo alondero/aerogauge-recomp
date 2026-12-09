@@ -1,6 +1,3 @@
-# External debugger acceptance test for the accelerator-only launch assist and
-# player-directed race Turbo. The shipping executable is unmodified by the
-# harness: gdb observes the ROM-owned flag/timer at the native hook boundary.
 $ErrorActionPreference = "Stop"
 $repo = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $repo "build\aerogauge_modern.exe"
@@ -34,8 +31,8 @@ function Invoke-TurboScenario([string]$enabled, [string]$name) {
 try {
     $env:AERO_HEADLESS = "1"
     $env:AERO_WARP = "1:1"
-    $env:AERO_MODERN_INPUT = "8000:0:0" # physical A, straight launch
-    $env:AERO_MODERN_INPUT_AFTER = "1700:8010:0:0" # A+R, straight: dedicated Turbo button, no steering
+    $env:AERO_MODERN_INPUT = "8000:0:0"
+    $env:AERO_MODERN_INPUT_AFTER = "1700:8010:0:0"
     $env:AERO_MODERN_MAX_VIS = "2600"
     $positive = Invoke-TurboScenario "1" "enabled"
     $negative = Invoke-TurboScenario "0" "disabled"

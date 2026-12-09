@@ -1,6 +1,3 @@
-// Exercise the real SDL bridge with deterministic sensor events and fake physical
-// devices. No SDL driver, window, ROM or guest memory is involved. SDL's sensor
-// contract supplies radians/s and acceleration including gravity in m/s^2.
 #include "aero_gyro_sdl.h"
 #include "aero_config.h"
 #include "recompinput/input_state.h"
@@ -15,8 +12,6 @@ namespace {
 struct Pad {
     int id;
     bool attached = true, has_gyro = true, has_accel = true;
-    // Real SDL controllers start with reporting disabled. Capability and active
-    // reporting must be separate; failed activation must suppress sensor events.
     bool gyro_enabled = false, accel_enabled = false;
     SDL_SensorType failing_sensor = SDL_SENSOR_INVALID;
     unsigned enable_requests = 0;
@@ -39,7 +34,6 @@ void readings(int index, float degrees, float rate = 0.02f) {
     event.type = SDL_CONTROLLERSENSORUPDATE;
     event.csensor.which = pads[index].id;
     event.csensor.timestamp = Uint32(ticks);
-    // Deliberately zero: the pinned Android SDL sensor backend supplies this.
     event.csensor.timestamp_us = 0;
     event.csensor.sensor = SDL_SENSOR_ACCEL;
     event.csensor.data[0] = -9.80665f * std::sin(degrees * 0.01745329252f);

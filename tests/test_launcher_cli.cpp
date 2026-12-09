@@ -1,6 +1,3 @@
-// Launcher command-line contract: --game/--rom select the copy non-interactively,
-// --data selects the portable data root, and logging switches cannot make a
-// flag value look like the legacy positional ROM argument.
 #undef NDEBUG
 #include "aero_cli.h"
 

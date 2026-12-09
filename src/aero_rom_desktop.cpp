@@ -36,16 +36,10 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
                              const std::optional<std::filesystem::path>& executable_dir) {
     const auto support = supported_message(japan != nullptr);
     const auto validate = [&](const std::filesystem::path& path) -> Validation {
-        // Check the size before librecomp reads/inspects the file. In particular,
-        // short files must not reach its ROM header/name reads. This is a size
-        // preflight, not ROM identity validation; the full hash remains mandatory.
         std::error_code error;
         const auto size = std::filesystem::file_size(path, error);
         if (error) return {{}, "Cannot read the ROM file. " + support};
         if (size != RomSize) return {{}, "The ROM must be exactly 8 MiB. " + support};
-        // Cached candidates are already normalized. Load/hash them directly,
-        // avoiding a redundant 8 MiB rewrite on every launch. The runtime may
-        // remove an invalid cache; it never changes an external source here.
         const auto load_cache = [&](const recomp::GameEntry& entry, Region region) -> Validation {
             if (!recomp::load_stored_rom(entry.game_id))
                 return {{}, "The imported ROM copy is invalid. Select the original dump again."};
@@ -65,9 +59,6 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
         }
         if (status != recomp::RomValidationError::Good)
             return {{}, std::string(validation_error(status)) + " " + support};
-        // select_rom's Good result does not report cache-write failures. Verify
-        // the stored bytes through the runtime loader before allowing startup;
-        // start_game will consume this same stored copy, not the external path.
         const auto stored_size = std::filesystem::file_size(
             recomp::get_config_path() / selected->stored_filename(), error);
         if (error || stored_size != RomSize || !recomp::load_stored_rom(selected->game_id))
@@ -94,9 +85,6 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
         };
         if (!same_directory(working_dir, *executable_dir)) directories.push_back(*executable_dir);
     }
-    // Directory order is the fallback contract: the launch working directory,
-    // then beside the executable, then verified imports. Region order stays
-    // USA before Japan inside each directory, matching the pre-existing cache rule.
     for (const auto& directory : directories) {
         for (const auto* name : {"AeroGauge (USA).z64", "AeroGauge (USA).n64", "AeroGauge (USA).v64"})
             append_existing(directory / name);
@@ -153,7 +141,7 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
         };
     }
 #else
-    (void)interactive; // Android's Java launcher owns document selection.
+    (void)interactive;
 #endif
     auto result = resolve(explicit_path, candidates, validate, pick);
     if (picker_failed) result = {{}, false, "Native ROM picker failed; pass a ROM path as the first argument."};
@@ -167,4 +155,4 @@ Selection select_startup_rom(const std::optional<std::filesystem::path>& explici
     }
     return result;
 }
-} // namespace aero::rom
+}

@@ -28,7 +28,7 @@ int main() {
     aero::pak::configure(path);
     ctx.r29 = (gpr)(int32_t)0x807FF000;
     ctx.r7 = (gpr)(int32_t)0x80001000;
-    ctx.r6 = 0x3FF; // last legal block: prove boundaries and guest byte order
+    ctx.r6 = 0x3FF;
     for (int i = 0; i < 32; ++i) MEM_B(i, ctx.r7) = i * 7;
     aero_pak_write(rdram, &ctx);
     assert(ctx.r2 == 0 && std::filesystem::file_size(path) == 32768);
@@ -37,8 +37,6 @@ int main() {
     aero_pak_read(rdram, &ctx);
     for (int i = 0; i < 32; ++i) assert(MEM_BU(i, ctx.r7) == static_cast<uint8_t>(i * 7));
 
-    // Native block glue must reject malformed guest pointers without touching
-    // host memory or acknowledging the transfer.
     ctx.r7 = 0;
     ctx.r6 = 0;
     aero_pak_read(rdram, &ctx);
@@ -52,7 +50,6 @@ int main() {
     assert(ctx.r2 == 4);
     ctx.r7 = (gpr)(int32_t)0x80001000;
 
-    // Failed publication must preserve both the last good disk and memory image.
     std::filesystem::create_directory(path.string() + ".tmp");
     MEM_B(0, ctx.r7) = 99;
     aero_pak_write(rdram, &ctx);
@@ -66,7 +63,7 @@ int main() {
     aero_pak_read(rdram, &ctx);
     const int id = MEM_BU(1, ctx.r7);
     MEM_B(1, ctx.r7) = 99;
-    aero_pak_write(rdram, &ctx); // protected block, no force
+    aero_pak_write(rdram, &ctx);
     assert(ctx.r2 == 0);
     aero_pak_read(rdram, &ctx);
     assert(MEM_BU(1, ctx.r7) == id);
@@ -98,16 +95,16 @@ int main() {
     assert(sample().low == 0x5000);
     MEM_W(0x24, car) = std::bit_cast<int32_t>(3.0f);
     aero_haptics_race_tick(rdram, &ctx);
-    assert(sample().low == 0xC000); // impact overrides overlapping turbo
+    assert(sample().low == 0xC000);
     std::this_thread::sleep_for(std::chrono::milliseconds(170));
-    assert(sample().low == 0); // no stale effect after a stalled guest
-    MEM_W(4, car) = (int32_t)0x8005C878; // another player's callback
+    assert(sample().low == 0);
+    MEM_W(4, car) = (int32_t)0x8005C878;
     aero_haptics_race_tick(rdram, &ctx);
     assert(sample().low == 0);
-    assert(sample(1).low == 0xC000); // P2 damage is routed to P2 only
+    assert(sample(1).low == 0xC000);
     MEM_W(4, car) = (int32_t)0x8005C750;
     aero_haptics_race_tick(rdram, &ctx);
-    MEM_W(0, (gpr)(int32_t)0x8013FF88) = 4; // pause
+    MEM_W(0, (gpr)(int32_t)0x8013FF88) = 4;
     aero_haptics_frame(rdram, &ctx);
     assert(sample().low == 0);
     motor(true);
@@ -121,6 +118,6 @@ int main() {
     MEM_W(0, (gpr)(int32_t)0x8013FF88) = 3;
     MEM_W(0x24, car) = 0;
     aero_haptics_race_tick(rdram, &ctx);
-    assert(sample().low == 0); // impacts-only preference
+    assert(sample().low == 0);
     std::filesystem::remove_all(directory);
 }

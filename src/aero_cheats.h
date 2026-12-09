@@ -18,8 +18,6 @@ inline constexpr std::array<Description, static_cast<std::size_t>(Cheat::Count)>
      "Place Player 1 first at each standings update, keeping every opponent in the race. You must still finish the race. Results and saved progress can retain cheated wins. Resets when the application closes."},
 }};
 
-// UI threads publish independent flags; game-thread hooks consume them.
-// Session-only and initially off. Neither config files nor guest saves own them.
 bool enabled(Cheat cheat);
 void set_enabled(Cheat cheat, bool value);
 }

@@ -22,8 +22,6 @@ struct Player {
     bool usable = false, enabled = false;
 };
 std::array<Player, 2> players;
-// SDL may invoke its event filter from another thread. Only copy readings here;
-// source selection, calibration and steering remain on the SDL/main thread.
 struct Readings { Reading accel, gyro; };
 std::mutex readings_mutex;
 std::unordered_map<SDL_JoystickID, Readings> controller_readings;
@@ -64,11 +62,6 @@ bool supports(SDL_GameController* controller) {
 }
 
 bool enable_reporting(SDL_GameController* controller) {
-    // The frontend enables sensors when opening a pad. Reuse that reporting,
-    // but do not mistake disabled reporting for absent hardware. If startup
-    // activation failed or reporting was stopped, explicitly enable it when
-    // this player opts in. Sensors are shared with the frontend, so we do not
-    // disable them when motion steering is switched off.
     for (auto type : {SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL}) {
         if (!SDL_GameControllerIsSensorEnabled(controller, type) &&
             SDL_GameControllerSetSensorEnabled(controller, type, SDL_TRUE) != 0) return false;
@@ -80,8 +73,6 @@ SDL_GameController* controller_for(int player) {
     if (!recompinput::players::uses_single_player_input())
         return recompinput::players::get_player(player).controller;
     if (player != 0) return nullptr;
-    // The legacy profile combines all pads. Motion needs one unambiguous source;
-    // assignment is required when more than one sensor-capable pad is attached.
     SDL_GameController* result = nullptr;
     for (int i = 0; i < SDL_NumJoysticks(); ++i) {
         auto* candidate = recompinput::get_controller_from_joystick_id(SDL_JoystickGetDeviceInstanceID(i));
@@ -115,8 +106,6 @@ bool read(SDL_GameController* controller, Sample& sample) {
         }
 #endif
     }
-    // Read the clock after copying: another SDL callback thread may have just
-    // published a newer event. No SDL calls occur while readings_mutex is held.
     if (!sensor_sample(readings.accel, readings.gyro, SDL_GetTicks64(), sample)) return false;
     if (!controller) sample = screen_sample(sample, rotation.load());
     return true;

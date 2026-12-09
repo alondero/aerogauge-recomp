@@ -1,4 +1,3 @@
-# All consumers share the SDL built for this ABI.
 if(NOT TARGET SDL2::SDL2)
     message(FATAL_ERROR "Android SDL must be built before configuring the renderer")
 endif()

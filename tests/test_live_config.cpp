@@ -35,20 +35,14 @@ nlohmann::json read_json(const std::filesystem::path& path) {
     return result;
 }
 
-// The gain the config layer publishes to the host audio path.
 float published_gain = -1.0f;
 
-} // anonymous namespace
+}
 
-// aero_config.cpp normally queues its graphics changes through ultramodern. This
-// focused test verifies the port-owned snapshot and persistent representation.
 namespace ultramodern::renderer {
 void set_graphics_config(const GraphicsConfig&) {}
 }
 
-// aero_config.cpp publishes the effective master gain to the host audio path.
-// The audio module itself is covered by the audio tests, so this focused test
-// only records what the port publishes.
 namespace aero::audio {
 void set_master_gain(float gain) { published_gain = gain; }
 }
@@ -68,9 +62,6 @@ int main() {
     set_environment("AERO_FORCE_FULL_LOD", nullptr);
     set_environment("AERO_EASY_TURBO", nullptr);
     set_environment("AERO_MASTER_VOLUME", nullptr);
-    // Park the background writer for the whole test (a flush still writes
-    // immediately), so "not written yet" and "written" are both deterministic
-    // instead of racing the debounce window.
     set_environment("AERO_CONFIG_WRITE_DEBOUNCE_MS", "60000");
 
     auto cfg = aero::config::load_and_apply_graphics();
@@ -78,8 +69,6 @@ int main() {
     expect(std::filesystem::exists(enhancements_path), "first load creates enhancements.json");
     expect(cfg.ar_option == ultramodern::renderer::AspectRatio::Expand,
            "enhancement-oriented aspect default is preserved");
-    // Shipped defaults for the menu-exposed enhancement knobs. Verify and
-    // document the default rather than assuming it.
     expect(!cfg.developer_mode, "developer overlay defaults off");
     expect(aero::config::full_track(), "full course geometry defaults on");
     expect(aero::config::draw_distance_scale() == 100.0f,
@@ -91,8 +80,6 @@ int main() {
     expect(aero::config::master_gain() == 1.0f, "the default master gain is unity");
     expect(published_gain == 1.0f, "the startup load publishes the master gain");
 
-    // Boolean environment overrides follow the documented 0/1 contract. In
-    // particular, an empty value or words such as "false" must not enable it.
     set_environment("AERO_FORCE_FULL_LOD", "");
     expect(!aero::config::force_full_lod(), "empty full-LOD override stays off");
     set_environment("AERO_FORCE_FULL_LOD", "false");
@@ -105,8 +92,6 @@ int main() {
     expect(!aero::config::force_full_lod(), "zero full-LOD override disables it");
     set_environment("AERO_FORCE_FULL_LOD", nullptr);
 
-    // A menu action must not clobber an unrelated graphics.json hand edit made
-    // while the game is running.
     auto hand_edited = read_json(config_path);
     hand_edited["texture_pack"] = "manual-texture-pack";
     {
@@ -122,8 +107,6 @@ int main() {
     expect(aero::config::current_graphics().msaa_option ==
                ultramodern::renderer::Antialiasing::MSAA4X,
            "graphics menu changes update the main-thread snapshot");
-    // The menu path must not touch the file itself: the change is live in memory
-    // but still queued, so a menu click never blocks the event loop on disk I/O.
     expect(read_json(config_path).at("msaa_option") == "MSAA2X",
            "graphics menu change is not written synchronously");
     aero::config::flush_config_writes();
@@ -157,7 +140,6 @@ int main() {
            "texture-path menu selections update live");
     expect(aero::config::master_volume() == 40, "the master volume selection updates live");
     expect(aero::config::master_muted(), "the master mute toggle updates live");
-    // Muting wins over the level, and the port never amplifies the source.
     expect(aero::config::master_gain() == 0.0f, "a muted port publishes silence");
     expect(published_gain == 0.0f, "the mute toggle publishes silence to the audio path");
     aero::config::set_master_muted(false);
@@ -171,8 +153,6 @@ int main() {
     aero::config::set_master_volume(40);
 
     aero::config::update_saved_window_mode(ultramodern::renderer::WindowMode::Fullscreen);
-    // Every edit above (a burst of menu/hotkey actions) is still in memory only;
-    // a single flush has to coalesce and persist all of it.
     expect(read_json(config_path).at("full_track") == true &&
                read_json(enhancements_path).at("easy_turbo_boost") == false,
            "live setters do not write synchronously");
@@ -225,8 +205,6 @@ int main() {
            "the master volume and mute survive a reload through enhancements.json");
     expect(published_gain == 0.4f, "the reload publishes the persisted master gain");
 
-    // AERO_MASTER_VOLUME overrides the saved level for one run without
-    // changing the file, the same way the other launch-time overrides work.
     set_environment("AERO_MASTER_VOLUME", "25");
     expect(aero::config::master_volume() == 25, "the master volume override wins");
     expect(aero::config::master_gain() == 0.25f, "the override scales the published gain");
@@ -235,8 +213,6 @@ int main() {
     set_environment("AERO_MASTER_VOLUME", nullptr);
     expect(aero::config::master_volume() == 40, "clearing the override restores the saved level");
 
-    // A muted port persists the mute state, and unmuting restores the level
-    // without losing it.
     aero::config::set_master_muted(true);
     aero::config::flush_config_writes();
     expect(read_json(enhancements_path).at("master_muted") == true,
@@ -248,11 +224,6 @@ int main() {
            "unmuting persists the cleared mute state");
     expect(aero::config::master_gain() == 0.4f, "unmuting restores the saved level");
 
-    // If graphics.json disappears while the game runs, the next write rebuilds from
-    // the last complete document this module wrote plus the change that triggered it.
-    // Writing only the changed keys would silently drop every other live setting --
-    // and, because only the startup load writes a whole document, a base captured at
-    // startup would resurrect a value the user has since changed.
     aero::config::set_draw_distance_scale(5.0f);
     aero::config::flush_config_writes();
     std::error_code removed;
@@ -265,9 +236,6 @@ int main() {
     expect(rebuilt.at("draw_distance_scale") == 5.0f && rebuilt.at("wm_option") == "Fullscreen",
            "deleted-file rebuild keeps settings the queued change did not mention");
 
-    // Coalescing: a rapid run of edits must reach disk as one write per file, not
-    // one write per edit. The counter is the only way to observe that; the file
-    // contents look the same either way.
     const uint64_t writes_before_burst = aero::config::config_write_count();
     for (int i = 1; i <= 20; ++i) {
         aero::config::set_draw_distance_scale(float(i));
@@ -282,11 +250,6 @@ int main() {
     expect(read_json(config_path).at("draw_distance_scale") == 20.0f,
            "the coalesced burst persists its final values");
 
-    // A batch that throws while serializing must not kill the writer. The thread is
-    // detached, so an escaping exception would terminate the process; nlohmann's
-    // dump() raises on a string that is not UTF-8, which the texture path can carry
-    // through from the caller. The failed batch is dropped, but the file must not be
-    // left truncated and later changes must still land.
     const uint64_t writes_before_failure = aero::config::config_write_count();
     aero::config::set_texture_pack_path(std::string("\xff\xfe not utf-8", 14));
     aero::config::flush_config_writes();

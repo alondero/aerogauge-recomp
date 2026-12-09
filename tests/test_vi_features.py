@@ -20,8 +20,6 @@ def main():
     exe, repo = args.exe.resolve(), args.repo.resolve()
     with tempfile.TemporaryDirectory(prefix="aero-vi-features-") as directory:
         work = Path(directory)
-        # Keep saves and all configuration in this test's temporary data
-        # directory. Pass the ROM explicitly because cwd is intentionally isolated.
         env = {k: v for k, v in os.environ.items() if not k.startswith("AERO_")}
         env.update(AERO_HEADLESS="0", AERO_HARNESS_LOG="1",
                    AERO_MODERN_MAX_VIS="1800", AERO_WARP_AT="1200:1:1")
@@ -38,8 +36,6 @@ def main():
             statuses = [int(v, 16) for v in re.findall(
                 r"\[rt64\] send_dl .*?VI_STATUS=0x([0-9a-fA-F]+)", section)]
             assert len(statuses) >= 2, f"Insufficient {label} samples:\n{log}"
-            # ROM startup requests 0x5a: gamma and gamma dither off, divot and
-            # dither filter on. From the ROM's 0x311e mode this yields 0x13012.
             assert set(statuses) == {0x13012}, (
                 f"{label}: expected VI_STATUS=0x13012; got "
                 f"{', '.join(hex(v) for v in sorted(set(statuses)))}\n{log}")

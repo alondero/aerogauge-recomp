@@ -1,4 +1,3 @@
-# RecompFrontend's shader helpers consume DXC variables in the caller's scope.
 set(AERO_DXC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib/dxc")
 if(ANDROID)
     set(DXC ${AERO_HOST_DXC})
@@ -29,9 +28,6 @@ else()
 endif()
 add_subdirectory(lib/RecompFrontend)
 
-# These static libraries call into each other, including when the host omits
-# the controls tab. Declare the cycle so CMake repeats the archives for
-# linkers that resolve static libraries from left to right.
 target_link_libraries(recompui PUBLIC recompinput rt64)
 target_link_libraries(recompinput PUBLIC recompui)
 foreach(frontend_target recompui recompinput rmlui_core rmlui_debugger)
@@ -44,8 +40,6 @@ target_sources(aerogauge_modern PRIVATE src/ui/aero_frontend_settings.cpp)
 target_include_directories(aerogauge_modern PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(aerogauge_modern PRIVATE recompui recompinput)
 
-# This host-only test exercises the settings adapter without a ROM or generated
-# game output.
 if(NOT ANDROID)
 add_executable(test_texture_packs tests/test_texture_packs.cpp src/aero_mods.cpp)
 target_include_directories(test_texture_packs PRIVATE src ${N64MR}/N64Recomp/include)
@@ -104,11 +98,7 @@ add_executable(test_frontend_settings tests/test_frontend_settings.cpp
 target_include_directories(test_frontend_settings PRIVATE src ${SDL2_INCLUDE_DIRS}
     ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include)
 target_compile_definitions(test_frontend_settings PRIVATE AERO_JAPAN_SUPPORT)
-# aero_config starts a std::thread for the debounced persistence worker
-# (Threads::Threads is resolved once in the top-level CMakeLists.txt).
 target_link_libraries(test_frontend_settings PRIVATE recompui recompinput librecomp ultramodern rt64 Threads::Threads aero_log)
-# SDL virtual pads have no serial field. Wrap only the serial query in this
-# test executable so reconnect checks can supply deterministic driver identities.
 target_link_options(test_frontend_settings PRIVATE "LINKER:--wrap=SDL_GameControllerGetSerial")
 add_executable(test_frontend_navigation tests/test_frontend_navigation.cpp)
 target_include_directories(test_frontend_navigation PRIVATE ${SDL2_INCLUDE_DIRS})
@@ -118,9 +108,6 @@ if(WIN32)
     target_link_libraries(test_frontend_settings PRIVATE SDL2 shell32)
     target_compile_definitions(test_frontend_navigation PRIVATE SDL_MAIN_HANDLED NOMINMAX)
     target_link_libraries(test_frontend_navigation PRIVATE SDL2 shell32)
-    # These tests link RT64 and recompui, so they need the runtime DLLs the
-    # game target copies. Without them CTest exits 0xC0000135 (DLL not found)
-    # unless those directories happen to be on PATH.
     foreach(frontend_test test_frontend_settings test_frontend_navigation)
         add_custom_command(TARGET ${frontend_test} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -143,9 +130,6 @@ add_test(NAME frontend_navigation_grid COMMAND test_frontend_navigation grid)
 add_test(NAME frontend_navigation_removal COMMAND test_frontend_navigation remove)
 endif()
 
-# Release and source-build output needs the frontend assets and RmlUi fonts
-# beside the executable. Desktop builds also stage the window icon here.
-# Windows needs the FreeType runtime DLL below.
 set(AERO_RUNTIME_ASSETS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets/LatoLatin-Regular.ttf
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/lib/RmlUi/Samples/assets/LatoLatin-Bold.ttf)

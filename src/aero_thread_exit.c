@@ -1,24 +1,3 @@
-// Run C++ thread_local destructors while the exiting thread's storage is live.
-//
-// MinGW-w64 GCC uses emulated TLS. libgcc frees a thread's TLS block from a
-// winpthreads key destructor, and winpthreads runs key destructors when a
-// thread routine returns, before Windows notifies the C runtime's TLS
-// callback, which runs the thread_local destructors registered through
-// __cxa_thread_atexit (GCC bug 80816). Those destructors then free memory
-// through freed objects. RT64, Plume, the runtime and the port keep
-// thread_local containers on threads that exit during renderer setup and
-// shutdown, and the result was heap corruption (issue #82).
-//
-// Linking with -Wl,--wrap=__cxa_thread_atexit routes every registration here.
-// Each thread keeps its destructors in a list under a winpthreads key of its
-// own. winpthreads releases keys from the highest index down. This key is
-// created on the first registration, after libgcc created its TLS key for
-// that object's storage, so it has the higher index and its destructor runs
-// first. Destructors run newest first; any registered while they run are
-// drained before returning, so they too see live storage.
-//
-// The main thread keeps the C runtime's registration: the process exits
-// without releasing its pthread keys, and the C runtime runs its destructors.
 #include <pthread.h>
 #include <stdlib.h>
 #include <windows.h>

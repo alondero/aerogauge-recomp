@@ -104,8 +104,6 @@ int main() {
             "std::chrono::high_resolution_clock::time_point ultramodern::get_start(",
             "std::chrono::high_resolution_clock::duration ultramodern::time_since_start(",
         ))
-        # Only host boundaries change; the timer loop, action dispatch and deadline
-        # conversion execute as built. The fake queue advances the clock deterministically.
         production = production.replace("std::chrono::high_resolution_clock", "FixtureClock")
         production = production.replace("std::this_thread::sleep_for", "fixtureSleep")
         fixture = (ROOT / "tests/fixtures/runtime_timer_suspend.cpp").read_text(encoding="utf-8")

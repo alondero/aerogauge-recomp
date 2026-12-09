@@ -96,11 +96,7 @@ struct IsolatedConfig {
         set_environment("AERO_GRAPHICS_CONFIG", nullptr);
         set_environment("AERO_ENHANCEMENTS_CONFIG", nullptr);
         set_environment("AERO_FORCE_FULL_LOD", nullptr);
-        // The Audio page reads this override when the tab is created, so the
-        // test must not inherit one from the developer's shell.
         set_environment("AERO_MASTER_VOLUME", nullptr);
-        // Park the background writer: the persistence checks below flush
-        // explicitly, so a file read can never race the debounce window.
         set_environment("AERO_CONFIG_WRITE_DEBOUNCE_MS", "60000");
     }
 
@@ -144,11 +140,8 @@ int main(int argc, char** argv) {
         const auto path = aero::config::app_config_dir();
         std::filesystem::create_directories(path);
         recomp::register_config_path(path);
-        // Session-only cheats must ignore even a stale hand-written file.
         { std::ofstream file(path / "cheats.json");
           file << R"({"infinite_damage":true,"always_first_position":true})"; }
-        // draw_distance_scale: 0 seeds the first-open scenario: Unlimited is
-        // engaged from disk, so the multiplier must arrive disabled.
         const nlohmann::json initial = {
             {"ds_option", 3}, {"msaa_option", "MSAA8X"},
             {"window_width", 1920}, {"window_height", 1080},
@@ -163,16 +156,12 @@ int main(int argc, char** argv) {
                 "initial Mods settings must use the selected ROM region");
         bool controls_tab_registered = true;
         try {
-            // This operates on the pending tab list before the modal is created.
             recompui::config::set_tab_visible("controls", true);
         } catch (const std::exception&) {
             controls_tab_registered = false;
         }
         require(controls_tab_registered, "controls tab not registered");
         recompui::config::finalize();
-        // Drain the seed echoes: seeding a live value that differs from the
-        // schema default enqueues a no-op live-set (the app drains this queue
-        // every frame).
         flush();
         auto& graphics = recompui::config::get_graphics_config();
         auto& cheats = recompui::config::get_config("cheats");
@@ -239,9 +228,6 @@ int main(int argc, char** argv) {
         require(std::get<double>(rumble.get_option_value("player1_strength")) == 100.0 &&
                 std::get<double>(rumble.get_option_value("player2_strength")) == 50.0,
                 "rumble refresh mixed player settings");
-        // Port-owned Audio page. The shared General page is hidden because this
-        // port does not implement all of its audio services, so the master
-        // volume and mute live on the port's own page.
         auto& audio = recompui::config::get_config("audio");
         require(audio.external_storage && !audio.requires_confirmation,
                 "audio settings must be immediate and port-owned");
@@ -280,8 +266,6 @@ int main(int argc, char** argv) {
         flush();
         require(std::get<double>(audio.get_option_value("master_volume")) == 35.0,
                 "the audio page did not show the persisted level");
-        // Match live_config_updates: preserve unrelated edits made while the
-        // game is running, after the load/reload whole-document startup writes.
         auto hand_edit = read(path / "graphics.json");
         hand_edit["future_option"] = "preserve me";
         { std::ofstream file(path / "graphics.json"); file << hand_edit; }
@@ -301,7 +285,6 @@ int main(int argc, char** argv) {
         require(aero::config::gyro_settings(0).sensitivity == 2 && aero::config::gyro_settings(0).dead_zone == 3,
                 "queued motion edits must merge");
         require(aero::config::gyro_settings(1).sensitivity == 1, "motion preferences crossed player slots");
-        // Loaded preferences remain editable when a sensor goes away.
         aero::config::set_gyro_settings(1, {true, 1.5f, 1});
         aero::menu::refresh_motion_settings();
         require(!motion.is_config_option_disabled(motion.get_config_schema().options_by_id.at("p2_enabled")),
@@ -378,23 +361,18 @@ int main(int argc, char** argv) {
             require(graphics.has_option(key), "missing graphics option");
         }
         require(!graphics.has_option("texture_pack"), "texture packs must be managed in Mods");
-        // developer_mode moved to the Debug tab, which solely owns it.
         require(graphics.is_config_option_hidden(graphics.get_config_schema().options_by_id.at("developer_mode")),
                 "developer mode still exposed on graphics");
         auto& debug = recompui::config::get_config("debug");
         require(debug.has_option("developer_mode"), "missing debug option");
         require(!debug.is_config_option_hidden(debug.get_config_schema().options_by_id.at("developer_mode")),
                 "debug developer mode hidden");
-        require(std::get<uint32_t>(graphics.get_option_value("window_size")) == 3, // 1920x1080
+        require(std::get<uint32_t>(graphics.get_option_value("window_size")) == 3,
                 "window size preset not derived from graphics.json");
-        // First-open regression: the disable dependency is registered at schema
-        // time and derived by finalize(), so with Unlimited engaged from disk the
-        // multiplier must already be disabled before any user interaction.
         auto& enhancements_at_open = recompui::config::get_config("enhancements");
         require(enhancements_at_open.is_config_option_disabled(
                     enhancements_at_open.get_config_schema().options_by_id.at("draw_distance")),
                 "multiplier enabled on first open with unlimited on");
-        // The multiplier steps in coarse increments so the slider is usable.
         const auto& enh_schema = enhancements_at_open.get_config_schema();
         require(std::get<recomp::config::ConfigOptionNumber>(
                     enh_schema.options[enh_schema.options_by_id.at("draw_distance")].variant).step == 10.0,
@@ -413,26 +391,21 @@ int main(int argc, char** argv) {
         require(aero::config::current_graphics().ds_option == 4, "apply failed");
         require(aero::config::current_graphics().wm_option == WindowMode::Fullscreen, "apply undid F11");
         require(window_updates == 0, "unrelated apply changed window");
-        // The window-size picker obeys the page's confirmation flow: a pick at
-        // Temporary time must not enqueue anything. The queue is pumped here
-        // (the real game drains it every frame), so this cannot pass vacuously.
-        graphics.set_option_value("window_size", uint32_t(4)); // 2560x1440
+        graphics.set_option_value("window_size", uint32_t(4));
         flush();
         require(pending.empty(), "unapplied window preset leaked into main-thread queue");
         require(aero::config::window_size().width != 2560, "unapplied window preset leaked");
-        graphics.revert_temp_config(); // cancel: selection and live size untouched
+        graphics.revert_temp_config();
 
-        // A custom (non-preset) size survives Apply while Custom is selected.
         aero::config::set_window_size({1920, 1000});
-        graphics.set_option_value("window_size", uint32_t(11)); // Custom
-        graphics.save_config(); // Apply
+        graphics.set_option_value("window_size", uint32_t(11));
+        graphics.save_config();
         flush();
         require(aero::config::window_size().width == 1920 && aero::config::window_size().height == 1000,
                 "custom resolution destroyed on apply");
 
-        // Picking a real preset applies it with the Apply button.
-        graphics.set_option_value("window_size", uint32_t(4)); // 2560x1440
-        graphics.save_config(); // Apply
+        graphics.set_option_value("window_size", uint32_t(4));
+        graphics.save_config();
         flush();
         require(aero::config::window_size().width == 2560 && aero::config::window_size().height == 1440,
                 "window preset apply");
@@ -459,7 +432,6 @@ int main(int argc, char** argv) {
         require(aero::config::easy_turbo_boost() && !aero::config::easy_turbo_boost_player2(),
                 "player assists must be independent");
         aero::config::set_easy_turbo_boost_player2(true);
-        // The multiplier slider is disabled while Unlimited is engaged.
         require(enhancements.is_config_option_disabled(
                     enhancements.get_config_schema().options_by_id.at("draw_distance")),
                 "multiplier not disabled while unlimited");
@@ -469,7 +441,6 @@ int main(int argc, char** argv) {
         require(!enhancements.is_config_option_disabled(
                     enhancements.get_config_schema().options_by_id.at("draw_distance")),
                 "multiplier still disabled after unlimited off");
-        // The Apply/enhancement actions above only queued their writes.
         aero::config::flush_config_writes();
         const auto saved = read(path / "graphics.json");
         require(saved.at("future_option") == "preserve me", "unknown config key lost");
@@ -489,22 +460,18 @@ int main(int argc, char** argv) {
                 "draw distance refresh");
         require(!std::get<bool>(enhancements.get_option_value("draw_distance_unlimited")),
                 "unlimited refresh");
-        // The Debug toggle must drive the shared graphics snapshot.
         auto& debug_tab = recompui::config::get_config("debug");
         require(!std::get<bool>(debug_tab.get_option_value("developer_mode")), "debug seed");
         debug_tab.set_option_value("developer_mode", true);
         require(!aero::config::current_graphics().developer_mode, "debug change escaped queue");
         flush();
         require(aero::config::current_graphics().developer_mode, "debug toggle apply");
-        // Presets stage real fields in the existing Apply/Discard transaction.
-        // Discard must restore every custom value, and Apply must preserve
-        // unrelated window, backend, texture, enhancement and developer state.
         const auto before_preset = aero::config::current_graphics();
         const auto size_before_preset = aero::config::window_size();
         const auto pack_before_preset = aero::config::texture_pack_path();
         const bool course_before_preset = aero::config::full_track();
         graphics.clear_config_option_updates();
-        graphics.set_option_value("rendering_preset", uint32_t(1)); // Low power
+        graphics.set_option_value("rendering_preset", uint32_t(1));
         require(aero::config::current_graphics() == before_preset && pending.empty(),
                 "preset escaped the confirmation transaction");
         require(std::get<uint32_t>(graphics.get_temp_option_value("res_option")) == uint32_t(Resolution::Original),
@@ -549,7 +516,7 @@ int main(int argc, char** argv) {
                 saved_preset.at("rr_option") == "Original" && saved_preset.at("hpfb_option") == "Off" &&
                 saved_preset.at("ds_option") == 1, "preset persistence failed");
         require(saved_preset.at("future_option") == "preserve me", "preset lost unrelated JSON keys");
-        graphics.set_option_value("rendering_preset", uint32_t(2)); // Platform defaults
+        graphics.set_option_value("rendering_preset", uint32_t(2));
         graphics.save_config();
         flush();
         const auto defaults = aero::config::default_graphics_config();
@@ -557,8 +524,6 @@ int main(int argc, char** argv) {
         require(restored.res_option == defaults.res_option && restored.ds_option == defaults.ds_option &&
                 restored.msaa_option == defaults.msaa_option && restored.rr_option == defaults.rr_option &&
                 restored.hpfb_option == defaults.hpfb_option, "default rendering preset failed");
-        // Default must not bypass renderer capability gates, either for the
-        // whole MSAA control or for a single unsupported sample count.
         graphics.update_option_disabled("msaa_option", true);
         graphics.set_option_value("rendering_preset", uint32_t(2));
         require(std::get<uint32_t>(graphics.get_temp_option_value("msaa_option")) == uint32_t(Antialiasing::None),
@@ -573,14 +538,10 @@ int main(int argc, char** argv) {
                 "preset bypassed disabled MSAA sample count");
         graphics.revert_temp_config();
         graphics.update_enum_option_disabled("msaa_option", uint32_t(Antialiasing::MSAA2X), false);
-        // Startup reload rewrites graphics defaults, so run it after assertions
-        // about preserving keys hand-edited during this session.
         aero::config::flush_config_writes();
         aero::config::load_and_apply_graphics();
         require(aero::config::gyro_settings(0).sensitivity == 2 && aero::config::gyro_settings(1).dead_zone == 1,
                 "motion preferences did not reload or were lost by assist edits");
-        // Loading partial or invalid new keys must keep per-field defaults;
-        // valid percentages clamp to the advertised range.
         aero::config::flush_config_writes();
         { std::ofstream file(path / "enhancements.json"); file << R"({
             "rumble_player1":{"strength":-5,"collision_enabled":"bad","collision_strength":500},
@@ -605,7 +566,6 @@ int main(int argc, char** argv) {
                 "malformed file retained stale rumble settings");
         { std::ifstream file(path / "enhancements.json"); std::string text;
           std::getline(file, text); require(text == "{broken", "malformed enhancements file was replaced"); }
-        // Drain the writer before IsolatedConfig tears the directory down.
         aero::config::flush_config_writes();
         std::cout << "Frontend settings integration passed\n";
         require(!std::filesystem::exists(path / "cheats.json"), "later settings writes persisted cheats");

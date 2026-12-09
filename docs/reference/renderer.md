@@ -48,6 +48,14 @@ formats and some texture level-of-detail behavior use a limited fallback.
 Passing a headless test does not prove that RT64 or a physical graphics device
 will produce the same image.
 
+The instrument models the game's F3DEX v1 `gsSPSetOtherMode` encoding: byte 1
+is the shift and byte 0 is the bit length. The later F3DEX v2 formula stores
+different values and must not be used to decode this game's render modes. Its
+viewport maps normalized device z from `[-1, 1]` into depth `[0, 1022]`; the
+near and far clip planes are therefore part of the comparison when a capture
+lacks geometry. In particular, the fog window close to normalized z 1 means
+far-plane clipping changes what fog can conceal.
+
 ## Local and upstream responsibilities
 
 | Behavior | Current owner | Status |
@@ -69,6 +77,37 @@ not belong in RT64. A general interpolation or viewport defect should be
 reduced to a small renderer test and proposed upstream.
 
 ## AeroGauge display-list behavior
+
+### Draw distance and fog
+
+AeroGauge's visible pop-in comes from one global 500-world-unit far clip
+plane. The original projection path uses near plane 5 and matrix scale 3, and
+all 11 projection setups call `guPerspectiveF` at USA `0x8006BA60`: nine scene
+setups pass the far plane as a float immediate and the two in-race camera
+methods pass it through the camera structure at offset `+0x10`.
+
+The original fog parameters (`fm=25600`, `fo=-25344`) occupy only normalized
+device-coordinate z values in `[0.99, 1.0]`. Because that is a thin curtain at
+the far plane, fog never masked the original pop-in. Scaling only the far
+plane stretches the same fog window across the newly visible range. At the
+default scale of 100, the finite far plane is 50,000 world units; geometry
+that the original game could show remains unfogged, distant geometry retains
+gradual haze, and anything still clipped at the far plane enters fully fogged.
+
+The replacement keeps libultra's `guPerspectiveF` math and ROM-derived
+rounding behavior, including the ROM's degree-to-radian constant and the
+`perspNorm` branch. `draw_distance_scale` means:
+
+| Value | Meaning |
+| --- | --- |
+| 0 | Infinite far plane: `m22=-1`, `m32=-2*near` |
+| 1 | Original 500-unit far plane |
+| Greater than 1 | Finite scaled far plane |
+| Negative or NaN | Rejected by clamping; the original plane is used |
+
+The math core is host-tested independently of the recompiler. The recompiled
+game reaches it through the native `guPerspectiveF` replacement rather than a
+display-list rewrite.
 
 ### Overlapping Chinatown roads
 

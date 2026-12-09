@@ -13,4 +13,4 @@ Mode desktop_mode(const char* aero_launcher_value) {
 
 Mode desktop_mode() { return desktop_mode(std::getenv("AERO_LAUNCHER")); }
 
-}  // namespace aero::startup
+}

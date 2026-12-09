@@ -30,7 +30,6 @@ class QueueBarrierTests(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(subprocess.check_output(
                 ["git", "show", f"HEAD:src/hle/{name}"], cwd=RT64))
-        # Android carries every RT64 patch the desktop builds do, plus 0013.
         for patch in series_for("android")["lib/rt64"]:
             subprocess.run(["git", "apply", "--ignore-whitespace",
                             *[f"--include=src/hle/{name}" for name in SOURCES],

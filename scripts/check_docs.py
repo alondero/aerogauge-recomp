@@ -145,8 +145,6 @@ def heading_anchors(text: str) -> set[str]:
 
 
 def check_generated_syms(required_regions=()) -> list[str]:
-    # The generator writes into the repo. Restore exact output bytes even on
-    # failure; compare against the working copy, which may include new inputs.
     import subprocess
     errors = []
     for region, stem, variable, outputs in (
@@ -243,11 +241,6 @@ def check_patch_hunks() -> list[str]:
 
 
 def check_release_assets() -> list[str]:
-    # The Build & Release workflow uploads the release assets and
-    # verify-release.sh asserts they are present. If the two lists drift, the
-    # verifier silently stops checking the newest platform's artifact (the
-    # Android APK was missing from this list when the port first shipped), so
-    # fail the docs check whenever they disagree.
     if not RELEASE_VERIFY_SCRIPT.is_file() or not RELEASE_WORKFLOW.is_file():
         return []
 
@@ -260,10 +253,6 @@ def check_release_assets() -> list[str]:
     expected = set(re.findall(r'"([^"]+)"', block.group(1)))
 
     workflow_text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
-    # Release assets are versioned for launcher compatibility. The release job
-    # selects the exact artifact files with globs because the workflow input's
-    # leading "v" is stripped at package time. Compare those globs with the
-    # verifier's Bash variable form after normalizing both to '*'.
     uploaded = {
         PurePosixPath(token).name
         for token in re.findall(

@@ -4,7 +4,6 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.Arrays;
 
-/** Runs on a host JDK using the developer's ROM; never embeds game bytes. */
 public final class RomImportTest {
     public static void main(String[] args) throws Exception {
         for (String path : args) checkRom(path);

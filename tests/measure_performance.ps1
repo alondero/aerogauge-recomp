@@ -1,9 +1,3 @@
-<#
-    Measure CPU time in a fixed windowed D3D12 race scenario on Windows.
-    Supply a baseline Release binary built from the comparison revision.
-    Runs use isolated configuration and save directories. CPU time sums all
-    cores, so process CPU milliseconds can exceed elapsed milliseconds.
-#>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$BaselineExe,
@@ -27,8 +21,6 @@ function Receive-AvailableLines($process, $state) {
         $line = $state.NextLine.GetAwaiter().GetResult()
         if ($null -eq $line) { $state.NextLine = $null; break }
         $state.Log.AppendLine($line) | Out-Null
-        # Logged records carry a "[timestamp] [level] [tag] " prefix, so the
-        # tag is matched anywhere in the line rather than only at its start.
         if ($line -match '\[state\]') {
             $state.InRace = $line -match 'scene=5 req=5 phase=3 race_mode=4'
         }
@@ -41,8 +33,6 @@ foreach ($repeat in 1..$Repeats) {
     foreach ($scenario in @('baseline','updated','low-power')) {
         $runRoot = Join-Path $outputRoot ("perf-$scenario-$repeat-" + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
-        # Keep this measurement's files in its own data directory so an existing
-        # player profile is safe.
         $config = @{ window_width=1600; window_height=900; full_track=$true; draw_distance_scale=100; developer_mode=$false }
         if ($scenario -eq 'low-power') {
             $config.res_option='Original'; $config.ds_option=1; $config.msaa_option='None'
@@ -75,8 +65,6 @@ foreach ($repeat in 1..$Repeats) {
         try {
             $state = @{ Log=[Text.StringBuilder]::new(); NextLine=$p.StandardError.ReadLineAsync(); InRace=$false }
             $stdout = $p.StandardOutput.ReadToEndAsync()
-            # Bounded waits keep logs draining and permit cancellation while the
-            # guest enters the race and the driver creates its initial pipelines.
             for ($second = 0; $second -lt $WarmupSeconds; ++$second) {
                 Start-Sleep -Seconds 1
                 Receive-AvailableLines $p $state

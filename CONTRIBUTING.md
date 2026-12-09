@@ -21,10 +21,10 @@ changing a subsystem.
 4. Decide whether the change belongs in generated input, hand-written port
    code, a dependency patch, a test, or stable documentation.
 5. Open a regular issue when the question is still uncertain. Domain
-   knowledge belongs in the owning source comment, focused test, or domain
-   page (controllers, audio, renderer, full-course geometry, etc.); an
-   issue only preserves the question while it is being worked out and is
-   not a substitute for those once the answer is known.
+   knowledge belongs in a focused test or domain page (controllers, audio,
+   renderer, full-course geometry, etc.); an issue only preserves the
+   question while it is being worked out and is not a substitute for those
+   once the answer is known.
 
 When a change moves a public claim, such as a release target, a supported ROM,
 or the project status, update `.recomp.json` in the same change. External
@@ -41,6 +41,7 @@ entry misinforms every list that reads it.
 | patches/ | Port maintainers | Diffs against pinned dependency commits |
 | scripts/gen_syms_toml.py | Port maintainers and ROM evidence | Generator for the symbol and hook TOML |
 | scripts/japan_rev_a.py | Port maintainers and ROM evidence | Verified Japanese SDK mappings and hook instructions |
+| scripts/check_comments.py and scripts/comment_baseline.json | Port maintainers | Fingerprint ratchet rejecting new or edited explanatory comments |
 | aerogauge.syms.toml | Generated output | Regenerate and review; do not edit |
 | aerogauge.us.toml | Generated output | Regenerate and review; do not edit |
 | aerogauge.jp.syms.toml and aerogauge.jp.toml | Generated output | Regenerate with --region jp and review; do not edit |
@@ -77,7 +78,7 @@ units, owner, thread, frame or scene boundary, and failure behavior. State
 what would disprove the interpretation.
 
 If the observation is not confirmed, keep it in the issue and label it as a
-hypothesis. Do not turn it into a confident permanent comment.
+hypothesis. Do not turn it into a confident permanent source comment.
 
 ## Guest-memory bridges
 
@@ -146,7 +147,7 @@ Before changing RT64:
 The headless software renderer is a test instrument. It is not the normal
 player renderer.
 
-## Tests, comments, and docs
+## Tests and docs
 
 Add the smallest regression test that can fail for the bug:
 
@@ -159,10 +160,12 @@ Add the smallest regression test that can fail for the bug:
 Run the relevant checks and record skipped checks with their reason in the
 pull request. A screenshot is evidence, not a repeatable test.
 
-Comments should explain purpose, ownership, invariants, address and endian
-assumptions, failure behavior, and why a workaround exists. Keep research
-chronology in the issue or pull request. Move only the lasting rule into
-source or documentation.
+Explanatory source comments are not accepted. Purpose, ownership, invariants,
+address and endian assumptions, failure behavior, and workaround rationale
+belong in the owning reference page, a focused test, or an architecture
+decision record. Keep research chronology in the issue or pull request. Move
+only the lasting rule into documentation. Functional directives consumed by
+tools, such as script interpreters, are not explanatory comments.
 
 When documentation changes, run:
 

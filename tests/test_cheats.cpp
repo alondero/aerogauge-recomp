@@ -18,7 +18,7 @@ extern "C" void func_8001CF48(uint8_t*, recomp_context*);
 extern "C" void jp_func_8001D720(uint8_t*, recomp_context*);
 
 static std::vector<uint8_t> ram(8 * 1024 * 1024);
-static uint8_t* rdram = ram.data(); // MEM_* contract
+static uint8_t* rdram = ram.data();
 static gpr addr(uint32_t address) { return static_cast<int32_t>(address); }
 static gpr cars() { return addr(AERO_ADDR(0x8013FFB0u, 0x8013D030u)); }
 static unsigned stride() { return AERO_BRANCH(0x20A0u, 0x2094u); }
@@ -28,9 +28,6 @@ static gpr table() { return addr(AERO_ADDR(0x8016C478u, 0x80169478u)); }
 static gpr gates() { return addr(AERO_ADDR(0x8016C470u, 0x80169470u)); }
 static unsigned projections;
 
-// Only the track-space distance projection is stubbed. The ROM still reads
-// laps/sector keys, sorts all entries, publishes car+8 and race-record+0x58,
-// and maintains its position-change animation. Give each car a fixed distance.
 static void project(recomp_context* ctx) {
     ++projections;
     ctx->f0.fl = -float((static_cast<uint32_t>(ctx->r4) - static_cast<uint32_t>(cars())) / stride());
@@ -43,7 +40,7 @@ static void reset(unsigned count = 10) {
     for (const auto& entry : aero::cheats::catalog) aero::cheats::set_enabled(entry.cheat, false);
     MEM_B(9, race()) = count;
     MEM_W(0, gates()) = 1;
-    MEM_W(4, gates()) = addr(0x80700000u); // sector lookup table, all zeros
+    MEM_W(4, gates()) = addr(0x80700000u);
     MEM_W(4, cars()) = AERO_ADDR(0x8005C750u, 0x8005CCD0u);
     MEM_W(4, car(1)) = AERO_ADDR(0x8005C878u, 0x8005CDF4u);
     projections = 0;
@@ -60,7 +57,7 @@ static void standings() {
 static void damage(unsigned slot, float collision, float accumulated) {
     const gpr settings = addr(0x80600000u);
     MEM_W(0x20, car(slot)) = settings;
-    MEM_W(0x0C, settings) = std::bit_cast<uint32_t>(50.0f); // ROM craft damage limit
+    MEM_W(0x0C, settings) = std::bit_cast<uint32_t>(50.0f);
     MEM_W(0x24, car(slot)) = std::bit_cast<uint32_t>(collision);
     MEM_W(0x28, car(slot)) = std::bit_cast<uint32_t>(accumulated);
     recomp_context ctx{};
@@ -80,7 +77,7 @@ int main() {
     damage(0, 10, 45);
     assert(MEM_W(0x28, cars()) == std::bit_cast<uint32_t>(50.0f));
     assert(MEM_W(0x2C, cars()) == std::bit_cast<uint32_t>(100.0f));
-    assert((MEM_BU(0x35, cars()) & 2) != 0); // normal destruction threshold
+    assert((MEM_BU(0x35, cars()) & 2) != 0);
     reset();
     aero::cheats::set_enabled(Cheat::InfiniteDamage, true);
     for (float collision : {0.0f, 10.0f, 500.0f}) {
@@ -89,7 +86,6 @@ int main() {
         assert((MEM_BU(0x35, cars()) & 2) == 0);
         assert(MEM_W(0x24, cars()) == std::bit_cast<uint32_t>(collision));
     }
-    // An already set destruction bit is not undone, and P2/AI take damage.
     MEM_B(0x35, cars()) = 2;
     damage(0, 10, 45);
     assert(MEM_BU(0x35, cars()) == 2);
@@ -102,7 +98,6 @@ int main() {
     MEM_B(0x35, cars()) = 0;
     damage(0, 10, 0);
     assert(MEM_W(0x28, cars()) == std::bit_cast<uint32_t>(10.0f));
-    // Pointer normalization, bounds, null inputs and independent flags.
     aero::cheats::set_enabled(Cheat::InfiniteDamage, true);
     recomp_context ctx{};
     ctx.r16 = static_cast<uint32_t>(cars());
@@ -123,8 +118,6 @@ int main() {
         reset(count);
         standings();
         assert(projections == count);
-        // With equal laps/sectors, these decreasing distance keys put
-        // car 0 last. Its real sort, not the cheat, establishes this baseline.
         assert(MEM_BU(8, cars()) == count);
         std::array<std::array<uint32_t, 3>, 10> normal{};
         for (unsigned i = 0; i < count; ++i)
@@ -140,8 +133,6 @@ int main() {
             const gpr ranked_car = addr(MEM_W(i * 12, table()));
             assert(MEM_BU(8, ranked_car) == i + 1);
         }
-        // Toggling off re-sorts from current progress; nothing is restored
-        // from an earlier race. Unrelated vehicle bytes are untouched.
         aero::cheats::set_enabled(Cheat::AlwaysFirstPosition, false);
         standings();
         assert(MEM_BU(8, cars()) == count);
@@ -150,7 +141,6 @@ int main() {
     reset();
     standings();
     aero::cheats::set_enabled(Cheat::AlwaysFirstPosition, true);
-    // Validate every table pointer before any write, even when P1 is valid.
     for (uint32_t invalid : {0u, 0x807FFFFCu, static_cast<uint32_t>(cars()),
                              static_cast<uint32_t>(car(2)) + 1u}) {
         MEM_W(0, table()) = invalid;
@@ -165,7 +155,7 @@ int main() {
         assert(ram == before);
     }
     reset();
-    MEM_W(4, cars()) = 0; // demo/replay
+    MEM_W(4, cars()) = 0;
     standings();
     const auto demo = ram;
     aero::cheats::set_enabled(Cheat::AlwaysFirstPosition, true);
