@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef AERO_AUDIO_H
 #define AERO_AUDIO_H
 

@@ -160,12 +160,23 @@ Add the smallest regression test that can fail for the bug:
 Run the relevant checks and record skipped checks with their reason in the
 pull request. A screenshot is evidence, not a repeatable test.
 
-Explanatory source comments are not accepted. Purpose, ownership, invariants,
-address and endian assumptions, failure behavior, and workaround rationale
-belong in the owning reference page, a focused test, or an architecture
-decision record. Keep research chronology in the issue or pull request. Move
-only the lasting rule into documentation. Functional directives consumed by
-tools, such as script interpreters, are not explanatory comments.
+The enforced comment-ratchet scope is the file types implemented by
+`scripts/check_comments.py` beneath `src/`, `tests/`, `scripts/`, and `cmake/`,
+plus `CMakeLists.txt`, `build.ps1`, and `build.sh`; generated `src/aspMain.cpp`
+is excluded. In that scope, explanatory source comments are not accepted.
+Purpose, ownership, invariants, address and endian assumptions, failure
+behavior, and workaround rationale belong in the owning reference page, a
+focused test, or an architecture decision record. Keep research chronology in
+the issue or pull request. Move only the lasting rule into documentation.
+Functional directives consumed by tools, such as script interpreters, SPDX
+license or file-copyright identifiers, and copyright lines, are not explanatory
+comments.
+
+The ratchet does not cover documentation, vendored dependencies, dependency
+patches, workflow or repository configuration, hand-maintained recompiler
+inputs such as `aspMain.us.toml` and `force_stub*.txt`, or generated recompiler
+outputs. If one of those files moves into the enforced scope, migrate or remove
+its explanatory comments in the same change.
 
 When documentation changes, run:
 

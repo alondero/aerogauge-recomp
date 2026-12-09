@@ -34,6 +34,20 @@ the resampler lazily and re-primes the existing playback prebuffer. The
 `audio_locking` regression holds slow host operations while checking that AI
 feedback and lifecycle publication can still progress.
 
+## Host queue backpressure
+
+With a real SDL device, the feedback length is measured in guest stereo
+frames. Queued host bytes are converted through the obtained channel count,
+sample width, and device rate. The playback prebuffer is reserved before that
+conversion so callback and resampler bursts do not starve playback or make
+the guest throttle while the host queue is empty.
+
+`func_80001CA0` subtracts the feedback length from a one-VI target, aligns
+the result with `0xFFF0`, and only then clamps it to its minimum. A large SDL
+batch can underflow that subtraction before the clamp. One VI already selects
+the minimum, so the port caps the reported length at one VI of guest frames;
+reporting more adds no useful backpressure and can request a garbage task.
+
 Both host build scripts apply patch 0013: non-graphics RSP tasks execute on
 the submitting thread before the game can reuse the task descriptor and
 command buffer. A failed task still signals SP completion instead of exiting

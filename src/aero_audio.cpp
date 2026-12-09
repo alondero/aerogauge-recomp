@@ -1,4 +1,4 @@
-
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "aero_audio.h"
 
 #include <SDL.h>
@@ -248,9 +248,6 @@ size_t get_frames_remaining() {
         return 0;
     }
     if (g_device_opened.load() && g_dev != 0) {
-        // Convert obtained-device bytes to guest stereo frames. Reserve host
-        // buffering separately so SDL callback/resampler bursts do not starve
-        // playback or make the guest throttle while the host queue is empty.
         const uint32_t bytes_per_frame = g_obtained.channels *
                                         (SDL_AUDIO_BITSIZE(g_obtained.format) / 8);
         if (bytes_per_frame == 0 || g_obtained.freq == 0) {
@@ -261,10 +258,6 @@ size_t get_frames_remaining() {
         const size_t remaining = queued_frames > reserve
             ? (uint64_t)(queued_frames - reserve) * g_desired_rate / g_obtained.freq
             : 0;
-        // func_80001CA0 subtracts this from a one-VI target, aligns with 0xFFF0,
-        // then clamps to its minimum. A large SDL batch can underflow that
-        // subtraction BEFORE the clamp. One VI already selects the minimum;
-        // reporting more adds no backpressure and can request a garbage task.
         return std::min(remaining, (size_t)g_desired_rate / 60);
     }
     const auto now = std::chrono::steady_clock::now();

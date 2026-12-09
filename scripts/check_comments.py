@@ -19,6 +19,12 @@ SCANNED_DIRECTORIES = ("src", "tests", "scripts", "cmake")
 SCANNED_FILES = ("CMakeLists.txt", "build.ps1", "build.sh")
 GENERATED_FILES = {"src/aspMain.cpp"}
 RAW_STRING = re.compile(r"(?:u8|u|U|L)?R\"([^()\\\s]{0,16})\(")
+BRACKET_OPEN = re.compile(r"\[(=*)\[")
+COPYRIGHT_BODY = re.compile(r"^(?:copyright\b|\(c\)(?:\s|$))", re.IGNORECASE)
+
+
+class ScanError(RuntimeError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,39 @@ def make_comment(path, source, starts, start, end, kind):
     return Comment(path, line, end_line, column, end_column, kind, inline, text, fingerprint(text, kind))
 
 
+def functional_directive(text, kind):
+    body = normalized_body(text, kind)
+    return (
+        body.startswith("SPDX-License-Identifier:")
+        or body.startswith("SPDX-FileCopyrightText:")
+        or COPYRIGHT_BODY.match(body) is not None
+    )
+
+
+def c_digit_separator(source, index):
+    if index == 0 or index + 1 >= len(source):
+        return False
+    if index >= 2 and source[index - 2:index] == "u8":
+        return False
+    hexadecimal_digits = "0123456789abcdefABCDEF"
+    return source[index - 1] in hexadecimal_digits and source[index + 1] in hexadecimal_digits
+
+
+def c_line_comment_end(source, start):
+    length = len(source)
+    position = start
+    while position < length:
+        newline = source.find("\n", position)
+        physical_end = length if newline < 0 else newline
+        content_end = physical_end
+        if content_end > position and source[content_end - 1] == "\r":
+            content_end -= 1
+        if newline < 0 or content_end == position or source[content_end - 1] != "\\":
+            return content_end
+        position = newline + 1
+    return length
+
+
 def scan_c_like(path, source):
     starts = line_starts(source)
     relative = posix_path(path)
@@ -110,6 +149,9 @@ def scan_c_like(path, source):
             index = length if end < 0 else end + len(terminator)
             continue
         character = source[index]
+        if character == "'" and c_digit_separator(source, index):
+            index += 1
+            continue
         if character in {'"', "'"}:
             quote = character
             index += 1
@@ -123,18 +165,18 @@ def scan_c_like(path, source):
                 index += 1
             continue
         if source.startswith("//", index):
-            end = source.find("\n", index)
-            if end < 0:
-                end = length
-            if end > index and source[end - 1] == "\r":
-                end -= 1
-            comments.append(make_comment(relative, source, starts, index, end, "c_line"))
+            end = c_line_comment_end(source, index)
+            comment = make_comment(relative, source, starts, index, end, "c_line")
+            if not functional_directive(comment.text, "c_line"):
+                comments.append(comment)
             index = end
             continue
         if source.startswith("/*", index):
             close = source.find("*/", index + 2)
             end = length if close < 0 else close + 2
-            comments.append(make_comment(relative, source, starts, index, end, "c_block"))
+            comment = make_comment(relative, source, starts, index, end, "c_block")
+            if not functional_directive(comment.text, "c_block"):
+                comments.append(comment)
             index = end
             continue
         index += 1
@@ -146,7 +188,9 @@ def scan_xml(path, source):
     relative = posix_path(path)
     comments = []
     for match in re.finditer(r"<!--.*?-->", source, re.DOTALL):
-        comments.append(make_comment(relative, source, starts, match.start(), match.end(), "xml"))
+        comment = make_comment(relative, source, starts, match.start(), match.end(), "xml")
+        if not functional_directive(comment.text, "xml"):
+            comments.append(comment)
     return comments
 
 
@@ -161,19 +205,20 @@ def scan_python(path, source):
             if token.start[0] == 1 and token.string.startswith("#!"):
                 continue
             inline = bool(token.line[:token.start[1]].strip())
-            comments.append(Comment(
-                relative,
-                token.start[0],
-                token.end[0],
-                token.start[1],
-                token.end[1],
-                "hash",
-                inline,
-                token.string,
-                fingerprint(token.string, "hash"),
-            ))
-    except (SyntaxError, tokenize.TokenError):
-        return []
+            if not functional_directive(token.string, "hash"):
+                comments.append(Comment(
+                    relative,
+                    token.start[0],
+                    token.end[0],
+                    token.start[1],
+                    token.end[1],
+                    "hash",
+                    inline,
+                    token.string,
+                    fingerprint(token.string, "hash"),
+                ))
+    except (SyntaxError, tokenize.TokenError) as error:
+        raise ScanError(f"unable to scan Python comments in {relative}: {error}") from error
     return comments
 
 
@@ -206,9 +251,63 @@ def scan_hash_lines(path, source, shell_word_rules=False, quote_characters="\"'"
                     if not (line_number == 1 and line.startswith("#!")):
                         absolute = starts[line_number - 1] + index
                         end = starts[line_number - 1] + len(line)
-                        comments.append(make_comment(relative, source, starts, absolute, end, "hash"))
+                        comment = make_comment(relative, source, starts, absolute, end, "hash")
+                        if not functional_directive(comment.text, "hash"):
+                            comments.append(comment)
                     break
             index += 1
+    return comments
+
+
+def cmake_bracket_end(source, match):
+    close = "]" + match.group(1) + "]"
+    close_index = source.find(close, match.end())
+    return len(source) if close_index < 0 else close_index + len(close)
+
+
+def cmake_line_end(source, start):
+    end = source.find("\n", start)
+    if end < 0:
+        end = len(source)
+    if end > start and source[end - 1] == "\r":
+        end -= 1
+    return end
+
+
+def scan_cmake(path, source):
+    starts = line_starts(source)
+    relative = posix_path(path)
+    comments = []
+    index = 0
+    length = len(source)
+    quote = False
+    while index < length:
+        if quote:
+            if source[index] == "\\":
+                index += 2
+                continue
+            if source[index] == '"':
+                quote = False
+            index += 1
+            continue
+        character = source[index]
+        if character == '"':
+            quote = True
+            index += 1
+            continue
+        bracket = BRACKET_OPEN.match(source, index)
+        if bracket:
+            index = cmake_bracket_end(source, bracket)
+            continue
+        if character == "#":
+            bracket = BRACKET_OPEN.match(source, index + 1)
+            end = cmake_bracket_end(source, bracket) if bracket else cmake_line_end(source, index)
+            comment = make_comment(relative, source, starts, index, end, "hash")
+            if not functional_directive(comment.text, "hash"):
+                comments.append(comment)
+            index = end
+            continue
+        index += 1
     return comments
 
 
@@ -249,7 +348,9 @@ def scan_powershell(path, source):
         if source.startswith("<#", index):
             close = source.find("#>", index + 2)
             end = length if close < 0 else close + 2
-            comments.append(make_comment(relative, source, starts, index, end, "powershell_block"))
+            comment = make_comment(relative, source, starts, index, end, "powershell_block")
+            if not functional_directive(comment.text, "powershell_block"):
+                comments.append(comment)
             index = end
             continue
         if character == "#":
@@ -258,7 +359,9 @@ def scan_powershell(path, source):
                 end = length
             if end > index and source[end - 1] == "\r":
                 end -= 1
-            comments.append(make_comment(relative, source, starts, index, end, "powershell_line"))
+            comment = make_comment(relative, source, starts, index, end, "powershell_line")
+            if not functional_directive(comment.text, "powershell_line"):
+                comments.append(comment)
             index = end
             continue
         index += 1
@@ -299,7 +402,9 @@ def scan_file(path):
         return scan_powershell(path, source)
     if suffix == ".sh":
         return scan_hash_lines(path, source, shell_word_rules=True)
-    if suffix in {".cmake", ".gdb"} or path.name == "CMakeLists.txt":
+    if suffix == ".cmake" or path.name == "CMakeLists.txt":
+        return scan_cmake(path, source)
+    if suffix == ".gdb":
         return scan_hash_lines(path, source, quote_characters='"')
     return []
 
@@ -378,7 +483,11 @@ def main():
     parser.add_argument("--inventory", action="store_true")
     parser.add_argument("--summary", action="store_true")
     args = parser.parse_args()
-    comments = scan_tree(ROOT)
+    try:
+        comments = scan_tree(ROOT)
+    except ScanError as error:
+        print(f"Comment scan failed: {error}", file=sys.stderr)
+        return 2
     if args.inventory:
         print(json.dumps([comment.inventory() for comment in comments], indent=2))
         return 0

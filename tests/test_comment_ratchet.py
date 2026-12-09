@@ -1,4 +1,6 @@
 import copy
+import os
+import subprocess
 import unittest
 from pathlib import Path
 import sys
@@ -27,11 +29,70 @@ class CommentScannerTests(unittest.TestCase):
         self.assertEqual(comments[0].text, "// real")
         self.assertEqual(comments[0].end_column, source.splitlines()[0].index("// real") + len("// real"))
 
+    def test_c_digit_separators_do_not_hide_comments(self):
+        source = (
+            "auto thousands = 1'000; // after thousand\n"
+            "auto millions = 1'000'000;\n"
+            "// after million\n"
+            "auto billions = 1'000'000'000ull; // after billion\n"
+            "auto hexed = 0xFF'00FF;\n"
+            "// after hexadecimal\n"
+            "auto both = 1'000 + 'x'; // after character\n"
+        )
+        comments = check_comments.scan_c_like(self.path("sample.cpp"), source)
+        self.assertEqual([comment.text for comment in comments], [
+            "// after thousand",
+            "// after million",
+            "// after billion",
+            "// after hexadecimal",
+            "// after character",
+        ])
+
+    def test_c_utf8_character_literal_does_not_hide_comments(self):
+        source = "auto glyph = u8'x'; // after utf8 character\nauto digit = u8'8'; // after utf8 digit\n"
+        comments = check_comments.scan_c_like(self.path("sample.cpp"), source)
+        self.assertEqual([comment.text for comment in comments], ["// after utf8 character", "// after utf8 digit"])
+
+    def test_c_line_comment_includes_backslash_spliced_lines(self):
+        source = "// first \\\ncontinues // same logical comment\nint value; // real\n"
+        comments = check_comments.scan_c_like(self.path("sample.cpp"), source)
+        self.assertEqual(len(comments), 2)
+        self.assertEqual(comments[0].line, 1)
+        self.assertEqual(comments[0].end_line, 2)
+        self.assertEqual(comments[1].text, "// real")
+
+    def test_spdx_and_copyright_lines_are_functional_directives(self):
+        source = "// SPDX-License-Identifier: GPL-3.0-or-later\n// Copyright contributors\n// (c) 2026 Example contributor\nint value;\n"
+        comments = check_comments.scan_c_like(self.path("sample.cpp"), source)
+        self.assertEqual(comments, [])
+
+    def test_spdx_does_not_exempt_an_explanatory_comment(self):
+        source = "// SPDX-License-Identifier: GPL-3.0-or-later\n// explanatory\nint value;\n"
+        comments = check_comments.scan_c_like(self.path("sample.cpp"), source)
+        self.assertEqual(len(comments), 1)
+        self.assertEqual(comments[0].text, "// explanatory")
+
     def test_python_shebang_is_functional_not_a_comment(self):
         source = "#!/usr/bin/env python3\n# explanatory\ntext = '# not a comment'\n"
         comments = check_comments.scan_python(self.path("sample.py"), source)
         self.assertEqual(len(comments), 1)
         self.assertEqual(comments[0].text, "# explanatory")
+
+    def test_unparseable_python_fails_the_ratchet(self):
+        path = ROOT / "tests" / f"tmp_comment_scan_error_{os.getpid()}.py"
+        path.write_text("value = (1 # explanatory\n", encoding="utf-8", newline="\n")
+        try:
+            result = subprocess.run(
+                [sys.executable, "-B", str(ROOT / "scripts" / "check_comments.py")],
+                cwd=ROOT,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(path.name, result.stderr)
+        finally:
+            path.unlink(missing_ok=True)
 
     def test_shell_hash_must_start_a_word(self):
         source = "#!/usr/bin/env bash\nvalue=foo#bar\nvalue=foo # real\necho '# not a comment'\n"
@@ -39,6 +100,20 @@ class CommentScannerTests(unittest.TestCase):
         self.assertEqual(len(comments), 1)
         self.assertEqual(comments[0].line, 3)
         self.assertTrue(comments[0].inline)
+
+    def test_cmake_hash_inside_bracket_argument_is_not_a_comment(self):
+        source = "set(value [[\n# not a comment\n]])\n# real\n"
+        comments = check_comments.scan_cmake(self.path("sample.cmake"), source)
+        self.assertEqual(len(comments), 1)
+        self.assertEqual(comments[0].text, "# real")
+
+    def test_cmake_bracket_comment_is_one_multiline_comment(self):
+        source = "#[[\n# inside the bracket comment\n]]\nset(value yes) # real\n"
+        comments = check_comments.scan_cmake(self.path("sample.cmake"), source)
+        self.assertEqual(len(comments), 2)
+        self.assertEqual(comments[0].line, 1)
+        self.assertEqual(comments[0].end_line, 3)
+        self.assertEqual(comments[1].text, "# real")
 
     def test_powershell_block_and_here_string(self):
         source = "<# block\ncontinues #>\nAdd-Type @'\n# not powershell\n'@\n# real\n"
