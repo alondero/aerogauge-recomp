@@ -38,7 +38,7 @@ class FrameMatchingTests(unittest.TestCase):
             self.assertNotIn("equal_range", between(source, "void GameFrame::matchScene", "void GameFrame::matchTransform"))
             normalize = between(source, "for (std::vector<IndexPair> *checkSet", "// Compute all the differences")
             fixture = (ROOT / "tests/fixtures/rt64_frame_matching.cpp").read_text(encoding="utf-8")
-            fixture = fixture.replace("// PRODUCTION_NORMALIZE", normalize)
+            fixture = fixture.replace("@PRODUCTION_NORMALIZE@", normalize)
             cpp = tree / "fixture.cpp"
             cpp.write_text(fixture, encoding="utf-8")
             exe = tree / "fixture.exe"

@@ -37,6 +37,7 @@ namespace RT64 {
         void threadAdvanceBarrier();
     };
 
+@PRODUCTION_QUEUE_METHODS@
 }
 
 static double threadCpuMilliseconds() {

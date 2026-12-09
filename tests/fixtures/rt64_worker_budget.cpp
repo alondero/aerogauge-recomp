@@ -4,7 +4,9 @@
 #include <filesystem>
 
 namespace RT64 {
+@PRODUCTION_TYPES@
 
+@PRODUCTION_RESOLVER@
 }
 
 static int failures = 0;

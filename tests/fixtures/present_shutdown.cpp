@@ -41,6 +41,7 @@ struct PresentQueue {
     void releaseSwapChainResources();
 };
 
+@PRODUCTION_TEARDOWN@
 
 int main() {
     for (auto result : {RenderSwapChain::DrainResult::Failed,

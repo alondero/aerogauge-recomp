@@ -39,7 +39,7 @@ class QueueBarrierTests(unittest.TestCase):
         production = "\n".join(method(source, signature) for signature in METHODS)
         fixture = (ROOT / "tests/fixtures/rt64_queue_barrier.cpp").read_text(encoding="utf-8")
         cpp = tree / "fixture.cpp"
-        cpp.write_text(fixture.replace("// PRODUCTION_QUEUE_METHODS", production), encoding="utf-8")
+        cpp.write_text(fixture.replace("@PRODUCTION_QUEUE_METHODS@", production), encoding="utf-8")
         cls.exe = tree / "fixture.exe"
         result = subprocess.run(["g++", "-std=c++17", "-O1", "-pthread", str(cpp), "-o", str(cls.exe)],
                                 capture_output=True, text=True)

@@ -164,6 +164,7 @@ static void production(const Frame &cur, const Frame &prev, GameCallKeys &curCal
     };
 
     pairCallKeys(curCallKeys, prevCallKeys, addTransformPairs, lookAtIndex, tileCheckSet, lookAtCheckSet);
+    @PRODUCTION_NORMALIZE@
 }
 
 struct Shape {

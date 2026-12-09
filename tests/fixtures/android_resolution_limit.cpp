@@ -13,6 +13,7 @@ struct RenderDeviceDescription {
 namespace UserConfiguration {
 enum class Resolution { WindowIntegerScale, Manual, Original };
 }
+@PRODUCTION_HELPER@
 struct Config {
     UserConfiguration::Resolution resolution = UserConfiguration::Resolution::WindowIntegerScale;
     float resolutionMultiplier = 1.0f;
@@ -32,6 +33,7 @@ struct Fixture {
     WorkloadConfiguration workloadConfig;
     RenderDeviceDescription deviceDescription{"Adreno (TM) 615", RenderDeviceVendor(0x5143), 0x801f6000};
     float select(uint32_t referenceHeight = 240) {
+        @PRODUCTION_SELECTION@
     }
     void surface(uint32_t width, uint32_t height, uint32_t displayRate) {
         shared.swapChainHeight = height;

@@ -63,9 +63,9 @@ class SurfaceCallbackTests(unittest.TestCase):
         callbacks = patched_file(SDL, SOURCE, tree / "sdl")
         events = patched_file(SDL, EVENTS, tree / "sdl")
         fixture = (ROOT / "tests/fixtures/sdl_android_surface.c").read_text(encoding="utf-8")
-        fixture = fixture.replace("// PRODUCTION_SURFACE_CALLBACKS",
+        fixture = fixture.replace("@PRODUCTION_SURFACE_CALLBACKS@",
                                   "\n".join(definition(callbacks, signature) for signature in CALLBACKS))
-        fixture = fixture.replace("// PRODUCTION_CONTEXT_STEPS",
+        fixture = fixture.replace("@PRODUCTION_CONTEXT_STEPS@",
                                   "\n".join(definition(events, signature) for signature in CONTEXT_STEPS))
         c = tree / "fixture.c"
         c.write_text(fixture, encoding="utf-8")

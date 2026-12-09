@@ -15,6 +15,7 @@ constexpr int VK_NULL_HANDLE = 0, VK_SUCCESS = 0;
 struct VmaAllocationInfo {};
 enum class RenderHeapType { UNKNOWN, DEFAULT, UPLOAD, READBACK, GPU_UPLOAD };
 struct RenderBufferDesc { uint64_t size = 96; RenderHeapType heapType = RenderHeapType::UPLOAD; };
+@RANGE_DECLARATION@
 struct RenderBuffer {
     virtual ~RenderBuffer() = default;
     virtual void *map(uint32_t, const RenderRange *) = 0;
@@ -26,6 +27,7 @@ using RenderBarrierStages = int;
 struct RenderBarrierStage { static constexpr int NONE = 0; };
 struct VulkanPool {};
 struct VulkanDevice { int allocator = 1; };
+@BUFFER_DECLARATION@
 VulkanBuffer::~VulkanBuffer() = default;
 
 static std::array<uint8_t, 256> hostBytes{}, deviceBytes{};

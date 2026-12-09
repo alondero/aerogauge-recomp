@@ -46,6 +46,7 @@ struct PresentQueue {
     Timestamp presentTimestamp = 99;
     void threadResize(bool &valid);
 };
+@PRODUCTION_RESIZE@
 int main() {
     Worker worker;
     SwapChain chain;

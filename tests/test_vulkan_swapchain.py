@@ -71,7 +71,7 @@ class SwapChainCapabilityTests(unittest.TestCase):
         acquire = method(present, "bool PresentQueue::threadAcquire(")
         acquire = acquire.replace("PresentQueue::threadAcquire", "Harness::acquire").replace("ext.swapChain", "swapChain")
         scenarios = (fixtures / "vulkan_swapchain_scenarios.cpp").read_text(encoding="utf-8")
-        scenarios = scenarios.replace("// PRODUCTION_ACQUIRE", acquire)
+        scenarios = scenarios.replace("@PRODUCTION_ACQUIRE@", acquire)
         cpp = stem.with_suffix(".cpp")
         cpp.write_text("\n".join([
             (fixtures / "vulkan_swapchain.cpp").read_text(encoding="utf-8"),

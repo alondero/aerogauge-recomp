@@ -39,8 +39,8 @@ class AndroidResolutionTests(unittest.TestCase):
                 if signature in source:
                     helper += method(source, signature) + "\n"
             fixture = (ROOT / "tests/fixtures/android_resolution_limit.cpp").read_text(encoding="utf-8")
-            fixture = fixture.replace("// PRODUCTION_HELPER", helper)
-            fixture = fixture.replace("// PRODUCTION_SELECTION", selection + "\nreturn resolutionMultiplier;")
+            fixture = fixture.replace("@PRODUCTION_HELPER@", helper)
+            fixture = fixture.replace("@PRODUCTION_SELECTION@", selection + "\nreturn resolutionMultiplier;")
             cpp = tree / "fixture.cpp"
             cpp.write_text(fixture, encoding="utf-8")
             for platform in ("android", "desktop"):

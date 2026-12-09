@@ -116,7 +116,9 @@ static int SDL_PushEvent(SDL_Event *event)
     return 1;
 }
 
+@PRODUCTION_CONTEXT_STEPS@
 
+@PRODUCTION_SURFACE_CALLBACKS@
 
 static int failures;
 

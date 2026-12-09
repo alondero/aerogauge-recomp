@@ -82,6 +82,7 @@ namespace moodycamel {
     };
 }
 
+@PRODUCTION_TIMER@
 
 int main() {
     for (scenario = 0; scenario < 3; ++scenario) {

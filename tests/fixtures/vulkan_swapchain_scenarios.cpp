@@ -62,6 +62,7 @@ struct Harness {
     }
 };
 
+@PRODUCTION_ACQUIRE@
 
 static const VkSwapchainCreateInfoKHR &lastCreated() {
     assert(!driver::created.empty());
