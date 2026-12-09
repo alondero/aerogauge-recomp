@@ -34,8 +34,6 @@ extern "C" const char* SDLCALL __wrap_SDL_GameControllerGetSerial(SDL_GameContro
 
 int cont_button_to_key(SDL_ControllerButtonEvent&);
 
-// SDL virtual pads exercise the same assignment/profile path as real pads,
-// including two devices with identical identity and no serial number.
 void test_multiplayer_input(const std::filesystem::path& controls_path) {
     using namespace recompinput;
     SDL_SetMainReady();
@@ -95,7 +93,6 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
         return buttons;
     };
     assert(players::uses_single_player_input());
-    // Opening Controls before assignment must not precreate overlapping keys.
     NullRenderer renderer;
     Rml::SetRenderInterface(&renderer);
     assert(Rml::Initialise());
@@ -113,14 +110,14 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     auto commit = [&] {
         playerassignment::commit_player_assignment();
         SDL_Event event{};
-        playerassignment::process_sdl_event(&event); // drain deferred modal close
+        playerassignment::process_sdl_event(&event);
     };
     SDL_ControllerButtonEvent menu_event{};
     menu_event.which = SDL_JoystickInstanceID(sticks[1]);
     menu_event.button = SDL_CONTROLLER_BUTTON_A;
     assert(cont_button_to_key(menu_event) == recompui::menu_action_mapping::accept.sdl);
     press(1, SDL_CONTROLLER_BUTTON_A, true);
-    assert(input(0) == 0x8000 && input(1) == 0); // legacy P1 only
+    assert(input(0) == 0x8000 && input(1) == 0);
     press(1, SDL_CONTROLLER_BUTTON_A, false);
     playerassignment::start();
     playerassignment::add_keyboard_player(); playerassignment::add_keyboard_player(); commit();
@@ -134,9 +131,9 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
         playerassignment::process_sdl_event(&event);
     };
     playerassignment::start();
-    assign(0); assign(0); // one device cannot occupy both ports
+    assign(0); assign(0);
     assign(1);
-    playerassignment::add_keyboard_player(); // maximum remains two
+    playerassignment::add_keyboard_player();
     commit();
     assert(players::get_number_of_assigned_players() == 2);
     const int p1 = profiles::get_input_profile_for_player(0, InputDevice::Controller);
@@ -156,7 +153,6 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     assert((input(0) & 0x8000) && (input(1) & 0x8000));
     press(0, SDL_CONTROLLER_BUTTON_A, false);
     assert(!(input(0) & 0x8000) && (input(1) & 0x8000));
-    // Stale keyboard profiles must not supply controls to an assigned pad.
     int keyboard = profiles::get_or_create_mp_keyboard_profile_index(0);
     profiles::set_input_binding(keyboard, GameInput::A, 0, InputField::controller_digital(SDL_CONTROLLER_BUTTON_X));
     profiles::set_input_profile_for_player(1, keyboard, InputDevice::Keyboard);
@@ -169,7 +165,6 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     float x1, x2;
     input(0, &x1); input(1, &x2);
     assert(x1 == 0 && x2 > 0.9f);
-    // The selected profile survives a controls.json round trip and reassign.
     int custom = profiles::add_input_profile("test_p2_custom", "P2 custom", InputDevice::Controller, true);
     profiles::reset_profile_bindings(custom, InputDevice::Controller);
     profiles::set_input_profile_for_player(1, custom, InputDevice::Controller);
@@ -180,14 +175,12 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     playerassignment::start(); assign(0); assign(1);
     commit();
     assert(profiles::get_input_profile_for_player(1, InputDevice::Controller) == custom);
-    // Disconnect P1: P2 retains both its port and its controls.
     remove_controller_state(SDL_JoystickInstanceID(sticks[0]));
     add_controller_state(SDL_JoystickInstanceID(sticks[0]), pads[0]);
-    players::restore_controllers(); // identical model without serial stays manual
+    players::restore_controllers();
     assert(!players::get_player_is_assigned(0) && players::get_player_is_assigned(1));
     press(1, SDL_CONTROLLER_BUTTON_A, true);
     assert(input(0) == 0 && (input(1) & 0x8000));
-    // A keyboard can occupy port 2 without affecting the controller on port 1.
     profiles::set_input_profile_for_player(1, -1, InputDevice::Keyboard);
     playerassignment::start(); assign(1); playerassignment::add_keyboard_player();
     commit();
@@ -198,7 +191,6 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     profiles::clear_input_binding(p2_keyboard, GameInput::A);
     profiles::reset_profile_bindings(p2_keyboard, InputDevice::Keyboard);
     assert(profiles::get_input_binding(p2_keyboard, GameInput::A, 0) == InputField::keyboard(SDL_SCANCODE_X));
-    // Share one keyboard with separate configured action keys on both ports.
     playerassignment::start();
     playerassignment::add_keyboard_player(); playerassignment::add_keyboard_player(); commit();
     const int p1_keyboard = profiles::get_input_profile_for_player(0, InputDevice::Keyboard);
@@ -207,8 +199,6 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     assert(profiles::get_input_binding(p2_keyboard, GameInput::A, 0).is_empty());
     profiles::set_input_binding(p1_keyboard, GameInput::A, 0, InputField::keyboard(SDL_SCANCODE_X));
     profiles::set_input_binding(p2_keyboard, GameInput::A, 0, InputField::keyboard(SDL_SCANCODE_V));
-    // SDL owns a mutable key-state buffer. Set synthetic held keys here so
-    // keyboard routing can be checked without depending on desktop focus.
     auto* keys = const_cast<Uint8*>(SDL_GetKeyboardState(nullptr));
     const Uint8 saved_x = keys[SDL_SCANCODE_X], saved_v = keys[SDL_SCANCODE_V];
     keys[SDL_SCANCODE_X] = 1; keys[SDL_SCANCODE_V] = 0; poll_inputs();
@@ -218,14 +208,12 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     keys[SDL_SCANCODE_X] = saved_x; keys[SDL_SCANCODE_V] = saved_v;
     disconnect(0); disconnect(1);
 
-    // Same model, distinct serials: restore the physical unit, preserving P2's
-    // held input, slot, and custom profile while P1 is absent.
     connect(0, "unit-a"); connect(1, "unit-b");
     playerassignment::start(); assign(0); assign(1); commit();
     const auto p2_id = players::get_player(1).controller_id;
     const auto old_p1_id = players::get_player(0).controller_id;
     press(1, SDL_CONTROLLER_BUTTON_A, true);
-    disconnect(0, true); // missed removal event uses the periodic cleanup path
+    disconnect(0, true);
     poll_inputs();
     assert(input(0) == 0 && (input(1) & 0x8000));
     connect(0, "unit-a");
@@ -239,22 +227,18 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     assert(profiles::get_input_profile_for_player(1, InputDevice::Controller) == custom);
     assert((input(0) & 0x8000) && (input(1) & 0x8000));
 
-    // Physical reservations are never serialized with binding profiles.
     assert(profiles::save_controls_config(controls_path));
     std::ifstream saved_controls(controls_path);
     const std::string saved_json((std::istreambuf_iterator<char>(saved_controls)), {});
     assert(saved_json.find("unit-a") == std::string::npos);
     assert(saved_json.find("unit-b") == std::string::npos);
 
-    // Reversed enumeration order cannot exchange two identical pads' slots.
     disconnect(0); disconnect(1);
     connect(1, "unit-b"); connect(0, "unit-a");
     players::restore_controllers();
     assert(players::get_player(0).controller == pads[0]);
     assert(players::get_player(1).controller == pads[1]);
 
-    // SDL may deliver ADDED before cleanup sees the old detached handle.
-    // That is one returning unit, not a simultaneous duplicate serial.
     auto* stale_pad = pads[0];
     const auto stale_id = detach(0);
     connect(0, "unit-a");
@@ -266,8 +250,6 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     players::restore_controllers();
     assert(players::get_player(0).controller == pads[0]);
 
-    // Restoration waits for manual assignment to finish. Cancelling retains
-    // reservations; confirming a keyboard assignment replaces them.
     disconnect(0);
     playerassignment::start(); connect(0, "unit-a");
     players::restore_controllers();
@@ -280,24 +262,19 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     assert(players::get_player_input_device(0) == InputDevice::Keyboard);
     assert(players::get_player(1).controller == pads[1]);
 
-    // A serial shared by two simultaneous physical units stays ambiguous even
-    // after the duplicate leaves. Never bind that unit into both player slots.
     playerassignment::start(); assign(0); assign(1); commit();
-    disconnect(1); connect(1, "unit-a"); // duplicate of P1
+    disconnect(1); connect(1, "unit-a");
     disconnect(0); players::restore_controllers();
     assert(!players::get_player_is_assigned(0) && !players::get_player_is_assigned(1));
     disconnect(1); connect(0, "unit-a"); players::restore_controllers();
     assert(!players::get_player_is_assigned(0));
     connect(1, "unit-b"); players::restore_controllers();
     assert(players::get_player(1).controller == pads[1]);
-    // Explicit assignment remains available for ambiguous controllers.
     playerassignment::start(); assign(0); assign(1); commit();
     assert(players::get_player(0).controller == pads[0]);
     disconnect(0); connect(0, "unit-a"); players::restore_controllers();
     assert(!players::get_player_is_assigned(0));
     disconnect(0); disconnect(1);
-    // Duplicate SDL_CONTROLLERDEVICEADDED events for the same device must not
-    // open a second handle (e.g. startup replay racing SDL2-compat hotplug).
     {
         const int dup_index = SDL_JoystickAttachVirtualEx(&desc);
         assert(dup_index >= 0);
@@ -321,8 +298,5 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
 #ifndef _WIN32
     SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
 #else
-    // Pinned SDL 2.26.3 can deliver a Windows Gaming Input callback after
-    // freeing its joystick mutex. All test-owned devices are closed above;
-    // retain global driver state until process exit, outside this input test.
 #endif
 }

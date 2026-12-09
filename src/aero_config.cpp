@@ -1,8 +1,3 @@
-// Persistent graphics configuration (see aero_config.h).
-//
-// This module owns the two on-disk JSON files. It publishes a main-thread
-// snapshot for the RecompFrontend settings page. Missing keys use defaults;
-// malformed files remain in place so the original text can be recovered.
 #include "aero_config.h"
 #include "aero_audio.h"
 #include "aero_paths.h"
@@ -29,55 +24,28 @@ namespace {
 constexpr const char* kGraphicsFile = "graphics.json";
 constexpr const char* kEnhancementsFile = "enhancements.json";
 
-// Window-size keys live in the same graphics.json (extra keys alongside the
-// GraphicsConfig fields); 16:9 default so AspectRatio::Expand widens on first run.
 constexpr int kDefaultWindowWidth = 1600;
 constexpr int kDefaultWindowHeight = 900;
 
 aero::config::WindowSize g_window_size{kDefaultWindowWidth, kDefaultWindowHeight};
 
-// RT64 texture-replacement paths, persisted as extra graphics.json string keys
-// alongside the GraphicsConfig fields (like the window size). Empty = feature off.
 std::string g_texture_pack;
 std::string g_texture_dump;
 std::mutex g_texture_mutex;
 
-// Widen the dense 3P/4P split-screen fog to the 1P window and colour.
-// The enhancement defaults on, but the rewrite self-gates on player count so
-// 1P and 2P are unaffected.
 std::atomic_bool g_widescreen_fog_match{true};
 
-// Draw the sky panorama in 3P/4P split screen like 1P/2P. The 1P and 2P
-// paths already take this route, so the change only affects split-screen.
 std::atomic_bool g_widescreen_sky_match{true};
 
-// Far-clip-plane multiplier applied in the native guPerspectiveF (the game's
-// universal far plane is 500 units -- the pop-in). 1.0 = original game.
-//   0.0 = infinite far plane (m22=-1, m32=-2*n -- no clip whatsoever)
-//   1.0 = the unmodified game's 500-unit far plane
-//   >1  = finite scaled far plane; the default 100 is an enhancement.
-// Clamped to {0} U [1, 10000]: below 1 (non-zero) would SHRINK the frustum and
-// is almost certainly a typo, and beyond 10000 the s15.16 fixed-point matrix
-// loses precision faster than the geometry extends (the (n-f) divisor converges
-// to -f, the (n+f) to +f, and ULP noise in each term lands in screen space).
 std::atomic<float> g_draw_distance_scale{100.0f};
 
-// Register EVERY course zone's geometry each frame instead of the game's 3-zone
-// visibility window (the large-scale pop-in that the extended far plane exposed;
-// see src/aero_full_track.cpp). Enhancement default-on like the far plane.
 std::atomic_bool g_full_track{true};
 std::atomic_bool g_force_full_lod{false};
 
-// Accelerator-only Boost Start and player-directed Turbo assist. This changes
-// handling, so it is explicitly opt-in and defaults to the original game.
 std::atomic_bool g_easy_turbo_boost{false}, g_easy_turbo_boost_player2{false};
-// Read and edited only on the SDL thread, alongside the graphics snapshot.
 std::array<aero::haptics::Settings, 2> g_rumble;
 constexpr const char* kRumbleKeys[] = {"rumble_player1", "rumble_player2"};
 
-// Host master volume and mute, persisted in enhancements.json. The percentage
-// is the port's own player-facing preference; the audio module owns the gain
-// snapshot and the host PCM conversion. 100 = unmodified, 0 = silent.
 std::atomic_int g_master_volume{100};
 std::atomic_bool g_master_muted{false};
 constexpr int kMasterVolumeMin = 0;
@@ -95,22 +63,17 @@ aero::haptics::Settings clamp_rumble(aero::haptics::Settings settings) {
 }
 std::array<aero::gyro::Settings, 2> g_gyro{};
 
-// The menu queues config operations onto the main SDL thread. This snapshot
-// avoids reading ultramodern's reference-returning getter while RT64 applies a
-// setting on another thread.
 ultramodern::renderer::GraphicsConfig g_current_graphics{};
 
 float clamp_draw_distance(float v) {
-    if (!(v >= 0.0f)) return 1.0f;      // also catches NaN; <0 is meaningless
-    if (v == 0.0f) return 0.0f;        // 0 is the explicit "infinite" sentinel
-    if (v < 1.0f) return 1.0f;          // (0,1) would shrink the frustum
+    if (!(v >= 0.0f)) return 1.0f;
+    if (v == 0.0f) return 0.0f;
+    if (v < 1.0f) return 1.0f;
     if (v > 10000.0f) return 10000.0f;
     return v;
 }
 
 aero::config::WindowSize clamp_window_size(aero::config::WindowSize size) {
-    // Match the load-time bound: below the N64 framebuffer is useless, above 8K
-    // is a typo that can make SDL window creation fail.
     if (size.width < 320 || size.width > 7680 || size.height < 240 || size.height > 4320) {
         AERO_LOG_WARN("config", "window %dx%d out of range -- using %dx%d\n",
                      size.width, size.height, kDefaultWindowWidth, kDefaultWindowHeight);
@@ -119,12 +82,6 @@ aero::config::WindowSize clamp_window_size(aero::config::WindowSize size) {
     return size;
 }
 
-// Read a key into `out`, keeping the existing (default) value when the key is
-// missing or invalid. NLOHMANN_JSON_SERIALIZE_ENUM does NOT throw on an
-// unrecognised string -- it silently maps it to the FIRST enumerator, which for
-// several options (res/ar/rr/msaa) is not this port's default. Round-tripping the
-// parsed value back to JSON detects that: a value that doesn't re-serialise to
-// what we read was invalid, so the default is kept (and the user warned).
 template <typename T>
 void from_or_default(const nlohmann::json& j, const char* key, T& out) {
     auto it = j.find(key);
@@ -158,18 +115,6 @@ nlohmann::json graphics_config_json(const ultramodern::renderer::GraphicsConfig&
     };
 }
 
-// The graphics.json update that carries `cfg` over from `before`: one key per
-// GraphicsConfig field whose value changed, which is what a menu action
-// persists. apply_graphics() and apply_graphics_settings() both build their
-// queued updates from here, so the fields are listed once rather than twice and
-// a new GraphicsConfig field needs a line in this function and nowhere else on
-// the apply path. Keep the list in step with graphics_config_json() above, which
-// serialises the same fields for the whole startup document.
-//
-// This compares the fields instead of diffing the two serialisations: an enum
-// the menu cannot offer (the OptionCount sentinels) has no JSON name, and
-// serialising one throws. Both callers run in the SDL event pump, so a new throw
-// path there is not worth the shorter code.
 nlohmann::json graphics_config_updates(const ultramodern::renderer::GraphicsConfig& before,
                                         const ultramodern::renderer::GraphicsConfig& cfg) {
     nlohmann::json updates = nlohmann::json::object();
@@ -239,7 +184,6 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_window_size = clamp_window_size(g_window_size);
 }
 
-// Read graphics.json into cfg (merging over whatever cfg already holds).
 enum class ReadResult { Missing, Ok, Unparseable };
 
 ReadResult read_graphics_file(const std::filesystem::path& path,
@@ -260,7 +204,6 @@ ReadResult read_graphics_file(const std::filesystem::path& path,
 }
 
 std::filesystem::path graphics_json_path() {
-    // Test/harness override: point at (or isolate to) an explicit file.
     if (const char* p = std::getenv("AERO_GRAPHICS_CONFIG")) {
         return std::filesystem::path{p};
     }
@@ -283,7 +226,6 @@ ReadResult read_enhancements_file(const std::filesystem::path& path, bool& easy_
         in >> j;
         if (!j.is_object()) return ReadResult::Unparseable;
         from_or_default(j, "easy_turbo_boost", easy_turbo);
-        // Existing single-player settings do not silently enable P2 assistance.
         from_or_default(j, "easy_turbo_boost_player2", player2);
         for (int player = 0; player < 2; ++player) {
             auto it = j.find(kRumbleKeys[player]);
@@ -306,8 +248,6 @@ ReadResult read_enhancements_file(const std::filesystem::path& path, bool& easy_
             from_or_default(*it, "dead_zone", settings.dead_zone);
             settings = aero::gyro::sanitize(settings);
         }
-        // Master volume and mute. A missing key keeps the default (100, not
-        // muted); an out-of-range percentage is clamped, never amplified.
         int volume = g_master_volume.load();
         bool muted = g_master_muted.load();
         from_or_default(j, "master_volume", volume);
@@ -323,9 +263,6 @@ ReadResult read_enhancements_file(const std::filesystem::path& path, bool& easy_
 }
 
 bool write_graphics_json(const std::filesystem::path& path, const nlohmann::json& j) {
-    // Serialize before touching the file. dump() throws on a string that is not
-    // UTF-8, and opening the stream first would truncate the user's settings and
-    // then leave them empty when the throw escaped.
     const std::string payload = j.dump(4) + "\n";
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
@@ -344,37 +281,14 @@ bool write_graphics_json(const std::filesystem::path& path, const nlohmann::json
     return true;
 }
 
-// --- deferred persistence ---------------------------------------------------
-//
-// Menu actions and hotkeys used to run a full read-parse-merge-write of the JSON
-// files inline on the SDL main thread: one disk round trip per click, and one per
-// step of a slider drag. Writes now leave callers with only in-memory work.
-// Updates accumulate here and a dedicated worker writes them once the edits stop
-// for a short window, so a run of changes on one thread driving frames costs a
-// single file round trip.
-//
-// Setters never throw and never block on the filesystem -- they run inside the
-// SDL event pump. flush_config_writes() is the synchronous barrier the shutdown
-// path uses.
-//
-// One instance serves the whole process, which is safe because the config
-// directory is fixed for a process's lifetime (app_config_dir() plus the
-// AERO_*_CONFIG launch overrides). Reloading from a different directory mid-run
-// would need the state below keyed by path.
 
 constexpr auto kWriteDebounce = std::chrono::milliseconds(250);
 constexpr long kMaxDebounceMs = 60000;
-// Wait before retrying a batch that failed, so a repeating failure cannot spin.
 constexpr auto kWriteRetryDelay = std::chrono::milliseconds(1000);
 
-// How long the worker waits for the edits to stop before touching the file.
-// AERO_CONFIG_WRITE_DEBOUNCE_MS overrides it for tests. Parsed per batch rather
-// than cached so a test that sets the variable before its first change sees it.
 std::chrono::milliseconds write_debounce() {
     const char* v = std::getenv("AERO_CONFIG_WRITE_DEBOUNCE_MS");
     if (v == nullptr || v[0] == '\0') return kWriteDebounce;
-    // Reject trailing garbage and overflow: a mistyped knob should fall back to
-    // the default rather than silently mean a different window.
     errno = 0;
     char* end = nullptr;
     const long ms = std::strtol(v, &end, 10);
@@ -389,17 +303,10 @@ struct PersistenceState {
     bool worker_started = false;
     bool flush_requested = false;
     bool writing = false;
-    // End of the current quiet window; pushed out by every queued change.
     std::chrono::steady_clock::time_point deadline;
-    // Values a menu action changed in graphics.json (empty = nothing pending).
     nlohmann::json graphics_updates = nlohmann::json::object();
-    // Complete enhancements.json document (null = nothing pending).
     nlohmann::json enhancements_document;
-    // Last complete graphics.json this module wrote, refreshed after every
-    // successful write. Only used as the merge base if the file disappears while
-    // the game is running.
     nlohmann::json base_document = nlohmann::json::object();
-    // Files successfully written. Diagnostics and the coalescing test.
     uint64_t completed_writes = 0;
 };
 
@@ -407,30 +314,17 @@ bool has_pending_work(const PersistenceState& state) {
     return !state.graphics_updates.empty() || !state.enhancements_document.is_null();
 }
 
-// Heap-allocated and deliberately never destroyed: the worker is detached and
-// outlives every static in this translation unit, so process exit cannot race a
-// destructor. Durability comes from flush_config_writes() on the quit path (see
-// boot_summary_and_exit in src/main.cpp), not from destruction.
 PersistenceState& persistence() {
     static PersistenceState* state = new PersistenceState();
     return *state;
 }
 
-// Merge the values a menu action changed into graphics.json, re-reading the file
-// first so a hand edit made while the game was running is preserved, including
-// settings that have no fixed-choice native menu item. A malformed or non-object
-// file remains untouched so its original text is recoverable.
-//
-// Returns the complete document that reached the file, or a null JSON when the
-// file was deliberately left alone or the write failed.
 nlohmann::json merge_graphics_updates(const nlohmann::json& updates,
                                       const nlohmann::json& fallback_base) {
     const std::filesystem::path path = graphics_json_path();
     nlohmann::json current;
     std::ifstream in{path};
     if (!in.good()) {
-        // The file was deleted behind us: rebuild from the last document we wrote
-        // so this batch does not drop the settings that are still live in memory.
         current = fallback_base;
     } else {
         try {
@@ -453,12 +347,6 @@ nlohmann::json merge_graphics_updates(const nlohmann::json& updates,
     return current;
 }
 
-// Write one drained batch. `written_base` receives the document that reached
-// graphics.json, or stays null when that file was deliberately left alone or the
-// write failed. Returns the number of files successfully written.
-//
-// Only the JSON and stream operations here can throw, and only for allocation or
-// stream-construction failure; a bad path degrades to the usual "may not persist".
 uint64_t write_batch(const nlohmann::json& updates, const nlohmann::json& enhancements,
                      const nlohmann::json& base, nlohmann::json& written_base) {
     uint64_t writes = 0;
@@ -473,19 +361,6 @@ uint64_t write_batch(const nlohmann::json& updates, const nlohmann::json& enhanc
     return writes;
 }
 
-// Keep the worker alive after a failure. This matters because the thread is
-// detached: an escaping exception would call std::terminate, and leaving
-// `writing` set would hang flush_config_writes() forever.
-//
-// Pending work is deliberately left alone. A failure while writing happens after
-// the batch was taken, so anything in these slots was queued by another thread in
-// the meantime and is not ours to discard. The deadline is pushed back so a
-// failure that repeats cannot spin: without it the next pass would find the wait
-// non-blocking and retry immediately, forever.
-//
-// (A failure before the batch is taken leaves that batch in place and it is
-// retried for the same reason. A batch lost inside the drain itself, for example
-// to a bad_alloc copying the base document, is not recoverable and is dropped.)
 void recover_worker(std::unique_lock<std::mutex>& lock, PersistenceState& state,
                     const char* what) {
     if (!lock.owns_lock()) lock.lock();
@@ -504,11 +379,6 @@ void persistence_worker() {
         try {
             state.cv.wait(lock, [&state] { return has_pending_work(state); });
 
-            // Trailing debounce: every queued change pushes the deadline out, so a
-            // run of edits produces one write once they stop. wait_until captures
-            // the deadline when it is called, so a change that arrives during the
-            // wait needs another pass with the moved deadline. A flush skips all
-            // of this.
             while (!state.flush_requested) {
                 if (state.cv.wait_until(lock, state.deadline,
                                         [&state] { return state.flush_requested; })) {
@@ -526,7 +396,7 @@ void persistence_worker() {
             state.writing = true;
             lock.unlock();
 
-            nlohmann::json written_base; // null = graphics.json left alone
+            nlohmann::json written_base;
             const uint64_t writes = write_batch(updates, enhancements, base, written_base);
 
             lock.lock();
@@ -542,9 +412,6 @@ void persistence_worker() {
     }
 }
 
-// Caller holds state.mutex. A setter runs inside the SDL event pump, so this must
-// not throw: a failed creation leaves the change queued in memory (a later batch
-// retries) and flush_config_writes() finds no worker to wait for.
 void start_worker(PersistenceState& state) {
     if (state.worker_started) return;
     try {
@@ -556,9 +423,6 @@ void start_worker(PersistenceState& state) {
     }
 }
 
-// Caller holds state.mutex and must call cv.notify_all() after recording the work.
-// Pushing the deadline out per change is what makes this a debounce rather than a
-// fixed-rate throttle.
 void note_pending_change(PersistenceState& state) {
     state.deadline = std::chrono::steady_clock::now() + write_debounce();
     start_worker(state);
@@ -603,9 +467,6 @@ nlohmann::json enhancements_json(bool easy_turbo) {
     return result;
 }
 
-// Startup: inline so enhancements.json exists before the game starts (matches
-// write_graphics_document()). A live toggle goes through save_enhancements()
-// instead.
 void write_enhancements(bool easy_turbo) {
     write_graphics_json(enhancements_json_path(), enhancements_json(easy_turbo));
 }
@@ -614,12 +475,7 @@ void save_enhancements(bool easy_turbo) {
     queue_enhancements_document(enhancements_json(easy_turbo));
 }
 
-// Startup: the only place that writes graphics.json as a whole document, so a
-// new key lands on disk with its default after an upgrade. Deliberately not
-// reachable from the live paths -- see load_and_apply_graphics().
 void write_graphics_document(const ultramodern::renderer::GraphicsConfig& cfg) {
-    // Drain first. This writes a whole document, so a queued update left behind
-    // would be clobbered here and then merged back from a stale base by the worker.
     aero::config::flush_config_writes();
     const nlohmann::json document = to_json(cfg);
     write_graphics_json(graphics_json_path(), document);
@@ -628,7 +484,7 @@ void write_graphics_document(const ultramodern::renderer::GraphicsConfig& cfg) {
     state.base_document = document;
 }
 
-} // anonymous namespace
+}
 
 namespace aero {
 namespace config {
@@ -638,10 +494,6 @@ std::filesystem::path app_config_dir() {
 }
 
 ultramodern::renderer::GraphicsConfig default_graphics_config() {
-    // These are the port's current display defaults: window-scaled internal
-    // resolution, widescreen Expand with the HUD clamped to 16:9, and RT64
-    // frame interpolation up to the display refresh rate. Game logic stays at
-    // its native 30 Hz tick; interpolation does not add game updates.
     ultramodern::renderer::GraphicsConfig cfg{};
     cfg.res_option = ultramodern::renderer::Resolution::Auto;
     cfg.wm_option = ultramodern::renderer::WindowMode::Windowed;
@@ -655,7 +507,6 @@ ultramodern::renderer::GraphicsConfig default_graphics_config() {
     cfg.ds_option = 1;
     cfg.developer_mode = false;
 #if defined(__ANDROID__)
-    // A conservative first launch avoids full-resolution MSAA on mobile GPUs.
     cfg.res_option = ultramodern::renderer::Resolution::Original;
     cfg.wm_option = ultramodern::renderer::WindowMode::Fullscreen;
     cfg.api_option = ultramodern::renderer::GraphicsApi::Vulkan;
@@ -665,11 +516,6 @@ ultramodern::renderer::GraphicsConfig default_graphics_config() {
     return cfg;
 }
 
-// The widescreen-HUD rect-pin scaling (see aero_hud_widescreen.h) tracks
-// runtime window resizes and the hr_option clamp through
-// aero_ws_hud_effective_rect_aspect, so it needs no config-time gate. The
-// constants remain unverified for this game's HUD; re-measure them when a
-// capture shows that the current gate is wrong.
 
 ultramodern::renderer::GraphicsConfig load_and_apply_graphics() {
     ultramodern::renderer::GraphicsConfig cfg = default_graphics_config();
@@ -678,10 +524,6 @@ ultramodern::renderer::GraphicsConfig load_and_apply_graphics() {
 
     ultramodern::renderer::set_graphics_config(cfg);
     g_current_graphics = cfg;
-    // Write the merged config back so the on-disk file is always complete and
-    // editable (new keys appear with their defaults after an upgrade) -- but NEVER
-    // overwrite a file that failed to parse: a hand-edit typo must stay recoverable,
-    // not be replaced by defaults.
     if (r != ReadResult::Unparseable) {
         write_graphics_document(cfg);
     }
@@ -694,8 +536,6 @@ ultramodern::renderer::GraphicsConfig load_and_apply_graphics() {
     g_easy_turbo_boost.store(easy_turbo);
     g_easy_turbo_boost_player2.store(player2_turbo);
     if (enhancements_result != ReadResult::Unparseable) write_enhancements(easy_turbo);
-    // Publish the persisted master volume to the host audio path before the
-    // game starts, so the first submitted buffer already uses the saved gain.
     aero::audio::set_master_gain(master_gain());
     AERO_LOG_INFO("config", "enhancements config: %s\n", enhancements_path.string().c_str());
     return cfg;
@@ -721,9 +561,6 @@ void apply_graphics_settings(const ultramodern::renderer::GraphicsConfig& cfg,
     const auto before = g_current_graphics;
     g_current_graphics = cfg;
 
-    // The Graphics page commits all of its options as one transaction, so the
-    // page's own changes start from the shared config diff and add the window,
-    // texture, and LOD keys on top.
     nlohmann::json updates = graphics_config_updates(before, cfg);
 
     const auto clamped_size = clamp_window_size(size);
@@ -735,8 +572,6 @@ void apply_graphics_settings(const ultramodern::renderer::GraphicsConfig& cfg,
             updates["window_height"] = clamped_size.height;
         g_window_size = clamped_size;
 
-        // Environment overrides are read-only in the menu and must not be
-        // copied into the user's JSON file by an Apply action.
         if (!std::getenv("AERO_TEXTURE_PACK") && g_texture_pack != texture_pack) {
             g_texture_pack = std::move(texture_pack);
             updates["texture_pack"] = g_texture_pack;
@@ -747,9 +582,6 @@ void apply_graphics_settings(const ultramodern::renderer::GraphicsConfig& cfg,
         }
     }
 
-    // The Graphics page commits all of its options as one transaction. An
-    // environment override is read-only, and an unchanged value must not
-    // create a spurious dirty write when the user presses Apply.
     if (force_full_lod && std::getenv("AERO_FORCE_FULL_LOD") == nullptr &&
         g_force_full_lod.load() != *force_full_lod) {
         g_force_full_lod.store(*force_full_lod);
@@ -770,10 +602,6 @@ void flush_config_writes() {
     std::unique_lock lock(state.mutex);
     if (!has_pending_work(state) && !state.writing) return;
     if (!state.worker_started) {
-        // No worker exists, so nothing will ever drain this: thread creation failed
-        // earlier and the setters left their changes queued. Writing here blocks, but
-        // returning with the queue unwritten would break this function's contract and
-        // silently drop the user's settings on the way out.
         const nlohmann::json updates = std::move(state.graphics_updates);
         const nlohmann::json enhancements = std::move(state.enhancements_document);
         const nlohmann::json base = state.base_document;
@@ -793,8 +621,6 @@ void flush_config_writes() {
     state.flush_requested = true;
     state.cv.notify_all();
     state.cv.wait(lock, [&state] { return !has_pending_work(state) && !state.writing; });
-    // A flush that arrives while the worker is already writing is never consumed by
-    // the worker's own reset; clear it here so the next batch keeps its debounce.
     state.flush_requested = false;
 }
 
@@ -816,8 +642,6 @@ void set_window_size(WindowSize size) {
     });
 }
 
-// Env var wins over the JSON key so a headless capture run can point at a scratch
-// directory without editing (and re-saving) the user's graphics.json.
 static std::string path_from_env_or(const char* env, const std::string& fallback) {
     if (const char* v = std::getenv(env)) {
         return v;
@@ -851,7 +675,6 @@ void set_texture_dump_dir(std::string path) {
     queue_graphics_updates({{"texture_dump", texture_dump_dir()}});
 }
 
-// AERO_FOG_MATCH_1P=1/0 overrides the JSON key for headless capture/testing.
 bool widescreen_fog_match() {
     if (const char* v = std::getenv("AERO_FOG_MATCH_1P")) {
         return v[0] == '1';
@@ -864,9 +687,6 @@ void set_widescreen_fog_match(bool enabled) {
     queue_graphics_updates({{"widescreen_fog_match", enabled}});
 }
 
-// AERO_DRAW_DISTANCE_SCALE=<float> overrides the JSON key for A/B capture runs
-// (1 = original game's 500-unit far plane). Parsed once; called every frame from
-// the game thread via the native guPerspectiveF.
 float draw_distance_scale() {
     if (const char* v = std::getenv("AERO_DRAW_DISTANCE_SCALE")) {
         return clamp_draw_distance(std::strtof(v, nullptr));
@@ -880,8 +700,6 @@ void set_draw_distance_scale(float scale) {
     queue_graphics_updates({{"draw_distance_scale", clamped}});
 }
 
-// AERO_FULL_TRACK=1/0 overrides the JSON key for A/B capture runs
-// (0 = the original game's 3-zone visibility window).
 bool full_track() {
     if (const char* v = std::getenv("AERO_FULL_TRACK")) {
         return v[0] == '1';
@@ -910,8 +728,6 @@ extern "C" int aero_force_full_lod_enabled(void) {
     return force_full_lod();
 }
 
-// AERO_EASY_TURBO=1/0 overrides the JSON key for A/B capture runs (0 = original
-// button sequences only). Read from the P1 semantic-control hook.
 bool easy_turbo_boost() {
     static const int env_override = []() {
         const char* v = std::getenv("AERO_EASY_TURBO");
@@ -963,8 +779,6 @@ void set_rumble_settings(int player, haptics::Settings settings) {
 }
 
 int master_volume() {
-    // AERO_MASTER_VOLUME=<0-100> overrides the saved percentage for one run
-    // without changing the file, the same way AERO_FULL_TRACK gates full_track.
     if (const char* value = std::getenv("AERO_MASTER_VOLUME")) {
         if (value[0] != '\0') {
             char* end = nullptr;
@@ -1002,13 +816,10 @@ extern "C" int aero_easy_turbo_enabled_for_player(int player) {
     return player == 0 ? easy_turbo_boost() : player == 1 ? easy_turbo_boost_player2() : false;
 }
 
-// C-linkage bridge for src/aero_turbo_boost.c (plain C TU).
 extern "C" int aero_easy_turbo_enabled(void) {
     return easy_turbo_boost() ? 1 : 0;
 }
 
-// AERO_HARNESS_LOG=1 enables the low-rate hot-thread diagnostics (see aero_config.h).
-// The value is cached because these queries run on the graphics and VI threads.
 bool harness_log() {
     static const bool enabled = []() {
         const char* v = std::getenv("AERO_HARNESS_LOG");
@@ -1025,7 +836,6 @@ std::FILE* open_frame_log(const char* suffix) {
     return std::fopen(path.c_str(), "w");
 }
 
-// AERO_SKY_MATCH_1P=1/0 overrides the JSON key for headless capture/testing.
 bool widescreen_sky_match() {
     if (const char* v = std::getenv("AERO_SKY_MATCH_1P")) {
         return v[0] == '1';
@@ -1038,5 +848,5 @@ void set_widescreen_sky_match(bool enabled) {
     queue_graphics_updates({{"widescreen_sky_match", enabled}});
 }
 
-} // namespace config
-} // namespace aero
+}
+}

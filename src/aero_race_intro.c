@@ -1,4 +1,3 @@
-// Race-intro drawing recovered from the USA and Japan Rev A ROMs.
 #include "recomp.h"
 #include "aero_region.h"
 #include "rt64_extended_gbi.h"
@@ -13,17 +12,15 @@ extern uint32_t aero_ws_get_output_aspect_bits(void);
 #define GUEST_ADDR(value) ((gpr)(int32_t)(value))
 #define INTRO_ADDR(us, jp) GUEST_ADDR(AERO_ADDR(us, jp))
 
-// These translated callees still own formatting, glyph decoding and the
-// other race overlays. Select their entry points at the regional ABI boundary.
 #define INTRO_CALLEE(us, jp) AERO_BRANCH(func_##us, jp_func_##jp)
 #define DECLARE_PAIR(us, jp) \
     extern recomp_func_t func_##us; \
     extern recomp_func_t jp_func_##jp
 
-DECLARE_PAIR(8001F6B4, 8001FF64); // text position
-DECLARE_PAIR(8001F75C, 80020014); // text color
-DECLARE_PAIR(8001F790, 80020048); // stock text run
-DECLARE_PAIR(8001F998, 8002025C); // stock glyph
+DECLARE_PAIR(8001F6B4, 8001FF64);
+DECLARE_PAIR(8001F75C, 80020014);
+DECLARE_PAIR(8001F790, 80020048);
+DECLARE_PAIR(8001F998, 8002025C);
 DECLARE_PAIR(800199A0, 8001A3D8);
 DECLARE_PAIR(80019B90, 8001A5D0);
 DECLARE_PAIR(8001C030, 8001C7C0);
@@ -35,9 +32,6 @@ extern recomp_func_t func_8006BA04;
 
 #undef DECLARE_PAIR
 
-// Outgoing o32 argument area, a cursor holder, and a private glyph list in
-// the guest game thread's stack. Both protected ROM glyph implementations
-// emit at most twelve commands (0x60 bytes) per call.
 enum {
     INTRO_CALL_HOLDER = 0x18,
     INTRO_GLYPH_LIST = 0x20,
@@ -101,7 +95,6 @@ static float intro_extra(uint8_t* rdram) {
     if (!isfinite(aspect) || aspect <= 4.0f / 3.0f) {
         return 0;
     }
-    // Leave space for the 320-space right edge in signed quarter-pixels.
     float extra = 120.0f * aspect - 160.0f;
     return fminf(extra, INTRO_MAX_EXTRA);
 }
@@ -111,13 +104,11 @@ static int intro_dx(float extra) {
 }
 
 static void intro_open(IntroDraw* draw, int dx) {
-    // Intro runs before the steady HUD, which normally enables extended GBI.
     emit(draw, (RT64_HOOK_OPCODE << 24) | RT64_HOOK_MAGIC_NUMBER,
          (RT64_HOOK_OP_ENABLE << 28) | RT64_EXTENDED_OPCODE);
     extended_op(draw, G_EX_PUSHSCISSOR_V1, 0);
     extended_op(draw, G_EX_SETSCISSOR_V1, (G_EX_ORIGIN_NONE << 2) | (G_EX_ORIGIN_NONE << 14));
     emit(draw, xy(-dx, 0), xy(INTRO_BASE_WIDTH_QP + dx, 960));
-    // Explicit coordinates already include the extra width.
     extended_op(draw, G_EX_SETRECTASPECT_V1, G_EX_ASPECT_ADJUST);
 }
 
@@ -155,14 +146,14 @@ static void draw_banner(IntroDraw* draw, unsigned alpha, int dx) {
     emit(draw, 0xba000c02, 0x2000);
     emit(draw, 0xba000903, 0x0c00);
 
-    emit(draw, 0xfd100000, 0x0100a268); // palette
+    emit(draw, 0xfd100000, 0x0100a268);
     emit(draw, 0xe8000000, 0);
     emit(draw, 0xf5000100, 0x07000000);
     emit(draw, 0xe6000000, 0);
     emit(draw, 0xf0000000, 0x0703c000);
     emit(draw, 0xe7000000, 0);
     emit(draw, 0xba000e02, 0x8000);
-    emit(draw, 0xfd480007, 0x0100a1a8); // banner tile
+    emit(draw, 0xfd480007, 0x0100a1a8);
     emit(draw, 0xf5480200, 0x07080040);
     emit(draw, 0xe6000000, 0);
     emit(draw, 0xf4000000, 0x0701e058);
@@ -180,10 +171,8 @@ static void draw_ticker_text(IntroDraw* draw, gpr text, float extra, int origin)
         return;
     }
 
-    // The shared text style and pen fields belong to the ROM text renderer.
     gpr pen = INTRO_ADDR(0x8008C8DCu, 0x8008C47Cu);
     gpr advance = INTRO_ADDR(0x8008C910u, 0x8008C4B0u);
-    // Fixed setup from the USA and Rev A text-run entry points.
     emit(draw, 0xe7000000, 0);
     emit(draw, 0xba001402, 0);
     emit(draw, 0xbb000001, 0x08000800);
@@ -208,8 +197,6 @@ static void draw_ticker_text(IntroDraw* draw, gpr text, float extra, int origin)
             continue;
         }
 
-        // Keep the shared glyph decoder and texture setup. Convert its single
-        // E4/B4/B3 rectangle while copying from scratch into the live list.
         gpr end = MEM_W(0, holder);
         for (gpr p = glyph_list; p < end; p += 8) {
             uint32_t w0 = MEM_W(0, p);
@@ -238,9 +225,6 @@ static void set_text_color(IntroDraw* draw, unsigned r, unsigned g, unsigned b, 
     call_guest(draw, INTRO_CALLEE(8001F75C, 80020014), r, g, b, alpha & 0xff, 0);
 }
 
-// The ticker uses these region-specific game-thread globals during the race
-// intro. Frame and alpha are words, the USA phase anchor is a signed halfword,
-// and the adjacent input flags and race settings keep their original widths.
 static void draw_ticker(IntroDraw* draw) {
     uint8_t* rdram = draw->rdram;
     gpr clock = INTRO_ADDR(0x8013FC88u, 0x8013CD08u);
@@ -307,7 +291,6 @@ static void draw_ticker(IntroDraw* draw) {
     }
     set_text_color(draw, 206, 206, 206, MEM_BU(3, alpha));
     if (AERO_IS_JP) {
-        // The course order follows the Rev A jump table at 0x80093114.
         static const uint32_t captions[][2] = {
             {0x80092f80, 0x80092fa0}, {0x80093018, 0x80093040},
             {0x80093064, 0x80093090}, {0x80092fc0, 0x80092fec},
@@ -352,7 +335,7 @@ static void draw_ticker(IntroDraw* draw) {
 
 static void draw_fade(IntroDraw* draw, unsigned alpha, int dx) {
     uint8_t* rdram = draw->rdram;
-    gpr rgb = INTRO_ADDR(0x80097110u, 0x800949F0u); // color index zero
+    gpr rgb = INTRO_ADDR(0x80097110u, 0x800949F0u);
     if (dx > 0) {
         intro_open(draw, dx);
     }
@@ -395,8 +378,6 @@ static void draw_intro_overlays(IntroDraw* draw, gpr state) {
         draw_guest(draw, INTRO_CALLEE(80019B90, 8001A5D0), 0, 0);
     }
 
-    // Signed frame counters at +0x244/+0x245 of the race overlay state.
-    // The ROM maps a negative fade-in opacity to the low byte of UINT32_MAX.
     int fade_out = MEM_B(0x244, state);
     if (fade_out >= 0) {
         draw_fade(draw, (unsigned)(fade_out * 255.0f / 30.0f) & 0xff, intro_dx(intro_extra(rdram)));
@@ -414,8 +395,6 @@ static void draw_intro_overlays(IntroDraw* draw, gpr state) {
     }
 }
 
-// Whole-entry adapters. Cursor holders and the overlay state are guest
-// pointers supplied by the callers through the original o32 ABI.
 void aero_intro_draw_ticker(uint8_t* rdram, recomp_context* ctx) {
     gpr holder = ctx->r4;
     IntroDraw draw = {rdram, ctx, MEM_W(0, holder)};

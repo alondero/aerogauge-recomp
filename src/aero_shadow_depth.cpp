@@ -7,7 +7,6 @@ namespace {
 constexpr uint32_t kRdramAddressMask = 0x03FFFFFFu;
 constexpr uint32_t kMaxDisplayListCommands = 200000u;
 
-// F3D-family command words observed in the USA race root list.
 constexpr uint32_t kSetRenderModeCommand = 0xB900031Du;
 constexpr uint32_t kCourseOpaqueRenderMode = 0xC8112078u;
 constexpr uint32_t kCourseEdgeRenderMode = 0xC8110038u;
@@ -32,7 +31,7 @@ void write_word(uint8_t* rdram, uint32_t offset, uint32_t value) {
     MEM_W(0, guest_address) = static_cast<int32_t>(value);
 }
 
-} // namespace
+}
 
 void aero_patch_racer_shadow_depth(uint8_t* rdram, uint32_t rdram_size,
                                    const OSTask* task) {
@@ -59,19 +58,11 @@ void aero_patch_racer_shadow_depth(uint8_t* rdram, uint32_t rdram_size,
             continue;
         }
         if (w1 == kCarRenderMode) {
-            // A combined split-screen root may contain another course pass
-            // after P1's cars. Require a fresh course marker for each view so
-            // the later 2D HUD's shared shadow mode remains untouched.
             saw_depth_course = false;
             continue;
         }
-        // The exact current pattern needs a course marker before its two
-        // prefix commands, but keep the prefix task-relative even if that
-        // surrounding sequence changes later.
         if (!saw_depth_course || w1 != kShadowRenderMode || cmd < 2u) continue;
 
-        // Match the race shadow setup exactly, with the prefix constrained to
-        // this task's display list (cmd >= 2), before changing guest RDRAM.
         const uint32_t geometry_offset = offset - 16u;
         const uint32_t other_mode_offset = offset - 8u;
         if (read_word(rdram, geometry_offset) != kSetGeometryModeCommand ||
@@ -83,12 +74,6 @@ void aero_patch_racer_shadow_depth(uint8_t* rdram, uint32_t rdram_size,
 
         write_word(rdram, geometry_offset + 4u,
                    kShadowGeometryMode | kZBuffer);
-        // Projected racer shadows are coplanar with the course. RT64 maps an
-        // ordinary Z_CMP to strict LESS, which can flicker on equal-depth road
-        // pixels. ZMODE_DEC uses RT64's coplanar-depth tolerance instead. A
-        // nearer wall still fails that depth match; no depth writes are needed.
         write_word(rdram, offset + 4u, w1 | kShadowDepthCompare);
-        // Keep scanning: a combined split-screen task can contain another
-        // course/shadow pass after this one.
     }
 }

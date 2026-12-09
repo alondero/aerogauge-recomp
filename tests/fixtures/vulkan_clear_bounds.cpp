@@ -1,6 +1,3 @@
-// Compiled with Plume's real clear-rectangle builder and clear commands appended.
-// The Vulkan boundary prints each vkCmdClearAttachments rectangle so scenarios
-// can compare it with the active render area.
 #include <algorithm>
 #include <cassert>
 #include <cstdint>
@@ -53,7 +50,6 @@ int main(int argc, char **argv) {
     list.targetFramebuffer = &framebuffer;
     const RenderColor black{ 0, 0, 0, 1 };
     std::vector<RenderRect> rects;
-    // The attract race's inclusive N64 fill rectangle at native and 2x scale.
     if (scenario == "native-fill") rects = { { 0, 0, 321, 241 } };
     else if (scenario == "scaled-depth-fill") {
         framebuffer = { 640, 482 };

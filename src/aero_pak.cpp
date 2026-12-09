@@ -1,5 +1,3 @@
-// Host block device for the ROM's original Controller Pak filesystem.
-// The game retains ownership of note allocation, checksums, repair and ghost data.
 #include "aero_pak.h"
 #include "recomp.h"
 
@@ -20,7 +18,7 @@
 
 namespace {
 constexpr int NoPak = 1;
-constexpr int IoError = 4; // PFS_ERR_CONTRFAIL
+constexpr int IoError = 4;
 constexpr size_t BlockSize = 32;
 constexpr uint32_t RdramStart = 0x80000000u;
 constexpr uint32_t RdramEnd = 0x80800000u;
@@ -40,10 +38,6 @@ bool guest_range_valid(uint32_t base, uint32_t offset, size_t size) {
            static_cast<uint64_t>(base) + offset + size <= RdramEnd;
 }
 
-// Format one SDK-compatible one-bank image: four redundant ID blocks, two
-// inode tables, 123 free pages, and 16 empty notes. The layout is derived
-// from this ROM's recompiled PFS calls; it is a raw image, not an emulator
-// container format.
 void format() {
     image.fill(0);
     for (unsigned block : {1u, 3u, 4u, 6u}) {
@@ -51,8 +45,8 @@ void format() {
         id[1] = 0x2A;
         id[5] = 5; id[6] = 0xA1; id[7] = 0xB0;
         id[8] = 5; id[9] = 7; id[10] = 0xC3; id[11] = 0x39;
-        id[25] = 1; // memory device
-        id[26] = 1; // one bank
+        id[25] = 1;
+        id[26] = 1;
         uint16_t sum = 0, inverse = 0;
         for (unsigned i = 0; i < 28; i += 2) {
             const uint16_t word = (id[i] << 8) | id[i + 1];
@@ -134,13 +128,11 @@ void aero::pak::configure(const std::filesystem::path& path, bool enabled) {
                 stream.gcount() == static_cast<std::streamsize>(image.size());
 }
 
-// __osPfsGetStatus(queue, channel), ROM 0x800742F0.
 extern "C" void aero_pak_status(uint8_t*, recomp_context* ctx) {
     std::lock_guard lock(mutex);
     ctx->r2 = available && ctx->r5 == 0 ? 0 : NoPak;
 }
 
-// __osContRamRead(queue, channel, block, buffer), ROM 0x80075290.
 extern "C" void aero_pak_read(uint8_t* rdram, recomp_context* ctx) {
     std::lock_guard lock(mutex);
     const unsigned block = static_cast<uint16_t>(ctx->r6);
@@ -155,7 +147,6 @@ extern "C" void aero_pak_read(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = 0;
 }
 
-// __osContRamWrite(queue, channel, block, buffer, force), ROM 0x80077260.
 extern "C" void aero_pak_write(uint8_t* rdram, recomp_context* ctx) {
     std::lock_guard lock(mutex);
     const unsigned block = static_cast<uint16_t>(ctx->r6);
@@ -168,7 +159,6 @@ extern "C" void aero_pak_write(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     const gpr buffer = static_cast<int32_t>(address);
-    // The SDK silently ignores unforced writes to protected ID blocks 1..6.
     if (block > 0 && block < 7) {
         const auto stack = static_cast<uint32_t>(ctx->r29);
         if (!guest_range_valid(stack, 0x10, sizeof(uint32_t))) {
@@ -177,7 +167,6 @@ extern "C" void aero_pak_write(uint8_t* rdram, recomp_context* ctx) {
         }
         if (MEM_W(0x10, static_cast<gpr>(static_cast<int32_t>(stack))) != 1) return;
     }
-    // __osPfsSelectBank writes its active bank to address 0x8000 (block 0x400).
     if (block == 0x400) {
         ctx->r2 = MEM_BU(0, buffer) == 0 ? 0 : IoError;
         return;
@@ -186,8 +175,6 @@ extern "C" void aero_pak_write(uint8_t* rdram, recomp_context* ctx) {
     if (block >= image.size() / BlockSize) return;
     Image next = image;
     for (unsigned i = 0; i < BlockSize; ++i) next[block * BlockSize + i] = MEM_BU(i, buffer);
-    // A successful guest write is already on disk, including at the port's _Exit.
-    // Never acknowledge a failed publish or mutate the in-memory image on failure.
     if (publish(next)) {
         image = next;
         ctx->r2 = 0;

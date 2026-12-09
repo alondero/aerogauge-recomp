@@ -59,8 +59,8 @@ void test_exact_match_enables_depth_and_decal_compare() {
 
     aero_patch_racer_shadow_depth(reinterpret_cast<uint8_t*>(rdram.data()), sizeof(rdram), &task);
 
-    CHECK(read_word(rdram, kTaskStart + 12) == 0x00002001u); // preserve flags, add G_ZBUFFER
-    CHECK(read_word(rdram, kTaskStart + 28) == (kShadowMode | 0xC10u)); // ZMODE_DEC | Z_CMP
+    CHECK(read_word(rdram, kTaskStart + 12) == 0x00002001u);
+    CHECK(read_word(rdram, kTaskStart + 28) == (kShadowMode | 0xC10u));
 }
 
 void test_fail_closed_on_changed_sequences_and_missing_course_mode() {
@@ -76,7 +76,6 @@ void test_fail_closed_on_changed_sequences_and_missing_course_mode() {
         } else if (variant == 3) {
             put_command(rdram, kTaskStart + 24, kSetRenderMode, kShadowMode ^ 1u);
         } else {
-            // Alter command order so the exact geometry/other-mode prefix is absent.
             put_command(rdram, kTaskStart + 8, 0xBA001402u, 0);
             put_command(rdram, kTaskStart + 16, 0xB7000000u, 0x00002000u);
         }
@@ -95,12 +94,10 @@ void test_multiple_viewports_and_same_mode_hud_pass() {
     setup_shadow_pass(rdram, kTaskStart);
     put_command(rdram, kTaskStart + 32, kSetRenderMode, kCarMode);
 
-    // HUD reuses the shadow render mode and prefix, but has no fresh course mode.
     put_command(rdram, kTaskStart + 40, 0xB7000000u, 0x00002000u);
     put_command(rdram, kTaskStart + 48, 0xBA001402u, 0);
     put_command(rdram, kTaskStart + 56, kSetRenderMode, kShadowMode);
 
-    // A second viewport starts another course/shadow/car sequence in this root list.
     put_command(rdram, kTaskStart + 64, kSetRenderMode, kCourseEdge);
     put_command(rdram, kTaskStart + 72, 0xB7000000u, 0x00002000u);
     put_command(rdram, kTaskStart + 80, 0xBA001402u, 0);
@@ -160,7 +157,7 @@ void test_prefix_memory_before_task_is_never_mutated() {
     CHECK(rdram == before);
 }
 
-} // namespace
+}
 
 int main() {
     test_exact_match_enables_depth_and_decal_compare();

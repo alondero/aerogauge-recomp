@@ -1,9 +1,3 @@
-// Behavioural spec for the P1 semantic-control assist in src/aero_turbo_boost.c.
-// The hook runs immediately after AeroGauge maps the configured controller
-// buttons into car+0x40, so the Boost Start half uses the game's
-// accelerator/brake semantic bits. Race Turbo is driven by the raw physical N64
-// R button, read from the P1 pad block (PAD_BUTTONS) rather than from any mapped
-// action, so these tests press R directly and assert drift is never consumed.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,7 +17,7 @@ extern "C" int aero_easy_turbo_enabled_for_player(int player) { return player ==
 #define CAR         0x8013FFB0u
 #define RACE_PHASE  0x8013FF88u
 #define RACE_STEP   0x8013FF38u
-#define PAD_BUTTONS 0x8010CAB2u // raw P1 button halfword reported by func_80009438
+#define PAD_BUTTONS 0x8010CAB2u
 
 #define ACCEL 0x80u
 #define BRAKE 0x40u
@@ -61,7 +55,7 @@ static void reset_guest(uint32_t phase, uint32_t step, uint8_t controls, int tur
 
 static void tick_with_car(gpr car) {
     recomp_context ctx = {};
-    ctx.r16 = car; // func_8005C750's saved P1 car pointer at 0x8005C7A8
+    ctx.r16 = car;
     aero_turbo_boost_tick(rdram, &ctx);
 }
 
@@ -73,8 +67,6 @@ int main(void) {
     rdram = (uint8_t*)malloc(RDRAM_SIZE);
     assert(rdram != nullptr);
 
-    // Defensive guards must tolerate missing runtime state and malformed guest
-    // pointers without touching RDRAM.
     recomp_context guard_ctx = {};
     guard_ctx.r16 = (gpr)(int32_t)CAR;
     aero_turbo_boost_tick(nullptr, &guard_ctx);
@@ -85,8 +77,6 @@ int main(void) {
         aero_turbo_boost_tick(rdram, &guard_ctx);
     }
 
-    // Recompiled callers may pass a zero-extended 32-bit car address. The hook
-    // must canonicalize it before the first MEM_* access.
     reset_guest(3, 3, 0, 0);
     w32(CAR + 0x20u, 0x80100000u);
     w8(0x80100028u, 13);
@@ -96,9 +86,6 @@ int main(void) {
     assert(r8(CAR + 0x55u) == 13);
     assert(actions() == 0);
 
-    // Holding only the configured accelerator is enough for a boost start:
-    // the assist holds semantic brake through SET, then releases immediately
-    // afterward (countdown step 3).
     reset_guest(1, 0, ACCEL, 0);
     tick();
     assert(actions() == (ACCEL | BRAKE));
@@ -117,13 +104,10 @@ int main(void) {
     tick();
     assert(actions() == ACCEL);
 
-    // No accelerator means no automatic launch and no stolen control.
     reset_guest(1, 0, 0, 0);
     tick();
     assert(actions() == 0);
 
-    // A press in a straight line, with no accelerator or ready flag, awards
-    // the craft-specific turbo. Drift is untouched: turbo never consumes it.
     reset_guest(3, 3, 0, 0);
     w32(CAR + 0x20u, 0x80100000u);
     w8(0x80100028u, 13);
@@ -134,8 +118,6 @@ int main(void) {
     assert(r8(CAR + 0x56u) == 5);
     assert(actions() == 0);
 
-    // An uninitialized or dangling craft-settings pointer must leave the ROM
-    // award fields untouched while still consuming the Turbo press.
     reset_guest(3, 3, 0, 0);
     tick();
     w32(CAR + 0x20u, 0);
@@ -149,11 +131,9 @@ int main(void) {
     assert(r8(CAR + 0x55u) == 0);
     assert(r8(CAR + 0x56u) == 9);
 
-    // Restore a valid craft-settings table for the remaining award tests.
     w32(CAR + 0x20u, 0x80100000u);
     w8(0x80100028u, 13);
 
-    // Holding the button never extends or repeats a turbo, even after expiry.
     turbo(1);
     for (int timer = 12; timer >= 0; --timer) {
         w8(CAR + 0x55u, (uint8_t)timer);
@@ -162,8 +142,6 @@ int main(void) {
         assert(r8(CAR + 0x55u) == timer);
         assert(actions() == ACCEL);
     }
-    // Releasing and pressing again re-arms it, even when steering hard while
-    // drifting: Turbo and Drift are independent buttons.
     turbo(0);
     w8(CAR + 0x40u, ACCEL);
     tick();
@@ -174,7 +152,6 @@ int main(void) {
     assert(r8(CAR + 0x55u) == 13);
     assert(actions() == (ACCEL | BRAKE | DRIFT));
 
-    // A press during an active turbo is consumed, not queued until expiry.
     turbo(0);
     w8(CAR + 0x40u, ACCEL);
     tick();
@@ -188,8 +165,6 @@ int main(void) {
     tick();
     assert(r8(CAR + 0x55u) == 0);
 
-    // The ROM's old turbo-ready flag and hard steering alone do not award
-    // Turbo: only a fresh press of the dedicated button does (covered above).
     w32(CAR + 0x34u, 0x2000u);
     w8(CAR + 0x40u, ACCEL);
     set_turn(20);
@@ -198,7 +173,6 @@ int main(void) {
     assert(r8(CAR + 0x55u) == 0);
     assert(actions() == ACCEL);
 
-    // A button held across GO must be released before it can award race turbo.
     reset_guest(2, 3, ACCEL, 0);
     w32(CAR + 0x20u, 0x80100000u);
     w8(0x80100028u, 10);
@@ -214,15 +188,11 @@ int main(void) {
     tick();
     assert(r8(CAR + 0x55u) == 10);
 
-    // The original behaviour is a strict no-op when the enhancement is off.
     reset_guest(1, 0, ACCEL, 0);
     g_enabled = 0;
     tick();
     assert(actions() == ACCEL);
 
-    // Disabling restores all race controls and does not award Turbo. Enabling
-    // while the button remains held must not synthesize a new press, and drift
-    // is never consumed even with the enhancement on.
     reset_guest(3, 3, ACCEL | DRIFT, 20);
     w32(CAR + 0x20u, 0x80100000u);
     w8(0x80100028u, 10);
@@ -235,23 +205,20 @@ int main(void) {
     assert(r8(CAR + 0x55u) == 0);
     assert(actions() == (ACCEL | DRIFT));
 
-    // Only the native award fields change: heat is left to the ROM and
-    // unrelated flags survive clearing its pending-award bit.
     turbo(0);
     w8(CAR + 0x40u, ACCEL);
     tick();
     w32(CAR + 0x34u, 0xA0001000u);
-    w32(CAR + 0x22Cu, 0x42480000u); // heat = 50
+    w32(CAR + 0x22Cu, 0x42480000u);
     turbo(1);
     tick();
     assert(r8(CAR + 0x55u) == 10);
     assert(r32(CAR + 0x34u) == 0xA0000000u);
     assert(r32(CAR + 0x22Cu) == 0x42480000u);
 
-    // An overheated gauge blocks every new press throughout overheat cooldown.
     const uint32_t hot_values[] = {
         0x43FA0000u, 0x42C80000u, 0x42A00001u, 0x42A00000u, 0x7FC00000u
-    }; // 500, 100, >80, 80, NaN
+    };
     for (uint32_t heat : hot_values) {
         reset_guest(3, 3, ACCEL, 0);
         w32(CAR + 0x20u, 0x80100000u);
@@ -268,8 +235,7 @@ int main(void) {
         assert(r32(CAR + 0x22Cu) == heat);
         assert(actions() == ACCEL);
 
-        // Cooling below the overheat limit does not queue the rejected press.
-        w32(CAR + 0x22Cu, 0x429FFFFFu); // largest float below 80
+        w32(CAR + 0x22Cu, 0x429FFFFFu);
         turbo(1);
         tick();
         assert(r8(CAR + 0x55u) == 0);
@@ -281,7 +247,6 @@ int main(void) {
         assert(r8(CAR + 0x56u) == 5);
     }
 
-    // Outside racing, the button retains its original meaning.
     reset_guest(4, 3, DRIFT, 0);
     turbo(1);
     tick();

@@ -4,11 +4,12 @@
 
 Every push and pull request runs workflow linting, documentation and whitespace
 checks, the shared patch inventory and application tests, generated-file guard
-and consistency tests, Android build-script checks, and host-test registration
-checks. Build-system changes also configure the full target graph without ROM
-output on x64 and ARM64 Linux; lifecycle and dependency-patch changes run the
-renderer/platform contract suite with skips treated as failures. These checks
-also run for changes confined to tests or build scripts.
+and consistency tests, Android build-script checks, host-test registration
+checks, and the explanatory-comment ratchet. Build-system changes also
+configure the full target graph without ROM output on x64 and ARM64 Linux;
+lifecycle and dependency-patch changes run the renderer/platform contract
+suite with skips treated as failures. These checks also run for changes
+confined to tests or build scripts.
 
 The Linux and Windows host jobs build twelve tests without ROMs,
 submodules, SDL, or a renderer: full_track_policy, gyro_steering, hud_shift_scale,
@@ -45,6 +46,8 @@ python -B scripts/dependency_patches.py --check
 python -B tests/test_dependency_patches.py
 python -B tests/test_generated_files.py
 python -B tests/test_host_checks.py
+python -B tests/test_comment_ratchet.py
+python -B scripts/check_comments.py
 python -B tests/test_android_build.py
 python -B -m unittest tests.test_required_unittests tests.test_cold_configure_contracts
 ~~~

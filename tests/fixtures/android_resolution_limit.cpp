@@ -13,7 +13,7 @@ struct RenderDeviceDescription {
 namespace UserConfiguration {
 enum class Resolution { WindowIntegerScale, Manual, Original };
 }
-// PRODUCTION_HELPER
+@PRODUCTION_HELPER@
 struct Config {
     UserConfiguration::Resolution resolution = UserConfiguration::Resolution::WindowIntegerScale;
     float resolutionMultiplier = 1.0f;
@@ -33,9 +33,8 @@ struct Fixture {
     WorkloadConfiguration workloadConfig;
     RenderDeviceDescription deviceDescription{"Adreno (TM) 615", RenderDeviceVendor(0x5143), 0x801f6000};
     float select(uint32_t referenceHeight = 240) {
-        // PRODUCTION_SELECTION
+        @PRODUCTION_SELECTION@
     }
-    // A 320x240 game shown with Expand on a landscape surface.
     void surface(uint32_t width, uint32_t height, uint32_t displayRate) {
         shared.swapChainHeight = height;
         workloadConfig.aspectRatioTarget = std::max(float(width) / float(height), 4.0f / 3.0f);
@@ -71,8 +70,6 @@ int main() {
     f.deviceDescription = {"Adreno (TM) 615", RenderDeviceVendor(0x5143), 0x801f6000};
     expect(f.select(720), android ? 1 : 2, "720-line VI: 2x exceeds the pixel budget");
 
-    // Every other device keeps the window scale on desktop and is bounded by
-    // the presented pixel rate on Android.
     f.deviceDescription = {"Turnip Adreno (TM) 615", RenderDeviceVendor(0x5143), 0x6402063};
     expect(f.select(), android ? 3 : 6, "Turnip on the SM-T720 at 60 Hz");
     f.deviceDescription = {"Adreno (TM) 650", RenderDeviceVendor(0x5143), 0x801f6000};

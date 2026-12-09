@@ -1,5 +1,3 @@
-// App-local Vulkan loader. SDL and plume must use the same loader instance,
-// including when an Adreno driver has been imported. No system files change.
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 #include <adrenotools/driver.h>
@@ -26,8 +24,6 @@ PFN_vkVoidFunction vkGetInstanceProcAddr(VkInstance instance, const char* name) 
         if (loader) get_proc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(loader, "vkGetInstanceProcAddr"));
         if (!get_proc) __android_log_print(ANDROID_LOG_ERROR, "AeroGauge",
             "Cannot load %s Vulkan driver: %s", library ? library : "system", dlerror());
-        // Retain the loader for the game process lifetime: its dispatch tables
-        // and hook namespaces may still be referenced by driver worker threads.
     });
     return get_proc ? get_proc(instance, name) : nullptr;
 }

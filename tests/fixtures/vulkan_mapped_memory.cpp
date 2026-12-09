@@ -1,5 +1,3 @@
-// The real VulkanBuffer declaration and methods are inserted by the Python test.
-// Separate CPU/GPU bytes make missing cache maintenance observable without a GPU.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -17,7 +15,7 @@ constexpr int VK_NULL_HANDLE = 0, VK_SUCCESS = 0;
 struct VmaAllocationInfo {};
 enum class RenderHeapType { UNKNOWN, DEFAULT, UPLOAD, READBACK, GPU_UPLOAD };
 struct RenderBufferDesc { uint64_t size = 96; RenderHeapType heapType = RenderHeapType::UPLOAD; };
-// RANGE_DECLARATION
+@RANGE_DECLARATION@
 struct RenderBuffer {
     virtual ~RenderBuffer() = default;
     virtual void *map(uint32_t, const RenderRange *) = 0;
@@ -29,7 +27,7 @@ using RenderBarrierStages = int;
 struct RenderBarrierStage { static constexpr int NONE = 0; };
 struct VulkanPool {};
 struct VulkanDevice { int allocator = 1; };
-// BUFFER_DECLARATION
+@BUFFER_DECLARATION@
 VulkanBuffer::~VulkanBuffer() = default;
 
 static std::array<uint8_t, 256> hostBytes{}, deviceBytes{};
@@ -80,7 +78,6 @@ VkResult vmaFlushAllocation(int, VmaAllocation, VkDeviceSize offset, VkDeviceSiz
     return VK_SUCCESS;
 }
 
-// SHADOW_UPLOAD
 int main(int argc, char **argv) {
     require(argc == 3, "scenario and coherence required");
     scenario = argv[1];
@@ -143,8 +140,6 @@ int main(int argc, char **argv) {
         buffer.map(0, scenario == "nested-dirty-read" ? &read : nullptr);
         require(false, "invalidating nested read continued");
     } else if (scenario == "remap-flushed-atom") {
-        // A legal write -> flush/unmap -> GPU completion -> read map sequence
-        // preserves host bytes elsewhere in the same noncoherent atom.
         atomSize = 32;
         hostBytes.fill(19);
         deviceBytes.fill(19);

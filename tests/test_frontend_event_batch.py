@@ -16,8 +16,6 @@ class EventBatchTests(unittest.TestCase):
             tree = Path(temporary)
             source = patched_file(ROOT / "lib/RecompFrontend", "recompinput/src/input_events.cpp", tree)
             dispatch = method(source, "void handle_events(std::span<const SDL_Event>")
-            # Polling here would reintroduce the draw-lock stall, even if the host
-            # still collects a batch beforehand.
             self.assertNotIn("SDL_PollEvent", dispatch)
             fixture = r'''
 #include <span>

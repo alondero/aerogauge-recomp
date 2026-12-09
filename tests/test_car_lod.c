@@ -1,4 +1,3 @@
-// Exercise the live entries and compare their guest outputs with the ROM.
 #undef NDEBUG
 #include <assert.h>
 #include <math.h>
@@ -28,13 +27,6 @@ recomp_func_t func_80007538, func_8005A034, func_8005A2D4;
 recomp_func_t rom_func_80007538, rom_func_8005A034, rom_func_8005A2D4;
 static int enabled;
 int aero_force_full_lod_enabled(void) { return enabled; }
-// The extracted car-LOD closure contains a jump-table switch whose default arm
-// calls switch_error (N64Recomp cgenerator.cpp, emit_switch_error). librecomp
-// defines that symbol, but this host test links no runtime, and the closure is
-// regenerated whenever the ROM translation changes -- so the reference appears
-// and disappears with the generated code, and Windows CI hit it as an undefined
-// symbol. Keep the same failing contract here: an arm no fixture drives is a
-// test bug, not a pass.
 void switch_error(const char* func, uint32_t vram, uint32_t jtbl) {
     fprintf(stderr, "switch_error in %s at 0x%08X for jump table 0x%08X\n", func, vram, jtbl);
     abort();
@@ -45,7 +37,6 @@ static const gpr car = (gpr)(int32_t)CAR_BASE;
 static const gpr camera = (gpr)(int32_t)0x80500000u;
 static gpr addr(unsigned value) {
 #ifdef AERO_JAPAN_SUPPORT
-    // Fixture addresses from Rev A's actual car selectors, not port helpers.
     switch (value) {
     case 0x8013FC91: value = 0x8013CD11; break;
     case 0x8013FF90: value = 0x8013D010; break;
@@ -79,7 +70,7 @@ static void setup(void) {
     MEM_B(0, addr(0x8013FF90)) = 4;
     MEM_W(0, addr(0x8016C450)) = 10;
     putf(addr(0x800951B4), 0, 750);
-    putf(camera, 0xD8, 1); // camera looks along +Z
+    putf(camera, 0xD8, 1);
     for (unsigned i = 0; i < 10; ++i) {
         MEM_BU(i * 2, addr(0x80098618)) = i * 3;
         MEM_BU(i * 2 + 1, addr(0x80098618)) = 3;
@@ -90,13 +81,12 @@ static void setup(void) {
         MEM_W(i * 4, addr(0x8008F728)) = 0x01001000 + i * 8;
         MEM_W(i * 4, addr(0x8008F7A4)) = 0x01002000 + i * 8;
     }
-    // Craft 1's animated part uses transform +0x16 in the selected table.
     MEM_H(0x16, addr(0x80098330)) = 22;
     MEM_H(0x16, addr(0x800984A4)) = 33;
     MEM_H(0x22, addr(0x80098330)) = -17;
     MEM_H(0x22, addr(0x800984A4)) = -21;
     for (unsigned i = 0; i < 6; ++i)
-        MEM_W(i * 8, addr(0x80097B20)) = 0x40468000; // guest double 45.0
+        MEM_W(i * 8, addr(0x80097B20)) = 0x40468000;
 }
 static void visibility(float distance, float x, int visible, int low) {
     putf(car, RENDER_OFFSET(0x4D0), x); putf(car, RENDER_OFFSET(0x4D8), distance);
@@ -105,7 +95,6 @@ static void visibility(float distance, float x, int visible, int low) {
 #ifndef AERO_JAPAN_SUPPORT
     assert((MEM_W(0x1E0, camera) != 0) == visible);
 #else
-    // Rev A has only the primary node array; USA also publishes a second.
     assert(MEM_W(0x1E0, camera) == 0);
 #endif
     assert(((MEM_BU(0, car) & 4) == 0) == visible);
@@ -120,15 +109,12 @@ static void model(int low) {
     assert(!(MEM_BU(1, car) & 0x80));
     assert(MEM_W(RENDER_OFFSET(0x4B0), car) == MEM_W(MEM_BU(9, car) * 24,
                addr(low ? 0x8008F910 : 0x8008F820)));
-    // An already-correct mesh must not schedule another rebuild every frame.
     MEM_W(RENDER_OFFSET(0x4A8), car) = 99;
     call(func_8005A034, car);
     assert(MEM_W(RENDER_OFFSET(0x4A8), car) == 99);
 }
 
 static void compare_with_rom(recomp_func_t* live, recomp_func_t* reference, gpr arg) {
-    // The routines own the car/camera records. Their caller's scratch stack
-    // and volatile registers may differ between the two implementations.
     uint8_t* records[] = {ram + (uint32_t)(car - addr(0x80000000)),
                           ram + (uint32_t)(camera - addr(0x80000000))};
     const size_t sizes[] = {2 * CAR_STRIDE, 0x200};
@@ -170,7 +156,6 @@ static void stock_parity(void) {
             compare_with_rom(func_80007538, rom_func_80007538, camera);
         }
     }
-    // Both ROMs have the same craft-to-part layout.
     const uint8_t craft_parts[][2] = {
         {29, 2}, {0, 3}, {3, 3}, {6, 5}, {11, 3},
         {14, 3}, {17, 3}, {20, 3}, {23, 3}, {26, 3},
@@ -219,13 +204,12 @@ int main(void) {
     visibility(151, 0, 1, 1); model(1);
     visibility(750, 0, 1, 1); visibility(751, 0, 0, 0);
     enabled = 1;
-    model(0); // toggle with an already-installed low model, before camera update
+    model(0);
     visibility(151, 0, 1, 0); visibility(751, 0, 1, 0);
     visibility(50000, 0, 1, 0);
     visibility(9, 0, 0, 0); visibility(10, 0, 1, 0);
     visibility(-100, 0, 0, 0); visibility(100, 200, 0, 0);
     visibility(100, 170, 1, 0);
-    // Same car seen by another camera: its own direction test still applies.
     putf(camera, 0xD8, -1);
     visibility(100, 0, 0, 0);
     putf(camera, 0xD8, 1);
@@ -233,14 +217,13 @@ int main(void) {
     visibility(151, 0, 1, 1); model(1);
     visibility(751, 0, 0, 0);
 
-    // Mode 5 bypasses distance LOD and has its own low-detail selector.
     MEM_B(0, addr(0x8013FF90)) = 5;
     for (unsigned craft = 0; craft < 10; ++craft) {
         MEM_BU(9, car) = craft;
         MEM_BU(0, car) = 0;
         enabled = 0; model(1);
         enabled = 1; model(0);
-        enabled = 0; model(1); // no camera transition / stale high mesh
+        enabled = 0; model(1);
     }
     MEM_BU(9, car) = 1;
     putf(car, 0x5C, -20); putf(car, 0x64, -20);
@@ -253,7 +236,6 @@ int main(void) {
     model(0); call(func_8005A2D4, car);
     assert(MEM_W(RENDER_OFFSET(0x59C), car) == forced_transform);
 
-    // Invalid addresses/indices fail without touching the car's flag bytes.
     enabled = 1;
     MEM_BU(0, car) = 1; MEM_BU(1, car) = 0;
     call(func_8005A034, addr(0x1000));

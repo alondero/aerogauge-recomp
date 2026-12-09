@@ -1,5 +1,3 @@
-# Creates a persistent release identity. Run only when configuring a NEW app key.
-# Password backup uses Windows DPAPI and is readable only by this Windows user.
 param(
     [string]$Repository = 'alondero/aerogauge-recomp',
     [string]$KeyDirectory = "$env:LOCALAPPDATA/AeroGaugeRecomp/Signing",

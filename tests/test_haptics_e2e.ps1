@@ -28,11 +28,8 @@ try {
         '--batch', '--nx', '-x', "`"$commands`"", "`"$Exe`"") `
         -WorkingDirectory $scratch -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-    # Retain the process handle so Windows PowerShell exposes ExitCode after a
-    # timed WaitForExit (otherwise an already-exited process can report null).
     $null = $process.Handle
     if (!$process.WaitForExit(150000)) {
-        # Terminate this test's debugger and inferior together, never other game instances.
         & taskkill.exe /PID $process.Id /T /F | Out-Null
         throw 'Haptics race test timed out'
     }
@@ -46,7 +43,6 @@ try {
     foreach ($key in $previous.Keys) {
         [Environment]::SetEnvironmentVariable($key, $previous[$key], 'Process')
     }
-    # Only the unique temporary directory created above contains test save data.
     $resolved = [IO.Path]::GetFullPath($scratch)
     $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
     if (!$resolved.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or

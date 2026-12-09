@@ -46,7 +46,7 @@ struct PresentQueue {
     Timestamp presentTimestamp = 99;
     void threadResize(bool &valid);
 };
-// PRODUCTION_RESIZE
+@PRODUCTION_RESIZE@
 int main() {
     Worker worker;
     SwapChain chain;
@@ -74,7 +74,7 @@ int main() {
         createSucceeds = success;
         queue.threadResize(valid);
         assert(valid == success);
-        assert(queue.presentTimestamp == 99); // Resizing does not change desktop pacing.
+        assert(queue.presentTimestamp == 99);
         assert(queue.acquiredSemaphore->serial > previous);
         assert(queue.drawSemaphores.size() == (success ? 3 : 0));
     }

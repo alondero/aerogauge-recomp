@@ -29,7 +29,7 @@ desktop_quote_exec_arg() {
         character="${input:0:1}"
         input="${input:1}"
         case "$character" in
-            \\) output+='\\' ;;
+            \\) output+="\\\\" ;;
             '"') output+='\"' ;;
             '$') output+='\$' ;;
             "$tick") output+="\\$tick" ;;

@@ -29,8 +29,6 @@ class AndroidResolutionTests(unittest.TestCase):
                                 str(patch)], cwd=tree,
                                check=True, capture_output=True)
             source = (tree / "src/hle/rt64_workload_queue.cpp").read_text(encoding="utf-8")
-            # Exercise the production switch, including the caller of the driver
-            # workaround. The fixture models only the configuration boundary.
             start = source.index("// Compute the resolution scaling to be used for the frame.")
             end = source.index("uint32_t msaaSampleCount", start)
             selection = source[start:end]
@@ -41,8 +39,8 @@ class AndroidResolutionTests(unittest.TestCase):
                 if signature in source:
                     helper += method(source, signature) + "\n"
             fixture = (ROOT / "tests/fixtures/android_resolution_limit.cpp").read_text(encoding="utf-8")
-            fixture = fixture.replace("// PRODUCTION_HELPER", helper)
-            fixture = fixture.replace("// PRODUCTION_SELECTION", selection + "\nreturn resolutionMultiplier;")
+            fixture = fixture.replace("@PRODUCTION_HELPER@", helper)
+            fixture = fixture.replace("@PRODUCTION_SELECTION@", selection + "\nreturn resolutionMultiplier;")
             cpp = tree / "fixture.cpp"
             cpp.write_text(fixture, encoding="utf-8")
             for platform in ("android", "desktop"):

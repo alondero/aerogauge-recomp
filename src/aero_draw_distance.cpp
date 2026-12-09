@@ -1,12 +1,3 @@
-// Native replacement for the ROM's guPerspectiveF (0x8006BA60) -- the single
-// function every AeroGauge projection flows through -- extending the 500-unit
-// far clip plane that causes the game's infamous scenery pop-in. Routed here by
-// `[patches] ignored` in aerogauge.us.toml (gen_syms_toml.py NATIVE_NAMES): the
-// recompiler skips the ROM body and the 11 recompiled call sites (plus the
-// guPerspective fixed-point wrapper) link against this symbol directly.
-//
-// The math lives in aero_draw_distance.h (host-testable); this file only
-// unpacks the o32 call frame and applies the configured far-plane scale.
 #include "aero_draw_distance.h"
 
 #include <cstring>
@@ -29,11 +20,8 @@ uint32_t float_to_bits(float f) {
     return bits;
 }
 
-} // anonymous namespace
+}
 
-// o32 frame observed at every ROM call site: a0=mf (float[4][4] out),
-// a1=perspNorm (u16 out, may be null), a2=fovy degrees (float bits),
-// a3=aspect (float bits), 0x10($sp)=near, 0x14($sp)=far, 0x18($sp)=scale.
 extern "C" void guPerspectiveF(uint8_t* rdram, recomp_context* ctx) {
     gpr mf_addr = ctx->r4;
     gpr persp_norm_addr = ctx->r5;

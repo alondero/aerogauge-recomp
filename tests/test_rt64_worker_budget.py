@@ -23,8 +23,8 @@ class WorkerBudgetTests(unittest.TestCase):
                 "struct ApplicationWorkerCounts {", "struct ApplicationConfiguration {"))
             resolver = method(source, "ApplicationWorkerCounts resolveApplicationWorkerCounts(")
             fixture = (ROOT / "tests/fixtures/rt64_worker_budget.cpp").read_text(encoding="utf-8")
-            fixture = fixture.replace("// PRODUCTION_TYPES", types)
-            fixture = fixture.replace("// PRODUCTION_RESOLVER", resolver)
+            fixture = fixture.replace("@PRODUCTION_TYPES@", types)
+            fixture = fixture.replace("@PRODUCTION_RESOLVER@", resolver)
             cpp = tree / "fixture.cpp"
             cpp.write_text(fixture, encoding="utf-8")
             exe = tree / "fixture.exe"

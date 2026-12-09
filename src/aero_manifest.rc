@@ -1,6 +1,3 @@
-// Embeds the app manifest and application icon into aerogauge_modern.exe.
-// Compiled by windres (see CMakeLists.txt WIN32 block); MinGW ld has no
-// /MANIFEST switch.
 #ifndef RT_MANIFEST
 #define RT_MANIFEST 24
 #endif

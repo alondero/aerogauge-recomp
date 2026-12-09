@@ -20,10 +20,9 @@ class MappedMemoryTests(unittest.TestCase):
         header = patched_file(PLUME, "plume_vulkan.h", tree)
         fixture = (ROOT / "tests/fixtures/vulkan_mapped_memory.cpp").read_text(encoding="utf-8")
         types = patched_file(PLUME, "plume_render_interface_types.h", tree)
-        fixture = fixture.replace("// RANGE_DECLARATION", method(types, "struct RenderRange {") + ";")
-        # Keep the production fields too, without pulling in the entire renderer.
+        fixture = fixture.replace("@RANGE_DECLARATION@", method(types, "struct RenderRange {") + ";")
         declaration = method(header, "struct VulkanBuffer : RenderBuffer")
-        fixture = fixture.replace("// BUFFER_DECLARATION", declaration.replace(" override", "") + ";")
+        fixture = fixture.replace("@BUFFER_DECLARATION@", declaration.replace(" override", "") + ";")
         fixture += "\n" + method(source, "[[noreturn]] static void failBufferMapping(")
         fixture += "\n" + method(source, "void *VulkanBuffer::map(")
         fixture += "\n" + method(source, "void VulkanBuffer::unmap(")
@@ -37,8 +36,6 @@ class MappedMemoryTests(unittest.TestCase):
                                f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
 
     def run_scenario(self, scenario, coherent=False):
-        # Allow headroom for Windows death-test termination under load while
-        # keeping a bounded wait for a hung fixture.
         return subprocess.run([str(self.exe), scenario, "coherent" if coherent else "noncoherent"],
                               capture_output=True, text=True, timeout=30)
 

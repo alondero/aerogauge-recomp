@@ -18,8 +18,6 @@ damage = functions[damage_name]
 begin = damage.index(f"    // 0x{start}:")
 end = damage.index(f"L_{stop}:", begin)
 body = damage[begin:end]
-# The zero-damage USA branch preloads t4 in its delay slot. The repeated load
-# before its target is harmless and is included verbatim with the arithmetic.
 if body.count("aero_cheat_damage(rdram, ctx);") != 1:
     raise SystemExit("Missing damage hook; regenerate translated output")
 if damage.index("aero_haptics_race_tick(rdram, ctx);") > begin:

@@ -1,4 +1,3 @@
-// Keep regional generated tables in separate translation units.
 #define recomp_entrypoint recomp_entrypoint_jp
 #include "../RecompiledFuncsJP/recomp_overlays.inl"
 #undef recomp_entrypoint

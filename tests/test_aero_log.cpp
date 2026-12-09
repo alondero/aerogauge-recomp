@@ -1,9 +1,3 @@
-// Host test for the logging policy: argument parsing, the two-tier threshold
-// (console vs session file), and what actually reaches the file.
-//
-// The port ships as a GUI-subsystem executable on Windows, so the session log
-// file is the only diagnostic channel for a launch from Explorer. These
-// assertions pin that contract.
 
 #include <cstdlib>
 #include <filesystem>
@@ -31,7 +25,7 @@ void clear_env(const char* name) {
 #endif
 }
 
-} // namespace
+}
 
 int main() {
     int failures = 0;
@@ -42,7 +36,6 @@ int main() {
         }
     };
 
-    // --- argument parsing -------------------------------------------------
     {
         char a0[] = "game";
         char a1[] = "--log-level=bogus";
@@ -69,10 +62,6 @@ int main() {
         expect(!aero_log_parse_args(2, args), "--log-level without a value is rejected");
     }
 
-    // --- the port's own argument -------------------------------------------
-    // The logger owns the switch vocabulary and reports where the port's
-    // arguments start. A logging switch, or the value of one, must never be
-    // mistaken for the ROM path.
     {
         char a0[] = "game";
         char a1[] = "--log-level";
@@ -140,14 +129,12 @@ int main() {
                "the value of --data is not mistaken for the positional ROM argument");
     }
 
-    // --- thresholds --------------------------------------------------------
     const std::filesystem::path directory =
         std::filesystem::temp_directory_path() / "aero-log-test";
     std::error_code ec;
     std::filesystem::remove_all(directory, ec);
     set_env("AERO_LOG_DIR", directory.string());
 
-    // The console shows exactly the requested level.
     {
         char a0[] = "game";
         char a1[] = "--verbose";
@@ -158,8 +145,6 @@ int main() {
                "last log level argument wins deterministically");
     }
 
-    // The session file keeps INFO and above even when the console is narrowed:
-    // the file is the diagnostic channel for a player reporting a bug.
     {
         char a0[] = "game";
         char a1[] = "--log-level=error";
@@ -174,7 +159,6 @@ int main() {
                "debug records stay out of a default session file");
     }
 
-    // --verbose raises both sinks.
     {
         char a0[] = "game";
         char a1[] = "--verbose";
@@ -184,7 +168,6 @@ int main() {
         expect(aero_log_would_emit(AERO_LEVEL_DEBUG), "verbose raises the session file threshold");
     }
 
-    // --- what reaches the file --------------------------------------------
     {
         char a0[] = "game";
         char a1[] = "--log-level=error";
@@ -214,7 +197,6 @@ int main() {
         input.close();
     }
 
-    // --- lifecycle ---------------------------------------------------------
     aero_log_shutdown();
     expect(aero_log_initialize(), "logger can be initialized again after shutdown");
     aero_log_shutdown();

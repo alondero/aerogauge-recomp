@@ -41,7 +41,7 @@ struct PresentQueue {
     void releaseSwapChainResources();
 };
 
-// PRODUCTION_TEARDOWN
+@PRODUCTION_TEARDOWN@
 
 int main() {
     for (auto result : {RenderSwapChain::DrainResult::Failed,
@@ -58,15 +58,13 @@ int main() {
             queue.drawSemaphores.emplace_back(std::make_unique<GpuResource>());
             queue.acquiredSemaphore = std::make_unique<GpuResource>();
             retained = {queue.swapChainFramebuffers[0].get(), queue.drawSemaphores[0].get(), queue.acquiredSemaphore.get()};
-        } // Exercise the real PresentQueue destructor, including automatic member cleanup.
+        }
         if (result == RenderSwapChain::DrainResult::Failed) {
             assert(resources == 3);
-            // The fixture later establishes completion to clean up its deliberately
-            // abandoned wrappers. Production does not reclaim them without that proof.
             canDestroy = true;
             for (auto *resource : retained) delete resource;
         }
         assert(resources == 0);
     }
-    PresentQueue neverStarted; // Teardown before setup must not dereference a null swap chain.
+    PresentQueue neverStarted;
 }

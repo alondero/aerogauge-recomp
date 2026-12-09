@@ -8,8 +8,6 @@
 #include <stdexcept>
 #include <string_view>
 
-// The runtime exposes startup load/unload only on ModContext. Use its real
-// context to exercise that boundary without starting a ROM or game threads.
 extern std::unique_ptr<recomp::mods::ModContext> mod_context;
 extern recomp::Version project_version;
 
@@ -69,14 +67,13 @@ int main(int argc, char** argv) {
                 "manifest-less textures must work with either regional game ID");
 
         recomp::mods::set_mod_index(game.mod_game_id, "high", 0);
-        // Reordering before startup may publish an empty selection.
         aero::mods::take_texture_pack_update();
         recomp::mods::enable_mod("high", true);
         recomp::mods::enable_mod("low", true);
         require(!aero::mods::take_texture_pack_update(), "packs loaded before game startup");
         uint32_t ram_used = 0;
         require(mod_context->load_mods(game, "", nullptr, 0, ram_used).empty(), "texture startup failed");
-        expect_paths({low, high}); // RT64 gives the last path priority.
+        expect_paths({low, high});
 
         recomp::mods::enable_mod("high", false);
         expect_paths({low});
@@ -89,7 +86,6 @@ int main(int argc, char** argv) {
         recomp::mods::enable_mod("high", false);
         expect_paths({});
 
-        // Multiple menu actions between VIs coalesce to the latest selection.
         recomp::mods::enable_mod("high", true);
         recomp::mods::enable_mod("low", true);
         expect_paths({high, low});
@@ -97,7 +93,6 @@ int main(int argc, char** argv) {
         expect_paths({});
         mod_context->unload_mods();
         recomp::mods::close_mods();
-        // Stop the persistence worker before Python removes its fixture tree.
         mod_context.reset();
         return 0;
     }

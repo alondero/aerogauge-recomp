@@ -1,4 +1,3 @@
-// Compile the production timer loop with recording clock, queue and sleep boundaries.
 #include <algorithm>
 #include <cassert>
 #include <chrono>
@@ -50,7 +49,7 @@ namespace ultramodern {
 int scenario = 0, sleeps = 0;
 std::vector<FixtureClock::duration> waits;
 void fixtureSleep(FixtureClock::duration duration) {
-    assert(ultramodern::is_app_suspended()); // No new sleep belongs on the foreground path.
+    assert(ultramodern::is_app_suspended());
     ++sleeps;
     FixtureClock::elapsed += duration;
 }
@@ -83,7 +82,7 @@ namespace moodycamel {
     };
 }
 
-// PRODUCTION_TIMER
+@PRODUCTION_TIMER@
 
 int main() {
     for (scenario = 0; scenario < 3; ++scenario) {

@@ -5,12 +5,10 @@
 #include <cstdint>
 
 namespace aero::gyro {
-// Pure host input policy. Angles/rates are radians and radians/second; sensor
-// timestamps are seconds. SDL sampling and all mutable state stay on its thread.
 struct Settings {
     bool enabled = false;
-    float sensitivity = 1.0f; // Full steering at 30 degrees / sensitivity.
-    float dead_zone = 2.0f;   // Degrees, removed continuously from the range.
+    float sensitivity = 1.0f;
+    float dead_zone = 2.0f;
 };
 
 inline Settings sanitize(Settings value) {
@@ -21,14 +19,14 @@ inline Settings sanitize(Settings value) {
 
 struct Sample {
     double time;
-    float ax, ay, az; // Acceleration including gravity, m/s^2.
+    float ax, ay, az;
     float gx, gy, gz;
 };
 
 struct Reading {
     float x = 0, y = 0, z = 0;
-    uint32_t received_ms = 0; // SDL event delivery clock, wrapping at 2^32 ms.
-    uint64_t sensor_us = 0;   // Optional driver timestamp; Android SDL reports 0.
+    uint32_t received_ms = 0;
+    uint64_t sensor_us = 0;
     bool received = false;
 };
 
@@ -39,16 +37,11 @@ inline bool sensor_sample(const Reading& accel, const Reading& gyro, uint64_t no
         (accel_age > gyro_age ? accel_age - gyro_age : gyro_age - accel_age) > 100) return false;
     for (float value : {accel.x, accel.y, accel.z, gyro.x, gyro.y, gyro.z})
         if (!std::isfinite(value)) return false;
-    // Zero hardware timestamps mean unavailable timing, not an unavailable
-    // sensor. Fresh event delivery supplies the fallback clock and stale events
-    // are rejected above even when a driver keeps returning cached sensor data.
     const double time = gyro.sensor_us ? double(gyro.sensor_us) / 1000000.0 : double(now_ms - gyro_age) / 1000.0;
     sample = {time, accel.x, accel.y, accel.z, gyro.x, gyro.y, gyro.z};
     return true;
 }
 
-// Android Display.getRotation(), relative to the natural orientation (including
-// landscape-native tablets). Gyro Z is unchanged by these rotations about Z.
 inline Sample screen_sample(Sample sample, int rotation) {
     const float x = sample.ax, y = sample.ay;
     switch (rotation) {
@@ -86,7 +79,7 @@ public:
         if (!std::isfinite(sample.time) || !std::isfinite(sample.ax) || !std::isfinite(sample.ay) ||
             !std::isfinite(sample.az) || !std::isfinite(sample.gx) || !std::isfinite(sample.gy) ||
             !std::isfinite(sample.gz)) { reset(); return; }
-        if (sample.time == previous) return; // Never integrate a cached SDL reading twice.
+        if (sample.time == previous) return;
         const double dt = previous < 0 ? 0 : sample.time - previous;
         if (dt < 0 || dt > 0.25) { reset(); return; }
         previous = sample.time;
@@ -95,8 +88,6 @@ public:
             std::hypot(sample.ax, sample.ay) > 4.9f;
         const float measured = -std::atan2(sample.ax, sample.ay);
         if (state == Status::Calibrating) {
-            // Half a second at rest, held like a steering wheel. Movement restarts
-            // the average; calibration never learns an intentional turn as bias.
             if (!stable_gravity || std::hypot(sample.gx, sample.gy, sample.gz) > 0.15f) {
                 clear_average();
                 return;
@@ -112,8 +103,6 @@ public:
             }
         } else if (state == Status::Ready) {
             angle = wrap(angle - (sample.gz - bias) * float(dt));
-            // A complementary filter anchors gyro integration to gravity, while
-            // rejecting strong linear acceleration. It crosses +/-pi continuously.
             if (stable_gravity) angle = wrap(angle + wrap(measured - angle) * (1.0f - std::exp(-float(dt) * 2.0f)));
         }
     }

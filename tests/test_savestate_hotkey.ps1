@@ -1,22 +1,3 @@
-# Regression test for the F7 save-state hotkey path (the "F7 did nothing" report,
-# 2026-07-17). The env-var path (test_savestate_roundtrip.ps1) never exercises the
-# SDL-thread hotkey wiring: F7 edge-detect in input_sample -> request bit -> settled-gate
-# consumption in aero_savestate_tick. This test drives it end-to-end with a real window:
-#
-#   1. Launch the game WINDOWED (keyboard input needs the SDL window; headless has none).
-#   2. Force keyboard focus onto the game (AttachThreadInput -- plain AppActivate/
-#      SetForegroundWindow lies under Windows focus-stealing prevention; we verify with
-#      GetForegroundWindow and SKIP if focus really cannot be acquired).
-#   3. Inject a HELD F7 (down, 350 ms, up): the port polls SDL_GetKeyboardState once per
-#      frame, so the press must span at least one frame -- an instantaneous tap can land
-#      between samples.
-#   4. Assert the IMMEDIATE acknowledgement line "[savestate] F7: save requested" appears
-#      (this is the fix: a request held by the settled gate used to be indistinguishable
-#      from a dead hotkey).
-#   5. Assert the save itself fires once the boot cascade reaches a settled scene
-#      ("[savestate] saved ... "), proving the request bit crosses to the game thread.
-#
-# Requires the ROM + built exe + an interactive desktop; skipped (exit 0) when missing.
 param(
     [string]$Exe = ""
 )
@@ -73,7 +54,6 @@ Remove-Item Env:AERO_STATE_FILE -ErrorAction SilentlyContinue
 
 function Cleanup { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
 
-# Wait for the SDL window.
 $hwnd = [IntPtr]::Zero
 $deadline = (Get-Date).AddSeconds(30)
 while ((Get-Date) -lt $deadline) {
@@ -85,14 +65,13 @@ while ((Get-Date) -lt $deadline) {
 if ($hwnd -eq [IntPtr]::Zero) {
     Cleanup; Write-Host "SKIP: no game window appeared (headless environment?)"; exit 0
 }
-Start-Sleep -Seconds 3   # let the render loop + input pump come up
+Start-Sleep -Seconds 3
 
 if (-not [HotkeyTest]::ForceFocus($hwnd)) {
     Cleanup; Write-Host "SKIP: could not acquire keyboard focus for the game window"; exit 0
 }
-[HotkeyTest]::HoldKey(0x76, 0x41)   # VK_F7, scancode 0x41
+[HotkeyTest]::HoldKey(0x76, 0x41)
 
-# Assert 1: immediate acknowledgement, independent of the settled gate.
 $deadline = (Get-Date).AddSeconds(5)
 $acked = $false
 while ((Get-Date) -lt $deadline) {
@@ -107,7 +86,6 @@ if (-not $acked) {
     exit 1
 }
 
-# Assert 2: the held request fires once the boot cascade settles (attract race at latest).
 $deadline = (Get-Date).AddSeconds(60)
 $saved = $false
 while ((Get-Date) -lt $deadline) {

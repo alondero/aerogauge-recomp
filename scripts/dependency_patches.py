@@ -39,8 +39,6 @@ def patch_plan(root, platform):
 
 
 def remaining_patch(directory, patches):
-    # Later patches can change earlier hunks. Compare the complete series and
-    # each supported prefix using a private index; the user's index is untouched.
     git = ["git", "-C", str(directory)]
     with tempfile.TemporaryDirectory(prefix="aero-patches-") as temporary:
         environment = dict(os.environ, GIT_INDEX_FILE=str(Path(temporary) / "index"))
@@ -74,7 +72,6 @@ def apply_patch_series(directory, patches):
 
 
 def apply_platform_patches(root, platform):
-    # Preflight every dependency before changing any working tree.
     changes = [(directory, remaining_patch(directory, patches))
                for directory, patches in patch_plan(root, platform).items()]
     for directory, patch in changes:

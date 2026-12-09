@@ -38,12 +38,8 @@ ACCEPTED_SWAP = "((i << 8) & 0xFF00) ^ ((i >> 8) & 0xFF)"
 OP_BITWISE_OR = 197
 OP_BITWISE_XOR = 198
 
-# The build compiles the framebuffer shaders both with and without optimizations, so a
-# spelling that only survives under one of them would still be a regression.
 OPTIMIZATION_LEVELS = (None, "-O0")
 
-# The expression is the whole body, so the probe needs no includes and no descriptor sets.
-# The operand is named `i` to match the parameter name in FbCommon.hlsli.
 EXPRESSION_PROBE = """
 RWBuffer<uint> gOutput : register(u1, space0);
 
@@ -181,7 +177,6 @@ def compile_shader(tool, source, extra_options=()):
 
 class EquivalentSpellingTests(unittest.TestCase):
     def test_accepted_spelling_equals_the_rejected_one(self):
-        # The two masked fields are disjoint, so XOR cannot differ from OR.
         for i in range(0x10000):
             self.assertEqual(accepted_swap(i), rejected_swap(i), f"mismatch for {i:#x}")
         for i in (0x00010000, 0x00FF0000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF):

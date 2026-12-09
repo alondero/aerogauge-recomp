@@ -1,5 +1,3 @@
-// Run RT64's producer barrier waits against a held barrier. The queue methods
-// come from the patched source; the fixture supplies only their members.
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -39,7 +37,7 @@ namespace RT64 {
         void threadAdvanceBarrier();
     };
 
-// PRODUCTION_QUEUE_METHODS
+@PRODUCTION_QUEUE_METHODS@
 }
 
 static double threadCpuMilliseconds() {
@@ -48,8 +46,6 @@ static double threadCpuMilliseconds() {
     return now.tv_sec * 1000.0 + now.tv_nsec / 1'000'000.0;
 }
 
-// A stalled consumer used to leave the producer spinning on cursorMutex; on
-// Android that burned a core while the present thread sat inside gralloc.
 template <typename Queue, typename Advance, typename Release>
 static int blockedProducer(const char *name, Queue &queue, Advance advance, Release release, int expectedCursor) {
     std::atomic<bool> done = false;
@@ -109,7 +105,6 @@ int main(int argc, char **argv) {
             [](RT64::WorkloadQueue &q) { q.threadAdvanceBarrier(); }, 3);
     }
 
-    // Mirrors the queue destructors: clear the running flag, then wake waiters.
     if ((argc == 2) && (std::strcmp(argv[1], "present-shutdown") == 0)) {
         RT64::PresentQueue queue;
         return blockedProducer("present-shutdown", queue,

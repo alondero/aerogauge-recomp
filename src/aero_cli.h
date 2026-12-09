@@ -5,9 +5,6 @@
 #include <optional>
 #include <string>
 
-// Command-line vocabulary shared by the port and the logger. The parser is
-// deliberately small and dependency-free so host tests can pin launcher
-// behavior without SDL, a renderer, or a ROM.
 namespace aero::cli {
 
 struct Options {
@@ -46,10 +43,6 @@ inline std::string equals_value(const char* arg, const char* name) {
     return arg + prefix.size();
 }
 
-// Repeated path options use the last value, matching ordinary command-line
-// tools. A flagged ROM path wins over the retained positional form. Unknown
-// switches stay ignored for compatibility with existing diagnostic launch
-// scripts; malformed switches owned by this parser are errors.
 inline Options parse(int argc, char** argv) {
     Options options;
     std::optional<std::string> positional_rom;
@@ -105,8 +98,6 @@ inline Options parse(int argc, char** argv) {
             continue;
         }
         if (std::strcmp(arg, "--log-level") == 0) {
-            // The logger validates this value. Skip it here so it cannot become
-            // the legacy positional ROM path when the port scans the same argv.
             if (i + 1 < argc) ++i;
             continue;
         }
@@ -116,8 +107,6 @@ inline Options parse(int argc, char** argv) {
     return options;
 }
 
-// The explicit command line wins over the launcher's environment. Empty
-// environment values are absent rather than a request to use the cwd.
 inline std::optional<DataOverride> data_override(const Options& options,
                                                   const char* launcher_data) {
     if (options.data_path) return DataOverride{*options.data_path, DataSource::CommandLine};
@@ -126,6 +115,6 @@ inline std::optional<DataOverride> data_override(const Options& options,
     return std::nullopt;
 }
 
-} // namespace aero::cli
+}
 
 #endif

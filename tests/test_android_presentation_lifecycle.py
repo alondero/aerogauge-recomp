@@ -28,7 +28,7 @@ class PresentationLifecycleTests(unittest.TestCase):
             source = patched_file(ROOT / "lib/rt64", "src/hle/rt64_present_queue.cpp", temporary)
         production = method(source, "void PresentQueue::threadResize(")
         fixture = (ROOT / "tests/fixtures/present_retirement.cpp").read_text(encoding="utf-8")
-        self.compile_run(fixture.replace("// PRODUCTION_RESIZE", production))
+        self.compile_run(fixture.replace("@PRODUCTION_RESIZE@", production))
 
     @unittest.skipUnless((ROOT / "lib/rt64/.git").exists(), "RT64 not initialized")
     def test_teardown_abandons_resources_when_drain_does_not_establish_completion(self):
@@ -42,7 +42,7 @@ class PresentationLifecycleTests(unittest.TestCase):
         if "void PresentQueue::releaseSwapChainResources(" in source:
             production += "\n" + method(source, "void PresentQueue::releaseSwapChainResources(")
         fixture = (ROOT / "tests/fixtures/present_shutdown.cpp").read_text(encoding="utf-8")
-        self.compile_run(fixture.replace("// PRODUCTION_TEARDOWN", production))
+        self.compile_run(fixture.replace("@PRODUCTION_TEARDOWN@", production))
 
     @unittest.skipUnless((ROOT / "lib/N64ModernRuntime/.git").exists(), "runtime not initialized")
     def test_suspension_freezes_guest_time_without_resume_catchup(self):
@@ -104,12 +104,10 @@ int main() {
             "std::chrono::high_resolution_clock::time_point ultramodern::get_start(",
             "std::chrono::high_resolution_clock::duration ultramodern::time_since_start(",
         ))
-        # Only host boundaries change; the timer loop, action dispatch and deadline
-        # conversion execute as built. The fake queue advances the clock deterministically.
         production = production.replace("std::chrono::high_resolution_clock", "FixtureClock")
         production = production.replace("std::this_thread::sleep_for", "fixtureSleep")
         fixture = (ROOT / "tests/fixtures/runtime_timer_suspend.cpp").read_text(encoding="utf-8")
-        self.compile_run(fixture.replace("// PRODUCTION_TIMER", production))
+        self.compile_run(fixture.replace("@PRODUCTION_TIMER@", production))
 
 
 if __name__ == "__main__":

@@ -34,17 +34,14 @@ static void check_region(int japan) {
         ctx.r16 = cars[player];
         aero_turbo_boost_tick(rdram, &ctx);
     };
-    // A simultaneous press must award both cars, independently of tick order.
     tick(0); tick(1);
     MEM_H(0, pad) = MEM_H(8, pad) = 0x10;
     tick(1); tick(0);
     assert(MEM_BU(0x55, cars[0]) == 13 && MEM_BU(0x55, cars[1]) == 13);
-    // P1 release cannot create a second edge on P2's held button.
     MEM_B(0x55, cars[1]) = 0;
     MEM_H(0, pad) = 0;
     tick(0); tick(1);
     assert(MEM_BU(0x55, cars[1]) == 0);
-    // Disabled P2 still consumes presses; enabling while held is not a press.
     MEM_H(8, pad) = 0; tick(1);
     enabled[1] = false;
     MEM_H(8, pad) = 0x10; tick(1);
@@ -58,7 +55,6 @@ static void check_region(int japan) {
     MEM_W(0x22C, cars[1]) = 0;
     MEM_H(8, pad) = 0x10; tick(1);
     assert(MEM_BU(0x55, cars[1]) == 13);
-    // P2 launch uses its semantic accelerator, retaining drift and steering.
     MEM_W(0, phase) = 2;
     MEM_W(0, step) = 2;
     MEM_B(0x40, cars[1]) = 0xA0;
@@ -72,7 +68,6 @@ static void check_region(int japan) {
     MEM_W(0, step) = 2; tick(0);
     assert(MEM_BU(0x40, cars[0]) == 0x80);
     enabled[0] = true;
-    // Unknown/AI callbacks must never receive local-player assistance.
     MEM_W(4, cars[1]) = 0;
     MEM_B(0x40, cars[1]) = 0x80; tick(1);
     assert(MEM_BU(0x40, cars[1]) == 0x80);
@@ -88,7 +83,6 @@ static void check_region(int japan) {
     MEM_W(0x24, cars[0]) = std::bit_cast<int32_t>(3.0f);
     ctx.r16 = cars[0]; aero_haptics_race_tick(rdram, &ctx);
     assert(sample(0).low == 0xC000 && sample(1).low == 0x5000);
-    // Settings affect only host amplitudes, independently for both players.
     const auto guest_before = memory;
     const Settings half{.strength = 50};
     const Settings off{.strength = 0};
@@ -97,8 +91,6 @@ static void check_region(int japan) {
     assert(sample(0, off).low == 0 && sample(0, off).high == 0);
     assert(sample(1).low == 0x5000);
     assert(sample(1, off).low == 0 && sample(0).low == 0xC000);
-    // Both players can have both events at once. Collisions keep their
-    // established priority, unless muted, when Turbo remains perceptible.
     MEM_B(0x55, cars[0]) = 8;
     MEM_W(0x24, cars[1]) = std::bit_cast<int32_t>(3.0f);
     ctx.r16 = cars[0]; aero_haptics_race_tick(rdram, &ctx);
@@ -118,10 +110,9 @@ static void check_region(int japan) {
         assert(sample(player, {.collision_enabled = false, .turbo_enabled = false}).low == 0);
         assert(sample(player, {.strength = 50, .collision_enabled = false, .turbo_strength = 50}).high == 0x1C00);
     }
-    assert(memory == simultaneous); // sampling never writes guest state
+    assert(memory == simultaneous);
     assert(sample(0, {.strength = 200, .collision_strength = 200}).low == 0xC000);
     assert(sample(1, {.strength = -1}).high == 0);
-    // Restore the original P2 Turbo-only fixture.
     std::copy(guest_before.begin(), guest_before.end(), memory.begin());
     stop_player(1);
     ctx.r16 = cars[1]; aero_haptics_race_tick(rdram, &ctx);
@@ -132,8 +123,6 @@ static void check_region(int japan) {
     motor(true, 1);
     assert(sample(1).low == 0xFFFF && sample(0).low == 0);
     assert(sample(1, half).low == 0x7FFF && sample(1, off).high == 0);
-    // Disconnect/reassignment clears all three sources; a new device must
-    // not inherit either old event pulses or a latched guest motor request.
     stop_player(1);
     assert(sample(1).low == 0 && sample(1).high == 0);
     assert(sample(-1).low == 0 && sample(2).high == 0);
@@ -142,7 +131,7 @@ static void check_region(int japan) {
     MEM_W(0x24, cars[0]) = 0;
     MEM_B(0x55, cars[0]) = 8;
     ctx.r16 = cars[0]; aero_haptics_race_tick(rdram, &ctx);
-    assert(sample(0).low == 0); // global Turbo gate still wins
+    assert(sample(0).low == 0);
     MEM_W(0x24, cars[0]) = std::bit_cast<int32_t>(3.0f);
     aero_haptics_race_tick(rdram, &ctx);
     assert(sample(0).low == 0xC000);

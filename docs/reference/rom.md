@@ -213,6 +213,38 @@ geometry bypasses that window by building synthetic display lists in the
 reserved guest range 0x80700000 through 0x807FFFFF. See the guest-memory
 boundary in [Architecture](../architecture.md).
 
+## Developer race warp evidence
+
+The developer warp is a narrow replay of the ROM's own menu race launch, not
+an independent scene jump. A request is published by the SDL side and consumed
+on the game thread at the scene-driver boundary. It is held while the race
+parameter block is uninitialized, while a scene transition is in flight, or
+for the first 30 settled ticks of a scene. A race scene first receives the
+ROM's own exit transition; an attract scene first receives its interrupt
+transition toward the title. Direct boot-to-race transition is deliberately
+rejected because the generic scene runner's one-time initialization has not
+run.
+
+The accepted launch stores follow the menu order: game mode 0, race mode 4,
+menu byte `+0x0C`, optional player craft and duplicate colour, track, course
+group, the menu-confirm latch words, the per-track data
+pointer, a cleared current-course table pointer, entry phase 6, and requested
+scene 5. Tracks 0 through 3 use course group 1; tracks 4 and 5 use group 2.
+Group 0 indexes an empty record/ghost blob row and must not be used for a real
+warp.
+
+The menu scene normally invokes the record/ghost loader at USA `0x80036C54`
+(Japan Rev A `0x80037838`) through the sound director. Because a warp skips
+the menu scene, the hook invokes that same loader once after the race and
+group stores are in place. The loader copies the course's default-record row
+and performs the replay-blob DMA only when the resolved blob ID is nonzero.
+Race music does not depend on this preload; it is posted by the race scene's
+own music director.
+
+These addresses and stores are ROM-versioned evidence, not a generalized
+scene API. The warp host test exercises the gating and store order against
+synthetic RDRAM in both regional layouts.
+
 ## ROM hook boundaries
 
 These are the entry points currently replaced or bracketed by port code. They

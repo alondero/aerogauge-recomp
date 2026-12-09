@@ -4,9 +4,9 @@
 #include <filesystem>
 
 namespace RT64 {
-// PRODUCTION_TYPES
+@PRODUCTION_TYPES@
 
-// PRODUCTION_RESOLVER
+@PRODUCTION_RESOLVER@
 }
 
 static int failures = 0;
@@ -26,8 +26,6 @@ static void expect(uint32_t threads, RT64::ApplicationConfiguration config,
 
 int main() {
     const RT64::ApplicationConfiguration automatic;
-    // Zero keeps the pinned formulas: half, all but two, and a quarter of the
-    // logical threads, each at least one.
     expect(1, automatic, 1, 1, 1);
     expect(2, automatic, 1, 1, 1);
     expect(4, automatic, 2, 2, 1);

@@ -9,20 +9,11 @@
 #include <string_view>
 #include <utility>
 
-// One per-user directory for every host file the port writes: graphics.json,
-// enhancements.json, EEPROM/Pak saves, and RT64's log/imgui files.
-//
-// RT64's default detectDataPath(appId) is a second folder:
-//   Windows: %LOCALAPPDATA%\<appId>
-//   Linux:   ~/.config/.<appId>   (dotted, so not even the XDG config name)
-// Point RT64 at app_data_dir() instead of letting it invent aerogauge-recomp.
 namespace aero {
 namespace paths {
 
 inline constexpr const char* kAppFolderName = "AeroGaugeRecomp";
 
-// User-supplied UTF-8 paths can fail conversion to the host's native encoding.
-// An absent path tells the caller to skip the input, never to open the cwd.
 inline std::optional<std::filesystem::path> from_utf8(std::string_view path) {
     if (path.empty()) return std::nullopt;
     try {
@@ -44,9 +35,6 @@ inline std::optional<std::filesystem::path>& executable_dir_storage() {
     return value;
 }
 
-// Startup configures these process-lifetime inputs before threads or logging
-// begin. A command-line or launcher-supplied data directory wins; otherwise a
-// portable.txt beside the executable selects <executable>/recompdata.
 inline void configure_data_root(std::optional<std::filesystem::path> data_override,
                                 std::optional<std::filesystem::path> executable_dir) {
     data_root_override_storage() = std::move(data_override);
@@ -82,21 +70,14 @@ inline std::filesystem::path app_data_dir() {
     return std::filesystem::current_path();
 }
 
-// Per-session log files. The Windows build ships as a GUI-subsystem
-// executable, so a launch from Explorer has no console to write to: the log
-// file is where diagnostics survive for a player reporting a bug.
 inline std::filesystem::path log_dir() {
     return app_data_dir() / "logs";
 }
 
-// Native crash reports. Written on the crash path, so the directory is
-// created only when a report is actually produced.
 inline std::filesystem::path crash_dir() {
     return app_data_dir() / "crashes";
 }
 
-// Values to copy onto RT64::ApplicationConfiguration. detect_data_path must
-// stay false so RT64 does not rebuild a path from app_id.
 struct RendererStorage {
     const char* app_id;
     bool detect_data_path;
@@ -107,7 +88,7 @@ inline RendererStorage renderer_storage() {
     return {kAppFolderName, false, app_data_dir()};
 }
 
-} // namespace paths
-} // namespace aero
+}
+}
 
 #endif

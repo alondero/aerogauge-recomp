@@ -1,5 +1,3 @@
-// Exercise the native registrars at the ROM-helper boundary with synthetic RDRAM.
-// The helpers record submitted entries; no ROM bytes or renderer are needed.
 #undef NDEBUG
 #include <algorithm>
 #include <array>
@@ -84,7 +82,6 @@ uint32_t call(recomp_func_t* fn) {
 void record_section(uint8_t* rdram, recomp_context* ctx) {
     uint32_t dl = word(rdram, ctx->r6);
     if (dl >= 0x80700000) {
-        // Resolve synthetic G_DL commands to the same source DLs as the PVS path.
         while (word(rdram, dl) != 0xB8000000u) {
             assert(word(rdram, dl) == 0x06000000u);
             section_dls.push_back(word(rdram, dl + 4));
@@ -105,12 +102,10 @@ void record_object(uint8_t* rdram, recomp_context* ctx) {
 void ignore_node(uint8_t*, recomp_context*) {}
 
 void test_sparse_zones() {
-    // Chinatown's fallback has holes and reaches zones 28..31. The count is
-    // not the largest zone ID; both registrars must keep the enumerated IDs.
     const std::vector<uint8_t> zones{0, 10, 29, 31};
     setup(2, zones, false);
     full_track_enabled = true;
-    call(aeroRegisterTrackSections); // Builds the shared course cache first.
+    call(aeroRegisterTrackSections);
     assert(call(aeroRegisterZoneObjects) == zones.size() + 3);
     for (uint8_t zone : zones) {
         assert(std::count(section_dls.begin(), section_dls.end(), section_dl(zone)) == 1);
@@ -126,7 +121,6 @@ void test_sparse_zones() {
 }
 
 void test_dense_landmarks() {
-    // Chinatown Jam has 150 type-0/8 objects, including the late decorations.
     setup(4, {0}, true);
     for (uint32_t i = 0; i < 150; ++i) {
         put_word(object_group(0) + i * 0x28, section_dl(0));
@@ -138,7 +132,6 @@ void test_dense_landmarks() {
     for (uint32_t i = 0; i < 150; ++i)
         assert(object_entries[0][i] == object_group(0) + i * 0x28);
 
-    // A second frame must reuse the arena without losing the tail entries.
     object_entries[0].clear();
     assert(call(aeroRegisterZoneObjects) == 153);
     assert(object_entries[0].back() == object_group(0) + 149 * 0x28);
@@ -148,14 +141,13 @@ void test_overlapping_sections(uint8_t track, uint8_t early_zone, uint32_t dl) {
     setup(track, {0, early_zone, 25, 26, 27}, false);
     uint32_t group = 0x80405000 + early_zone * 0x20;
     put_word(group, dl);
-    put_word(group + 8, section_dl(early_zone)); // Ordinary neighbouring mesh.
-    put_byte(map, 26); // The elevated road sees 26/27/25, excluding early_zone.
+    put_word(group + 8, section_dl(early_zone));
+    put_byte(map, 26);
     full_track_enabled = true;
     call(aeroRegisterTrackSections);
     assert(std::count(section_dls.begin(), section_dls.end(), dl) == 0);
     assert(std::count(section_dls.begin(), section_dls.end(), section_dl(early_zone)) == 1);
 
-    // Keep the course cache and re-register sections as the craft changes zones.
     section_dls.clear();
     put_byte(map, early_zone);
     call(aeroRegisterTrackSections);
@@ -174,7 +166,7 @@ void test_overlapping_sections(uint8_t track, uint8_t early_zone, uint32_t dl) {
     call(aeroRegisterTrackSections);
     assert(std::count(section_dls.begin(), section_dls.end(), dl) == 1);
 }
-} // namespace
+}
 
 recomp_func_t* get_function(int32_t vram) {
     const uint32_t a = static_cast<uint32_t>(vram);

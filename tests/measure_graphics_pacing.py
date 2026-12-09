@@ -131,14 +131,9 @@ def capture(args, root, frequency):
     if args.workers:
         env["AERO_RT64_WORKERS"] = args.workers
     if args.driver_cache:
-        # NVIDIA's OpenGL/Vulkan driver honors this on Windows; an empty
-        # directory gives a cold Vulkan pipeline cache without touching the
-        # user's own. Direct3D 12 driver caches have no equivalent override.
         args.driver_cache.mkdir(parents=True, exist_ok=True)
         env["__GL_SHADER_DISK_CACHE_PATH"] = str(args.driver_cache)
     trace_seconds = math.ceil(args.max_vis / 60) + 17
-    # The game is created suspended and PresentMon traces its PID in a unique
-    # ETW session, so the trace covers the first present and no other instance.
     trace_log_path = root / "presentmon.log"
     session = f"AeroGauge-{uuid.uuid4().hex}"
     traces = []
@@ -164,7 +159,6 @@ def capture(args, root, frequency):
             launched = query_qpc("QueryPerformanceCounter") / frequency
             trace = traces[0]
             try:
-                # Bound the blocking log read if the game stalls before closing stderr.
                 watchdog = threading.Timer(trace_seconds + 5, game.kill)
                 watchdog.start()
                 try:
@@ -191,8 +185,6 @@ def capture(args, root, frequency):
                 if trace.poll() is None:
                     trace.kill()
                     trace.wait()
-                    # ETW real-time sessions outlive a killed consumer. A leaked
-                    # session keeps collecting, and later captures lose events.
                     subprocess.run(["logman", "stop", session, "-ets"], capture_output=True)
     return game.pid, records, launched, cpu_seconds
 
@@ -213,8 +205,6 @@ def worker_summary(records, launched, start, end):
     samples = [(stamp, *map(int, match.groups())) for stamp, line in records
                if (match := BACKLOG.search(line))]
     queued = [sample for sample in samples if sample[1] > 0]
-    # Samples are once per second, so a short queue can drain between them; the
-    # last increase in compiled shaders bounds when specialisation caught up.
     grew = [now for previous, now in zip(samples, samples[1:]) if now[3] > previous[3]]
     starved = [stamp for stamp, line in records if "audio: playback starved" in line]
     return {

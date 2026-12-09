@@ -7,8 +7,6 @@ set $race_seen = 0
 set $previous_heat = 0.0
 set $heat_seen = 0
 
-# Install the helper breakpoint after the executable has loaded.  This avoids
-# relying on a fixed ASLR address or on GDB's incomplete PE symbol index.
 start
 break aero_turbo_boost_tick
 commands

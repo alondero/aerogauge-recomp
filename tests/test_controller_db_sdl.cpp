@@ -1,10 +1,4 @@
 #undef NDEBUG
-// Real SDL2 regression for user-supplied gamecontrollerdb.txt loading:
-// verifies that an already-connected, previously unmapped virtual joystick
-// starts unrecognized, ignores untagged lines without a matching platform:<OS>,
-// field, loads exe_dir mappings, lets app_data_dir override exe_dir for
-// equivalent keys, queues exactly one startup ADDED event per device, and
-// releases the controller handle on a single close.
 #include <SDL.h>
 
 #include <cassert>
@@ -47,14 +41,12 @@ void assert_button_bindings(int device_index, int expected_a, int expected_b) {
     SDL_GameControllerClose(gc);
 }
 
-} // namespace
+}
 
 int main() {
     SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
     assert(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0);
 
-    // Use SDL_JOYSTICK_TYPE_UNKNOWN with a synthetic VID/PID so SDL 2.26.3+ does
-    // not auto-assign a default controller mapping before user files are loaded.
     SDL_VirtualJoystickDesc desc{};
     desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
     desc.type = SDL_JOYSTICK_TYPE_UNKNOWN;
@@ -83,29 +75,20 @@ int main() {
     const auto exe_db = exe_dir / aero::controller_db::kDatabaseFilename;
     const auto data_db = data_dir / aero::controller_db::kDatabaseFilename;
 
-    // 1. A mapping line missing the comma-terminated platform:<OS>, field is
-    //    ignored by SDL_GameControllerAddMappingsFromFile.
     write_file(exe_db, std::string(guid_str) + ",Virtual Test Pad,a:b5,b:b4,\n");
     aero::controller_db::load_user_mappings_from({}, exe_dir);
     assert(SDL_IsGameController(virt_index) == SDL_FALSE);
 
-    // 2. A properly platform-tagged mapping in exe_dir makes the already-attached
-    //    virtual joystick recognizable with exe_dir's bindings.
     const std::string plat = std::string("platform:") + current_sdl_platform() + ",";
     write_file(exe_db, std::string(guid_str) + ",Virtual Test Pad,a:b5,b:b4," + plat + "\n");
     aero::controller_db::load_user_mappings_from({}, exe_dir);
     assert(SDL_IsGameController(virt_index) == SDL_TRUE);
     assert_button_bindings(virt_index, 5, 4);
 
-    // 3. Adding an equivalent entry in app_data_dir overrides exe_dir.
     write_file(data_db, std::string(guid_str) + ",Virtual Test Pad,a:b4,b:b5," + plat + "\n");
     aero::controller_db::load_user_mappings_from(data_dir, exe_dir);
     assert_button_bindings(virt_index, 4, 5);
 
-    // 4. Seed a pre-existing ADDED event (as SDL2-compat/SDL3 or a hotplug
-    //    during startup can emit), then verify startup registration queues
-    //    exactly one ADDED event for the device so one open + one close
-    //    releases the handle.
     SDL_Event pre_added{};
     pre_added.type = SDL_CONTROLLERDEVICEADDED;
     pre_added.cdevice.which = virt_index;

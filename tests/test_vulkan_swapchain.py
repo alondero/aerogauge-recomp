@@ -24,7 +24,6 @@ SCENARIOS = (
     "alpha-premultiplied", "alpha-postmultiplied", "transform-refusal", "replacement-failure",
     "abandoned-surface", "short-image-count", "present-mode",
 )
-# Android 15 on an Adreno 730: the format query leaves gralloc's lock with its thread.
 ANDROID_SCENARIOS = SCENARIOS + ("gralloc-probe-lock",)
 LIFECYCLE_SCENARIOS = (
     "native-replacement", "native-unavailable", "native-create-failure",
@@ -60,8 +59,6 @@ class SwapChainCapabilityTests(unittest.TestCase):
         header = patched_file(PLUME, "plume_vulkan.h", tree)
         section = swap_chain_section(source)
         cls.exe = cls.build(tree / "fixture", header, section)
-        # The surface and window-size blocks are already replaced, so the define reaches only the
-        # Android branches of the shared swap chain code.
         cls.android_exe = cls.build(tree / "fixture-android", header,
                                     "#define __ANDROID__ 1\n" + section + "\n#undef __ANDROID__")
         cls.lifecycle_exe = cls.build(tree / "fixture-lifecycle", header,
@@ -70,13 +67,11 @@ class SwapChainCapabilityTests(unittest.TestCase):
     @staticmethod
     def build(stem, header, section, defines=""):
         fixtures = ROOT / "tests/fixtures"
-        # Exercise the production caller as well as Plume's Vulkan boundary.
-        # In particular a failed acquisition does not necessarily invalidate a chain.
         present = patched_file(ROOT / "lib/rt64", "src/hle/rt64_present_queue.cpp", stem.parent / "rt64")
         acquire = method(present, "bool PresentQueue::threadAcquire(")
         acquire = acquire.replace("PresentQueue::threadAcquire", "Harness::acquire").replace("ext.swapChain", "swapChain")
         scenarios = (fixtures / "vulkan_swapchain_scenarios.cpp").read_text(encoding="utf-8")
-        scenarios = scenarios.replace("// PRODUCTION_ACQUIRE", acquire)
+        scenarios = scenarios.replace("@PRODUCTION_ACQUIRE@", acquire)
         cpp = stem.with_suffix(".cpp")
         cpp.write_text("\n".join([
             (fixtures / "vulkan_swapchain.cpp").read_text(encoding="utf-8"),
@@ -88,7 +83,6 @@ class SwapChainCapabilityTests(unittest.TestCase):
             scenarios,
         ]), encoding="utf-8")
         exe = stem.with_suffix(".exe")
-        # Undefine the platform macros so only the fixture's surface path is compiled.
         result = subprocess.run(["g++", "-std=c++17", "-U__APPLE__", str(cpp), "-o", str(exe)],
                                 capture_output=True, text=True)
         if result.returncode:

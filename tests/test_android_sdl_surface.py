@@ -34,7 +34,6 @@ CONTEXT_STEPS = ("static void android_egl_context_restore(", "static void androi
 
 
 def definition(source, signature):
-    # SDL declares each JNI callback before defining it; skip the prototypes.
     start = source.index(signature)
     while source[source.index(")", start + len(signature)) + 1:].lstrip()[0] != "{":
         start = source.index(signature, start + 1)
@@ -64,9 +63,9 @@ class SurfaceCallbackTests(unittest.TestCase):
         callbacks = patched_file(SDL, SOURCE, tree / "sdl")
         events = patched_file(SDL, EVENTS, tree / "sdl")
         fixture = (ROOT / "tests/fixtures/sdl_android_surface.c").read_text(encoding="utf-8")
-        fixture = fixture.replace("// PRODUCTION_SURFACE_CALLBACKS",
+        fixture = fixture.replace("@PRODUCTION_SURFACE_CALLBACKS@",
                                   "\n".join(definition(callbacks, signature) for signature in CALLBACKS))
-        fixture = fixture.replace("// PRODUCTION_CONTEXT_STEPS",
+        fixture = fixture.replace("@PRODUCTION_CONTEXT_STEPS@",
                                   "\n".join(definition(events, signature) for signature in CONTEXT_STEPS))
         c = tree / "fixture.c"
         c.write_text(fixture, encoding="utf-8")
@@ -108,7 +107,6 @@ class SdlPatchPreparationTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="aero-sdl-prepare-")
         self.addCleanup(temporary.cleanup)
         self.tree = Path(temporary.name) / "SDL"
-        # A shared clone leaves the developer's SDL checkout and its metadata untouched.
         self.git("clone", "-q", "--shared", "--no-checkout", str(SDL), str(self.tree))
         self.git("-C", str(self.tree), "checkout", "-q", "--detach", android.DEPS["SDL"][1])
         self.patches = series_for("android")["build-android/deps/SDL"]
@@ -117,7 +115,6 @@ class SdlPatchPreparationTests(unittest.TestCase):
         return subprocess.check_output(["git", *args], stderr=subprocess.STDOUT)
 
     def assert_series_applied(self):
-        # Removing the patches newest first must succeed only from the full series.
         for patch in reversed(self.patches):
             self.git("-C", str(self.tree), "apply", "--ignore-whitespace", "--reverse", str(patch))
         self.assertEqual(self.git("-C", str(self.tree), "diff", "HEAD"), b"")
@@ -128,7 +125,6 @@ class SdlPatchPreparationTests(unittest.TestCase):
         self.assert_series_applied()
 
     def test_checkout_prepared_before_0048_is_completed(self):
-        # Earlier builds applied only the USB receiver patch.
         usb_receiver = self.patches[0]
         self.assertTrue(usb_receiver.name.startswith("0021-"))
         self.git("-C", str(self.tree), "apply", "--ignore-whitespace", str(usb_receiver))

@@ -1,16 +1,3 @@
-// ROM-specific course visibility replacement.
-//
-// The original game registers only the current three-zone PVS window. This
-// module can enumerate the course tables and register more geometry so long
-// distance views do not pop in. The game thread owns the lists; this module
-// writes guest RDRAM through N64Recomp memory helpers and calls the game's
-// own node-registration functions.
-//
-// Full-track mode is transitional infrastructure. It depends on this ROM's
-// course tables, node arenas, allocator ceiling, byte order, and display-list
-// lifetime. A failed derivation must leave the original PVS path in place.
-// A future decompilation or named code-mod seam should replace this memory
-// surgery. See docs/reference/rom.md and docs/architecture.md.
 
 #include <cstdint>
 #include <cstdio>
@@ -24,8 +11,6 @@
 #include "aero_full_track_policy.h"
 #include "aero_log.h"
 
-// Region-specific helpers are resolved from the selected overlay table.
-// The node ABI (0xB8 stride, sentinel + 47 slots) is shared by both ROMs.
 #define register_section LOOKUP_FUNC(AERO_ADDR(0x800077B4u, 0x80007C38u))
 #define reset_sections LOOKUP_FUNC(AERO_ADDR(0x800078A8u, 0x80007D38u))
 #define rom_register_object LOOKUP_FUNC(AERO_ADDR(0x8000791Cu, 0x80007DA8u))
@@ -34,18 +19,13 @@
 
 namespace {
 
-#define TRACK_BYTE AERO_ADDR(0x8013FF9Bu, 0x8013D01Bu) // current track (s8)
-#define COURSE_ROWS AERO_ADDR(0x8008B290u, 0x8008AE40u) // course row table, stride 0x14
-#define COURSE_PTR AERO_ADDR(0x8013FF44u, 0x8013CFC4u) // -> zone-object table; 0 = no course loaded
+#define TRACK_BYTE AERO_ADDR(0x8013FF9Bu, 0x8013D01Bu)
+#define COURSE_ROWS AERO_ADDR(0x8008B290u, 0x8008AE40u)
+#define COURSE_PTR AERO_ADDR(0x8013FF44u, 0x8013CFC4u)
 
-// Node arena geometry (verified: race-init loop 0x80006590 stamps s0 = 0..0x2B20
-// step 0xB8 over each list; helper places node = list + counter*0xB8, counter
-// starting at 1 past the sentinel).
 constexpr uint32_t NODE_SIZE  = 0xB8;
-constexpr uint32_t REAL_SLOTS = 47;   // usable per-list nodes (slot 0 = sentinel)
+constexpr uint32_t REAL_SLOTS = 47;
 
-// Per-list handler tables the race-init loop passes to init_node for the three
-// zone-object lists (craft+0x5704 / +0x8224 / +0xAD44 in that order).
 constexpr uint32_t OBJ_HANDLERS[2][3] = {
     {0x80095118, 0x80095120, 0x80095128},
     {0x80092BF8, 0x80092C00, 0x80092C08},
@@ -53,25 +33,17 @@ constexpr uint32_t OBJ_HANDLERS[2][3] = {
 constexpr uint32_t OBJ_LISTS[3]    = { 0x5704, 0x8224, 0xAD44 };
 constexpr uint32_t OBJ_EMPTY[3]    = { 0x57BC, 0x82DC, 0xADFC };
 
-// Reserved RDRAM the game never touches (highest observed use 0x803C87xx of the
-// port's fixed 8 MB; this is a 4 MB-era title). Layout:
 constexpr uint32_t RES_BASE     = 0x80700000;
-constexpr uint32_t RES_COUNTERS = RES_BASE;            // 4 registration counters
-constexpr uint32_t RES_SIDE_PAD = RES_BASE + 0x20;     // absorbs helper's prev-link write
-constexpr uint32_t RES_SIDE     = RES_BASE + 0x40;     // side arenas (per craft x list)
-// Chinatown Jam registers 150 type-0/8 objects across the course. The original
-// 47 slots plus 64 side slots dropped its late decorations; 128 side slots
-// hold the complete list while retaining room for both synthetic-DL banks.
+constexpr uint32_t RES_COUNTERS = RES_BASE;
+constexpr uint32_t RES_SIDE_PAD = RES_BASE + 0x20;
+constexpr uint32_t RES_SIDE     = RES_BASE + 0x40;
 constexpr uint32_t SIDE_SLOTS   = 128;
 constexpr uint32_t MAX_CRAFTS   = 4;
 constexpr uint32_t SIDE_ARENA_BYTES = SIDE_SLOTS * NODE_SIZE;
 constexpr uint32_t RES_FAKES    = RES_SIDE + MAX_CRAFTS * 3 * SIDE_ARENA_BYTES;
-constexpr uint32_t MAX_BUCKETS  = 16;                  // fake entries, 0x28 bytes each
+constexpr uint32_t MAX_BUCKETS  = 16;
 constexpr uint32_t RES_DLS      = RES_FAKES + MAX_BUCKETS * 0x28;
 constexpr uint32_t RES_END      = 0x80800000;
-// The fake-entry + synthetic-DL region is double-banked: a course rebuild (track
-// change, save-state restore) writes the OTHER bank, so a frame already in flight
-// on the graphics thread never sees its DLs overwritten mid-walk.
 constexpr uint32_t BANK_SPAN    = (RES_END - RES_FAKES) / 2;
 
 constexpr int MAX_ZONES = 64;
@@ -81,15 +53,6 @@ enum class SectionFilter : uint8_t {
     PvsGatedOnly,
 };
 
-// Debug bisection knobs. They are kept for repeatable renderer investigations;
-// remove them only after per-zone regression coverage replaces their purpose.
-// Unset = feature default:
-//   AERO_FT_SECTIONS=0 / AERO_FT_OBJECTS=0  -> windowed path for that registrar only
-//   AERO_FT_ZONE_MASK=<hex u64>             -> full-track includes only zones whose
-//                                              bit is set (sections AND objects)
-//   AERO_FT_TRACE=1                         -> one-shot stderr progress during
-//                                              course rebuild (event-driven, not
-//                                              periodic — gfx-thread safe)
 bool is_env_knob_enabled(const char* name) {
     const char* v = std::getenv(name);
     return v == nullptr || v[0] == '\0' || !(v[0] == '0' && v[1] == '\0');
@@ -112,7 +75,6 @@ void     whu(uint8_t* rdram, uint32_t a, uint16_t v) { MEM_HU(0, A(a)) = v; }
 int8_t   rb(uint8_t* rdram, uint32_t a)  { return MEM_B(0, A(a)); }
 uint8_t  rbu(uint8_t* rdram, uint32_t a) { return MEM_BU(0, A(a)); }
 
-// Plausible game pointer: KSEG0, word-aligned, below the reserved region.
 bool vptr(uint32_t v) {
     return (v & 0xFF000003u) == 0x80000000u && (v & 0x00FFFFFFu) < (RES_BASE & 0x00FFFFFFu);
 }
@@ -139,8 +101,8 @@ struct CourseKey {
 
 struct Bucket {
     uint16_t hw4 = 0, hw6 = 0;
-    int list = 0;             // 0 -> craft+0xC4, 1 -> craft+0x2BE4
-    uint32_t fake_entry = 0;  // 0x28-byte entry in reserved RDRAM
+    int list = 0;
+    uint32_t fake_entry = 0;
     std::vector<uint32_t> dls;
 };
 
@@ -148,11 +110,8 @@ struct BuiltCourse {
     CourseKey key;
     bool valid = false;
     int zones = 0;
-    // The visibility closure can contain holes (Chinatown omits zones 6..9).
-    // Keep its IDs as well as its size so both registrars visit the same zones.
     uint8_t zone_ids[MAX_ZONES] = {};
     std::vector<Bucket> buckets;
-    // Craft registry for side arenas (2P+ have separate list chains).
     uint32_t crafts[MAX_CRAFTS] = {};
     int n_crafts = 0;
     bool side_inited[MAX_CRAFTS][3] = {};
@@ -161,11 +120,7 @@ struct BuiltCourse {
 
 BuiltCourse g_course;
 
-// --- zone enumeration ---------------------------------------------------------------
 
-// Primary: the section-group table (row[+0x10]) is laid out immediately before the
-// zone-object table (row[2]) in the loaded course blob, so the gap is the zone count.
-// Every entry of both tables must look sane or we reject the derivation.
 int zone_count_adjacent(uint8_t* rdram, const CourseKey& k) {
     if (k.zoneobj <= k.dlgroups) return -1;
     uint32_t gap = k.zoneobj - k.dlgroups;
@@ -181,8 +136,6 @@ int zone_count_adjacent(uint8_t* rdram, const CourseKey& k) {
     return (int)n;
 }
 
-// Fallback: closure over the game's own visibility graph, seeded from the craft's
-// current zone. Only zone ids the game itself could ever dereference.
 int zone_closure(uint8_t* rdram, const CourseKey& k, uint8_t seed, uint8_t* out) {
     bool seen[256] = {};
     uint8_t stack[256];
@@ -200,16 +153,14 @@ int zone_closure(uint8_t* rdram, const CourseKey& k, uint8_t seed, uint8_t* out)
     return n;
 }
 
-// --- synthetic section DLs ------------------------------------------------------------
 
 int bucket_list_for(uint16_t hw4) {
     uint16_t t = hw4 & 0xF;
-    if (t == 0 || t == 8) return 0;   // -> craft+0xC4
-    if (t == 1) return 1;             // -> craft+0x2BE4
-    return -1;                        // skipped by the original too
+    if (t == 0 || t == 8) return 0;
+    if (t == 1) return 1;
+    return -1;
 }
 
-// Build (or rebuild) the synthetic DLs + fake entries for the current course.
 bool build_course(uint8_t* rdram, const CourseKey& k) {
     const bool trace = std::getenv("AERO_FT_TRACE") != nullptr;
     if (trace) { AERO_LOG_INFO("ft", "build_course enter track=%d\n", k.track); std::fflush(stderr); }
@@ -221,8 +172,6 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
     if (zones > 0) {
         for (int z = 0; z < zones; z++) zone_ids[z] = (uint8_t)z;
     } else {
-        // Adjacency layout not confirmed on this course: fall back to the visibility
-        // closure from zone 0 (tracks loop, so the graph is connected in practice).
         zones = zone_closure(rdram, k, rbu(rdram, k.map), zone_ids);
         AERO_LOG_WARN("fulltrack", "table-adjacency derivation failed; visibility"
                              " closure found %d zones\n", zones);
@@ -231,7 +180,6 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
     g_course.zones = zones;
     if (trace) { AERO_LOG_INFO("ft", "zones=%d\n", zones); std::fflush(stderr); }
 
-    // Collect section pairs into (hw4, hw6) buckets.
     int total = 0;
     for (int zi = 0; zi < zones; zi++) {
         if (!zone_enabled(zone_ids[zi])) continue;
@@ -244,11 +192,6 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
             uint16_t hw4 = rhu(rdram, e + 4), hw6 = rhu(rdram, e + 6);
             int list = bucket_list_for(hw4);
             if (list < 0 || !vptr(dl)) continue;
-            // Enclosed-shell geometry the artists rely on the PVS to hide stays
-            // on the original visibility window instead of being merged into an
-            // always-drawn bucket. This is normally hw4 bit 0x10; the policy also
-            // records verified unflagged authoring exceptions (including their
-            // display-list addresses so a table reorder cannot retarget a rule).
             if (aero::full_track::pvs_gated_section(
                     static_cast<uint8_t>(k.track), zone_ids[zi], dl, hw4)) continue;
             Bucket* b = nullptr;
@@ -268,10 +211,6 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
     }
 
     if (trace) { AERO_LOG_INFO("ft", "collected %d DLs, %zu buckets\n", total, g_course.buckets.size()); std::fflush(stderr); }
-    // Emit one synthetic DL + one fake 8-byte-compatible entry per bucket, into
-    // the bank the in-flight frame is NOT using. First build_course (boot, with
-    // bank 0 sitting uninitialised in RDRAM) picks bank 1 so the boot frame's
-    // reads stay on an empty region; subsequent rebuilds toggle 1 <-> 0.
     static bool s_first = true;
     static int s_bank = 1;
     int bank = s_first ? s_bank : (s_bank ^= 1, s_bank);
@@ -291,17 +230,16 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
         }
         uint32_t dl = dlcur;
         for (uint32_t d : b.dls) {
-            ww(rdram, dlcur, 0x06000000u);      // gsSPDisplayList (push)
+            ww(rdram, dlcur, 0x06000000u);
             ww(rdram, dlcur + 4, d);
             dlcur += 8;
         }
-        ww(rdram, dlcur, 0xB8000000u);          // gsSPEndDisplayList
+        ww(rdram, dlcur, 0xB8000000u);
         ww(rdram, dlcur + 4, 0);
         dlcur += 8;
-        ww(rdram, fake, dl);                     // entry word0 = synthetic DL
+        ww(rdram, fake, dl);
         whu(rdram, fake + 4, b.hw4);
         whu(rdram, fake + 6, b.hw6);
-        // callback (+0x20) and hw26 (+0x26) stay zero: no init, default pass byte.
     }
 
     g_course.valid = true;
@@ -334,14 +272,11 @@ bool ensure_course(uint8_t* rdram) {
     return build_course(rdram, k);
 }
 
-// --- side arena for zone-object overflow ----------------------------------------------
 
 int craft_slot(uint32_t craft) {
     for (int i = 0; i < g_course.n_crafts; i++)
         if (g_course.crafts[i] == craft) return i;
     if (g_course.n_crafts >= (int)MAX_CRAFTS) {
-        // Registry full of crafts from an earlier race on the same course -- only
-        // live crafts call the registrars, so restart it rather than dropping spills.
         g_course.n_crafts = 0;
         for (auto& row : g_course.side_inited)
             for (bool& b : row) b = false;
@@ -358,8 +293,6 @@ void ensure_side_init(uint8_t* rdram, recomp_context* ctx, int cslot, int list) 
     if (g_course.side_inited[cslot][list]) return;
     uint32_t base = side_base(cslot, list);
     for (uint32_t s = 0; s < SIDE_SLOTS; s++) {
-        // Same one-time init the race-init loop applies to the real arena slots:
-        // node+0 = per-list handler table, node+0xA8 = 0, then the reset helper.
         ctx->r4 = A(base + s * NODE_SIZE);
         ctx->r5 = A(OBJ_HANDLERS[AERO_IS_JP][list]);
         init_node(rdram, ctx);
@@ -367,10 +300,6 @@ void ensure_side_init(uint8_t* rdram, recomp_context* ctx, int cslot, int list) 
     g_course.side_inited[cslot][list] = true;
 }
 
-// Register the section-DL entries from the 3-zone PVS window into the craft's
-// section lists. With SectionFilter::All the loop emits every entry exactly as
-// the original ROM did; with SectionFilter::PvsGatedOnly it emits only the
-// enclosed-shell pieces the full-track enhancement keeps on the faithful window.
 void register_pvs_sections(uint8_t* rdram, recomp_context* ctx,
                            uint32_t craft, const CourseKey& k,
                            uint8_t zone, uint32_t c0, uint32_t c1,
@@ -396,18 +325,16 @@ void register_pvs_sections(uint8_t* rdram, recomp_context* ctx,
     }
 }
 
-// Register one zone-object entry into list `li` of `craft`, spilling past the real
-// 47-slot arena into the side arena (chain-linked; the walker follows node+0xA4).
 void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t craft, int cslot,
                      int li, uint32_t counter_addr, uint32_t entry) {
     uint32_t list = craft + OBJ_LISTS[li];
-    uint32_t cnt = rw(rdram, counter_addr);   // helper places node = a1 + cnt*NODE_SIZE
+    uint32_t cnt = rw(rdram, counter_addr);
     if (cnt <= REAL_SLOTS) {
         call3(rdram, ctx, rom_register_object, counter_addr, list, entry);
         return;
     }
-    if (cslot < 0) return;                    // >4 crafts: never expected; drop quietly
-    uint32_t s = cnt - (REAL_SLOTS + 1);      // side slot index
+    if (cslot < 0) return;
+    uint32_t s = cnt - (REAL_SLOTS + 1);
     if (s >= SIDE_SLOTS) {
         if (!g_course.warned_side_overflow) {
             g_course.warned_side_overflow = true;
@@ -418,9 +345,6 @@ void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t craft, int cs
     }
     ensure_side_init(rdram, ctx, cslot, li);
     uint32_t node = side_base(cslot, li) + s * NODE_SIZE;
-    // a1 chosen so the helper's `a1 + cnt*NODE_SIZE` lands on our side node. Its
-    // prev-link write (*(node-0x14) = node) hits the previous side node's +0xA4 --
-    // or, for the first side node, the RES_SIDE_PAD scratch -- so splice manually.
     call3(rdram, ctx, rom_register_object, counter_addr, node - cnt * NODE_SIZE, entry);
     if (s == 0) {
         uint32_t last_real = list + REAL_SLOTS * NODE_SIZE;
@@ -428,13 +352,9 @@ void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t craft, int cs
     }
 }
 
-} // namespace
+}
 
-// --- the two registrars (ABI-compatible with the ROM functions they replace) ----------
 
-// ROM 0x80007150: track-ribbon sections -> lists craft+0xC4 (types 0/8) and
-// craft+0x2BE4 (type 1). Counters start at 0; a list left at 0 gets the
-// reset_sections "left empty" tail. Returns the number of registered nodes.
 extern "C" void aeroRegisterTrackSections(uint8_t* rdram, recomp_context* ctx) {
     uint32_t self = (uint32_t)ctx->r4;
     uint32_t craft = rw(rdram, self + 8);
@@ -450,17 +370,12 @@ extern "C" void aeroRegisterTrackSections(uint8_t* rdram, recomp_context* ctx) {
                   b.list == 0 ? c0 : c1,
                   craft + (b.list == 0 ? 0xC4 : 0x2BE4),
                   b.fake_entry);
-        // PVS-hidden shell entries (skipped by build_course) are registered exactly
-        // as the original does: per entry, only from the craft's 3-zone visibility
-        // row, so sealed corridor caps and equivalent authoring exceptions cannot
-        // occlude the track.
         CourseKey k = read_key(rdram);
         uint32_t sect = rhu(rdram, craft + 4);
         uint8_t zone = rbu(rdram, k.map + sect);
         register_pvs_sections(rdram, ctx, craft, k, zone, c0, c1,
                               SectionFilter::PvsGatedOnly);
     } else {
-        // Faithful transcription of the original 3-zone visibility window.
         CourseKey k = read_key(rdram);
         uint32_t sect = rhu(rdram, craft + 4);
         uint8_t zone = rbu(rdram, k.map + sect);
@@ -474,22 +389,18 @@ extern "C" void aeroRegisterTrackSections(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = A(n0 + n1);
 }
 
-// ROM 0x80007310: landmark zone objects -> lists craft+0x5704 (types 0/8),
-// craft+0x8224 (types 2/4), craft+0xAD44 (type 1); types 3/5/6/7 skipped.
-// Counters start at 1 (slot 0 is the sentinel); a list left at 1 gets the
-// reset_node tail on its first node. Returns the counter sum.
 extern "C" void aeroRegisterZoneObjects(uint8_t* rdram, recomp_context* ctx) {
     uint32_t self = (uint32_t)ctx->r4;
-    if (rw(rdram, COURSE_PTR) == 0) {   // original guard: no course loaded
+    if (rw(rdram, COURSE_PTR) == 0) {
         ctx->r2 = 0;
         return;
     }
     uint32_t craft = rw(rdram, self + 8);
     uint32_t table = rw(rdram, COURSE_PTR);
     uint32_t cA = RES_COUNTERS + 8, cB = RES_COUNTERS + 12, cC = RES_COUNTERS + 16;
-    ww(rdram, cA, 1);   // -> +0x5704
-    ww(rdram, cB, 1);   // -> +0x8224
-    ww(rdram, cC, 1);   // -> +0xAD44
+    ww(rdram, cA, 1);
+    ww(rdram, cB, 1);
+    ww(rdram, cC, 1);
 
     static const bool dbg_objects = is_env_knob_enabled("AERO_FT_OBJECTS");
     bool full = aero::config::full_track() && dbg_objects && ensure_course(rdram);

@@ -87,7 +87,6 @@ class GeneratedConsistencyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "scripts").mkdir()
-            # A stand-in generator lets this filesystem contract run without ROM data.
             (root / "scripts/gen_syms_toml.py").write_text(
                 "import argparse\nfrom pathlib import Path\n"
                 "p=argparse.ArgumentParser()\np.add_argument('--region')\np.add_argument('--rom')\n"

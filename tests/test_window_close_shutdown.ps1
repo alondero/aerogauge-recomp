@@ -1,22 +1,3 @@
-<#
-.SYNOPSIS
-    Regression test: closing the RT64 game window must shut down without a native crash.
-
-.DESCRIPTION
-    Drives the player-facing quit path exactly: launches the real windowed binary,
-    posts WM_CLOSE to the SDL window, and waits for the coordinated shutdown to
-    finish. The headless coordinated-shutdown test does not exercise RT64, the
-    SDL window, controller teardown, or the audio device.
-
-    Asserts that the close was consumed, the guest threads joined, the boot
-    summary was reached, and the process exited with status 0. Requires an
-    interactive Windows desktop, the ROM, and the built executable; exits 77
-    when the window cannot be created.
-
-.EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File tests/test_window_close_shutdown.ps1 `
-        -Exe build/aerogauge_modern.exe -RepoRoot .
-#>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Exe,

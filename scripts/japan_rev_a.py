@@ -64,14 +64,11 @@ INDIRECT_STARTS = [0x80002164, 0x8000E480, 0x8000A390, 0x8000E540,
     0x8000819C, 0x8000843C, 0x8000D850, 0x80019920, 0x8005CED4]
 
 
-# (function entry, instruction boundary, expected instruction, native call).
-# Reviewed from Rev A disassembly. Guards reject stale boundaries.
 HOOKS = [
     (0x800165FC, 0x800165FC, 0x3C038014, 'extern void aero_warp_tick(uint8_t*, recomp_context*); aero_warp_tick(rdram, ctx);'),
     (0x800165FC, 0x80016600, 0x2463D000, 'extern void aero_savestate_tick(uint8_t*, recomp_context*); aero_savestate_tick(rdram, ctx);'),
     (0x80022E38, 0x80022E38, 0x27BDFF80, 'extern void aero_ws_hud_scan_begin(uint8_t*, recomp_context*); aero_ws_hud_scan_begin(rdram, ctx);'),
     (0x80022E38, 0x800230C8, 0x8FB00018, 'extern void aero_ws_hud_frame_end(uint8_t*, recomp_context*); aero_ws_hud_frame_end(rdram, ctx);'),
-    # Whole-entry race-intro replacements. Keep the indirect callback registered.
     (0x8000DDA0, None, None, 'extern void aero_intro_draw_ticker(uint8_t*, recomp_context*); aero_intro_draw_ticker(rdram, ctx); return;'),
     (0x8000E144, None, None, 'extern void aero_intro_draw_banner(uint8_t*, recomp_context*); aero_intro_draw_banner(rdram, ctx); return;'),
     (0x80019C94, None, None, 'extern void aero_intro_draw_overlays(uint8_t*, recomp_context*); aero_intro_draw_overlays(rdram, ctx); return;'),
@@ -92,7 +89,6 @@ HOOKS = [
     (0x80058308, 0x80058D30, 0x44802000, 'extern void aero_cheat_damage(uint8_t*, recomp_context*); aero_cheat_damage(rdram, ctx);'),
     (0x8001D720, 0x8001D900, 0x0000A025, 'extern void aero_cheat_standings(uint8_t*, recomp_context*); aero_cheat_standings(rdram, ctx);'),
     (0x800165FC, None, None, 'extern void aero_haptics_frame(uint8_t*, recomp_context*); aero_haptics_frame(rdram, ctx);'),
-    # __scSchedule: doAudio load 0x80065C04, audio head 0x80065C0C, clear 0x80065C50.
     (0x80065BE8, 0x80065BE8, 0x27BDFFF8, 'extern void aero_audio_sched_schedule(uint8_t*, recomp_context*); aero_audio_sched_schedule(rdram, ctx);'),
 ]
 

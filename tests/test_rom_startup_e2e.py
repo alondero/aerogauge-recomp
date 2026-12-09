@@ -40,7 +40,7 @@ def check(exe, usa, japan=None, unsupported_japan=None):
     assert len(usa_data) == 8 * 1024 * 1024 and usa_data[:4] == bytes.fromhex("80371240")
     with tempfile.TemporaryDirectory(prefix="aero-rom-startup-") as directory:
         root = Path(directory)
-        run(exe, root)  # headless with no import must fail without a dialog
+        run(exe, root)
         for size in (0, 4, 64, len(usa_data) + 4):
             path = root / "bad.rom"
             path.write_bytes(bytes(size))
@@ -57,9 +57,8 @@ def check(exe, usa, japan=None, unsupported_japan=None):
             assert (root / "aerogauge.us.z64").read_bytes() == usa_data
             path.unlink()
             cached_time = (root / "aerogauge.us.z64").stat().st_mtime_ns
-            run(exe, root, region="USA")  # source was removed; cached import must work
+            run(exe, root, region="USA")
             assert (root / "aerogauge.us.z64").stat().st_mtime_ns == cached_time
-            # An explicit bad argument must not start the valid cached USA copy.
             run(exe, root, root / "missing.rom")
 
         assert not (root / "cwd" / "aerogauge.us.z64").exists()
@@ -74,12 +73,10 @@ def check(exe, usa, japan=None, unsupported_japan=None):
         bad_external = root / "bad-external.rom"
         bad_external.write_bytes(corrupt)
         run(exe, root, bad_external)
-        assert cache.read_bytes() == usa_data  # rejected input preserves a valid import
+        assert cache.read_bytes() == usa_data
         cache.write_bytes(corrupt)
-        run(exe, root)  # same header/size, wrong hash
-        assert not cache.exists()  # runtime removes an invalid normalized cache
-        # Cache destination is unwritable as a file. Validation must not claim
-        # success simply because librecomp's select_rom ignores write failures.
+        run(exe, root)
+        assert not cache.exists()
         cache.mkdir()
         run(exe, root, usa)
         cache.rmdir()
@@ -91,13 +88,11 @@ def check(exe, usa, japan=None, unsupported_japan=None):
             run(exe, root, jp_source, "Japan Rev A")
             jp_source.unlink()
             run(exe, root, region="Japan Rev A")
-            # A local USA ROM wins over cached Japan.
             local_us = root / "cwd" / "AeroGauge (USA).n64"
             local_us.write_bytes(bytes(byte for word in zip(usa_data[3::4], usa_data[2::4],
                                                            usa_data[1::4], usa_data[0::4]) for byte in word))
             run(exe, root, region="USA")
             local_us.unlink()
-            # A local Japan ROM wins over a cached USA ROM.
             local_jp = root / "cwd" / "AeroGauge (Japan) (Rev A).v64"
             local_jp.write_bytes(bytes(byte for word in zip(jp_data[1::2], jp_data[0::2]) for byte in word))
             run(exe, root, region="Japan Rev A")
@@ -106,8 +101,6 @@ def check(exe, usa, japan=None, unsupported_japan=None):
             assert "This build requires" in run(exe, root, unsupported_japan)
             assert cache.read_bytes() == usa_data
             assert not (root / "aerogauge.jp.rev_a.z64").exists()
-            # USA-only startup ignores local Japanese filenames, preserving the
-            # supported cached USA selection rather than attempting Japan.
             (root / "AeroGauge (Japan) (Rev A).z64").write_bytes(unsupported_japan.read_bytes())
             run(exe, root, region="USA")
     print("PASS: real startup validation, byte orders, cache reuse, explicit precedence and cache-write failure")

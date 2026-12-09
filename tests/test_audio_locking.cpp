@@ -1,5 +1,3 @@
-// Hold slow SDL operations at a recording boundary. AI feedback and lifecycle
-// publication must remain available while open, conversion or close is stalled.
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <atomic>

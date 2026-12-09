@@ -1,15 +1,3 @@
-// Compiled with Plume's real VulkanSwapChain declaration and implementation
-// appended by tests/test_vulkan_swapchain.py. Only the window-system surface
-// block and getWindowSize are replaced; everything else is production code.
-//
-// The Vulkan boundary enforces the VkSwapchainCreateInfoKHR contract against
-// the reported surface capabilities and models the Android loader's surface
-// ownership: one active chain per surface, oldSwapchain is retired even when
-// creation fails, and a retired chain cannot be replaced again or acquired from.
-// Its queue-idle teardown model checks the backend's compatibility fallback;
-// unextended Vulkan does not formally guarantee WSI completion from queue idle.
-// It can also model the gralloc lock seen on an Android 15 Adreno 730 (#329):
-// the format query's buffer probes leave it owned by the querying thread.
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -150,7 +138,6 @@ struct VkAndroidSurfaceCreateInfoKHR {
 };
 using Uint64 = uint64_t;
 
-// Recording driver state.
 namespace driver {
     enum class State { Live, Retired, Destroyed };
     struct Chain {
@@ -223,7 +210,6 @@ namespace driver {
         caps.maxImageArrayLayers = 1;
         caps.supportedTransforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR;
         caps.currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-        // The Android loader reports inherit only and this usage set.
         caps.supportedCompositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
         caps.supportedUsageFlags = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
             VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
@@ -244,7 +230,6 @@ VkResult vkGetPhysicalDeviceSurfaceSupportKHR(VkPhysicalDevice, uint32_t, VkSurf
 VkResult vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR *caps) {
     if (!driver::surfaceAlive || (surface == VK_NULL_HANDLE)) driver::violation("capability query on a dead surface");
     if (driver::capsResult != VK_SUCCESS) {
-        // The output is undefined on failure; make reliance on it visible.
         memset(caps, 0, sizeof(*caps));
         return driver::capsResult;
     }
@@ -280,20 +265,17 @@ VkResult vkCreateSwapchainKHR(VkDevice, const VkSwapchainCreateInfoKHR *info, co
     using namespace driver;
     attempts.push_back(*info);
     if (surfaceGeneration != nativeGeneration) return VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
-    // Dequeuing the chain's buffers takes gralloc's lock. The device blocks forever here.
     if (grallocLocked && (grallocOwner != std::this_thread::get_id())) {
         violation("vkCreateSwapchainKHR waits for a gralloc lock held by the thread that queried surface formats");
         return VK_ERROR_SURFACE_LOST_KHR;
     }
 
-    // Android: CreateSwapchainKHR refuses an oldSwapchain other than the surface's active chain.
     if (info->oldSwapchain != activeChain) {
         violation("oldSwapchain %llu is not the surface's active chain %llu",
             (unsigned long long)info->oldSwapchain, (unsigned long long)activeChain);
         return VK_ERROR_NATIVE_WINDOW_IN_USE_KHR;
     }
 
-    // oldSwapchain is retired even if creation fails.
     if (info->oldSwapchain != VK_NULL_HANDLE) {
         find(info->oldSwapchain)->state = State::Retired;
         activeChain = VK_NULL_HANDLE;
@@ -392,7 +374,6 @@ VkResult vkQueueWaitIdle(VkQueue) {
 
 VkResult vkWaitForPresentKHR(VkDevice, VkSwapchainKHR, uint64_t, uint64_t) { return VK_SUCCESS; }
 
-// Android's loader dereferences the handle without checking it.
 VkResult vkGetRefreshCycleDurationGOOGLE(VkDevice, VkSwapchainKHR handle, VkRefreshCycleDurationGOOGLE *cycle) {
     ++driver::refreshQueries;
     driver::Chain *chain = driver::find(handle);
