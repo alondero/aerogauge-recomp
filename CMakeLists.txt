@@ -285,6 +285,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             tests.test_android_activity_lifecycle)
     set_tests_properties(renderer_platform_regressions PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 180)
+    add_test(NAME android_launcher
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_android_launcher)
+    set_tests_properties(android_launcher PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
     add_test(NAME runtime_idle_waits
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_runtime_idle_waits)
     set_tests_properties(runtime_idle_waits PROPERTIES

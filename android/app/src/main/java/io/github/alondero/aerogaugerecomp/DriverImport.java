@@ -71,6 +71,8 @@ final class DriverImport {
         catch (Exception ignored) { return "System GPU driver"; }
     }
 
+    static boolean imported(Context context) { return selection(context).isFile(); }
+
     static void useSystem(Context context) throws Exception {
         try (DriverLock lock = new DriverLock(context)) {
             Files.deleteIfExists(selection(context).toPath());
