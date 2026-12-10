@@ -1,70 +1,73 @@
-From: AeroGauge Contributors <noreply@example.com>
-Subject: [PATCH] recompui: touch gestures for the RmlUi menus
-
-SDL already turns the first finger into mouse events, so a tap clicks. This
-adds what a mouse does not need: a vertical drag scrolls the nearest
-vertically scrollable container without clicking the row it started on, a
-quick release flings, presses on draggable elements keep RmlUi's drag, lifting
-the finger clears hover, and focused text fields ask SDL for the on-screen
-keyboard where SDL reports one. Only SDL_TOUCH_MOUSEID events take the new
-path. Adapted from the Automobili Lamborghini port's patch 0068 onto the
-AeroGauge RecompFrontend series; the gesture header is unchanged.
 diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
-index 45eec02..b5a5229 100644
+index 45eec02..e97cd58 100644
 --- a/recompui/src/base/ui_state.cpp
 +++ b/recompui/src/base/ui_state.cpp
-@@ -4,6 +4,7 @@
- #else
- #include <SDL2/SDL_video.h>
- #endif
-+#include <algorithm>
- #include <chrono>
- 
- #include "rt64_render_hooks.h"
-@@ -12,6 +13,7 @@
+@@ -12,6 +12,7 @@
  
  #include "RmlUi/Core.h"
  #include "RmlUi/Debugger.h"
-+#include "core/ui_touch_scroll.h"
++#include "core/ui_touch_events.h"
  #include "RmlUi/Core/RenderInterfaceCompatibility.h"
  #include "RmlUi/../../Source/Core/Elements/ElementLabel.h"
  #include "RmlUi_Platform_SDL.h"
-@@ -206,6 +208,60 @@ struct ContextDetails {
-     Rml::ElementDocument* document;
- };
+@@ -217,6 +218,7 @@ public:
+     bool await_stick_return_y = false;
+     int last_active_mouse_position[2] = {0, 0};
+     std::unique_ptr<SystemInterface_SDL> system_interface;
++    recompui::detail::TouchScroll touch_scroll;
+     recompui::RmlRenderInterface_RT64 render_interface;
+     Rml::Context* context;
+     recompui::UiEventListenerInstancer event_listener_instancer;
+@@ -701,6 +703,11 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
+         }
  
-+// Shows the platform's on-screen keyboard while an RmlUi text field has focus.
-+// RmlUi asks for it once on focus and once on blur. Platforms without a screen
-+// keyboard (desktop) keep SDL's default text input state untouched.
-+class TouchSystemInterface : public SystemInterface_SDL {
-+public:
-+    void SetKeyboardWindow(SDL_Window* new_window) { keyboard_window = new_window; }
+         if (!all_input_is_disabled) {
++            if (recompui::detail::route_touch_event(ui_state->touch_scroll, ui_state->context,
++                                                    context_capturing_mouse, cur_event)) {
++                continue;
++            }
 +
-+    void ActivateKeyboard(Rml::Vector2f caret_position, float line_height) override {
-+        if (!SDL_HasScreenKeyboardSupport()) {
-+            return;
-+        }
-+        SDL_Rect rect{ int(caret_position.x), int(caret_position.y), 1, std::max(1, int(line_height)) };
-+        SDL_SetTextInputRect(&rect);
-+        if (keyboard_window == nullptr || !SDL_IsScreenKeyboardShown(keyboard_window)) {
-+            SDL_StartTextInput();
-+        }
-+    }
+             bool is_mouse_input = false;
+             // Implement some additional behavior for specific events on top of what RmlUi normally does with them.
+             switch (cur_event.type) {
+@@ -903,6 +910,8 @@ void deinit_hook() {
+ 
+     std::lock_guard lock {ui_state_mutex};
+     Rml::Debugger::Shutdown();
++    // Drop the gesture's element observer while RmlUi still owns its pool.
++    ui_state->touch_scroll.reset();
+     Rml::Shutdown();
+     ui_state->unload();
+     ui_state.reset();
+diff --git a/recompui/src/core/ui_touch_events.h b/recompui/src/core/ui_touch_events.h
+new file mode 100644
+index 0000000..6a9d8ab
+--- /dev/null
++++ b/recompui/src/core/ui_touch_events.h
+@@ -0,0 +1,59 @@
++#pragma once
 +
-+    void DeactivateKeyboard() override {
-+        if (!SDL_HasScreenKeyboardSupport()) {
-+            return;
-+        }
-+        SDL_StopTextInput();
-+    }
++#ifdef _WIN32
++#include <SDL_events.h>
++#include <SDL_mouse.h>
++#include <SDL_touch.h>
++#else
++#include <SDL2/SDL_events.h>
++#include <SDL2/SDL_mouse.h>
++#include <SDL2/SDL_touch.h>
++#endif
 +
-+private:
-+    SDL_Window* keyboard_window = nullptr;
-+};
++#include "RmlUi/Core.h"
++#include "core/ui_touch_scroll.h"
++
++namespace recompui::detail {
 +
 +// Feeds SDL's touch-synthesized mouse events to the menu touch gestures.
-+// Returns true when RmlUi must not see the event.
-+static bool process_touch_event(recompui::detail::TouchScroll& touch, Rml::Context* context, const SDL_Event& event) {
++// Mouse events from a real mouse (any `which` other than SDL_TOUCH_MOUSEID)
++// are ignored. SDL_FINGERUP is not tied to a mouse id; TouchScroll ignores it
++// while its own finger is still pressed. Returns true when RmlUi must not see
++// the event.
++inline bool process_touch_event(TouchScroll& touch, Rml::Context* context, const SDL_Event& event) {
 +    switch (event.type) {
 +    case SDL_MOUSEBUTTONDOWN:
 +        if (event.button.which == SDL_TOUCH_MOUSEID && event.button.button == SDL_BUTTON_LEFT) {
@@ -87,53 +90,20 @@ index 45eec02..b5a5229 100644
 +    }
 +}
 +
- class UIState {
-     bool mouse_is_active_changed = false;
-     std::vector<ContextDetails> shown_contexts{};
-@@ -216,7 +272,8 @@ public:
-     bool await_stick_return_x = false;
-     bool await_stick_return_y = false;
-     int last_active_mouse_position[2] = {0, 0};
--    std::unique_ptr<SystemInterface_SDL> system_interface;
-+    std::unique_ptr<TouchSystemInterface> system_interface;
-+    recompui::detail::TouchScroll touch_scroll;
-     recompui::RmlRenderInterface_RT64 render_interface;
-     Rml::Context* context;
-     recompui::UiEventListenerInstancer event_listener_instancer;
-@@ -228,8 +285,9 @@ public:
- 
-     UIState(SDL_Window* window, plume::RenderInterface* interface, plume::RenderDevice* device) {
- 
--        system_interface = std::make_unique<SystemInterface_SDL>();
-+        system_interface = std::make_unique<TouchSystemInterface>();
-         system_interface->SetWindow(window);
-+        system_interface->SetKeyboardWindow(window);
-         render_interface.init(interface, device);
- 
-         Rml::SetSystemInterface(system_interface.get());
-@@ -701,6 +759,13 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
-         }
- 
-         if (!all_input_is_disabled) {
-+            if (!context_capturing_mouse) {
-+                ui_state->touch_scroll.reset();
-+            }
-+            else if (process_touch_event(ui_state->touch_scroll, ui_state->context, cur_event)) {
-+                continue;
-+            }
++// The frontend event loop's touch step, called for each event before RmlUi
++// sees it. A context that is not capturing the mouse ends any gesture in
++// progress and leaves the event alone. Returns true when RmlUi must not see
++// the event.
++inline bool route_touch_event(TouchScroll& touch, Rml::Context* context, bool context_capturing_mouse,
++                              const SDL_Event& event) {
++    if (!context_capturing_mouse) {
++        touch.reset();
++        return false;
++    }
++    return process_touch_event(touch, context, event);
++}
 +
-             bool is_mouse_input = false;
-             // Implement some additional behavior for specific events on top of what RmlUi normally does with them.
-             switch (cur_event.type) {
-@@ -903,6 +968,8 @@ void deinit_hook() {
- 
-     std::lock_guard lock {ui_state_mutex};
-     Rml::Debugger::Shutdown();
-+    // Drop the gesture's element observer while RmlUi still owns its pool.
-+    ui_state->touch_scroll.reset();
-     Rml::Shutdown();
-     ui_state->unload();
-     ui_state.reset();
++} // namespace recompui::detail
 diff --git a/recompui/src/core/ui_touch_scroll.h b/recompui/src/core/ui_touch_scroll.h
 new file mode 100644
 index 0000000..e76b838

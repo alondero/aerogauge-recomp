@@ -14,6 +14,8 @@ on:
       - "src/main.cpp"
       - "tests/test_cold_configure.py"
       - "tests/test_cold_configure_contracts.py"
+      - "tests/test_frontend_*.cpp"
+      - "src/aero_menu.cpp"
   pull_request:
     paths:
       - ".github/workflows/build-contracts.yml"
@@ -27,6 +29,8 @@ on:
       - "src/main.cpp"
       - "tests/test_cold_configure.py"
       - "tests/test_cold_configure_contracts.py"
+      - "tests/test_frontend_*.cpp"
+      - "src/aero_menu.cpp"
 
 permissions:
   contents: read
@@ -67,3 +71,19 @@ jobs:
 
       - name: Check cold target graph and region compile variants
         run: python3 -B tests/test_cold_configure.py build/cold
+
+      - name: Build the patched frontend and run its host tests
+        # test_frontend_navigation links recompui, so this compiles the patched
+        # ui_state.cpp; the touch and screen keyboard tests drive the patched
+        # dispatch and keyboard headers; aero_menu.cpp is the port's
+        # SDL-main-thread call into the keyboard patch.
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          cmake --build build/cold --parallel 4 --target \
+            test_frontend_navigation test_frontend_touch_scroll test_frontend_screen_keyboard
+          ninja -C build/cold CMakeFiles/aerogauge_modern.dir/src/aero_menu.cpp.o
+          ctest --test-dir build/cold \
+            -R '^frontend_(navigation_.*|touch_scroll|screen_keyboard)$' \
+            --output-on-failure --no-tests=error

@@ -6,7 +6,9 @@ Every push and pull request runs workflow linting, documentation and whitespace
 checks, the shared patch inventory and application tests, generated-file guard
 and consistency tests, Android build-script checks, host-test registration
 checks, and the explanatory-comment ratchet. Build-system changes also
-configure the full target graph without ROM output on x64 and ARM64 Linux;
+configure the full target graph without ROM output on x64 and ARM64 Linux,
+then build the patched RecompFrontend and run the `frontend_navigation_*`,
+`frontend_touch_scroll` and `frontend_screen_keyboard` tests;
 lifecycle and dependency-patch changes run the renderer/platform contract
 suite with skips treated as failures. These checks also run for changes
 confined to tests or build scripts.
@@ -351,7 +353,8 @@ The current CMake file registers these tests:
 | frontend_navigation_rebuild | Host | Real RecompFrontend/RmlUi events after replacing a focused container's descendants; no ROM or graphics device |
 | frontend_navigation_grid | Host | Real RecompFrontend/RmlUi grid navigation to and from a focusable empty row; no ROM or graphics device |
 | frontend_navigation_removal | Host | Real RecompFrontend/RmlUi navigation after removing direct and flattened descendants; no ROM or graphics device |
-| frontend_touch_scroll | Host | Patch 0068's menu touch gesture over a headless RmlUi layout; no ROM, SDL, window or graphics device |
+| frontend_touch_scroll | Host | Patch 0068's touch dispatch and gesture with real `SDL_Event` values over a headless RmlUi layout; SDL headers only, no ROM, window or graphics device |
+| frontend_screen_keyboard | Host | Patch 0071's on-screen keyboard request path through real RmlUi text focus, and the SDL calls the main thread would make, recorded; SDL headers only, no ROM, window or graphics device |
 | live_config_updates | Host | Runtime headers; no ROM |
 | graphics_config_threadsafe | Host | Runtime source from the initialized submodule; no ROM |
 | user_data_dir | Host | No ROM |
@@ -391,24 +394,41 @@ descendants flattened into an ancestor navigation list. The cache assertions
 use the frontend's public accessor so allocator reuse cannot mask freed pointers.
 All six tests also check normal row/column movement in all four directions.
 
-`frontend_touch_scroll` drives the menu touch gesture from patch 0068
-(`recompui/src/core/ui_touch_scroll.h`) over a headless RmlUi context holding a
-scrolling list, a draggable handle and a horizontally scrolling strip. Each
-step is fed the way the patched `ui_state.cpp` feeds SDL's touch-synthesized
-mouse events: the gesture sees the event first, and RmlUi receives it unless
-the gesture consumed it. The test owns RmlUi's clock so smooth scrolling is
-deterministic. It checks that a tap and a jittery tap click, that a vertical
-drag scrolls by the distance moved after the slop without clicking, clamping
-and immediate reversal at an end, that a fling starts above 0.3
-density-independent pixels per millisecond at density 1 but not at density 2,
-that horizontal motion and a sideways-only list are left to RmlUi, that a
-draggable handle keeps RmlUi's drag, that lifting the finger clears hover, and
-that a list removed mid-gesture is not touched again. It does not run SDL, the
-renderer, the on-screen keyboard or a device.
+`frontend_touch_scroll` sends real `SDL_Event` values through
+`recompui::detail::route_touch_event`, the patch 0068 function the patched
+`ui_state.cpp` calls for each queued event, over a headless RmlUi context holding
+a scrolling list, a draggable handle and a horizontally scrolling strip. Events
+the function does not consume go on to RmlUi as RmlUi's SDL backend would pass
+them. The test owns RmlUi's clock so smooth scrolling is deterministic. It
+checks that a tap and a jittery tap click; that a vertical drag scrolls by the
+distance moved after the slop without clicking; clamping and immediate reversal
+at both ends; that a fling starts above 0.3 density-independent pixels per
+millisecond at density 1 but not at density 2; that neither a fast drag that
+rests before lifting nor a slow drag released at once flings; that horizontal
+motion and a sideways-only list are left to RmlUi; that a draggable handle
+starts RmlUi's drag; that lifting the finger clears hover; that a real mouse
+(any `which` other than `SDL_TOUCH_MOUSEID`), its motion during a touch press,
+and a non-left touch button do not scroll; that losing mouse capture ends a
+scroll for good; and that a list removed mid-gesture is not touched again.
+
+`frontend_screen_keyboard` runs RmlUi through patch 0071's
+`ScreenKeyboardSystemInterface`, the wrapper `ui_state.cpp` installs. Focusing a
+real text field must queue a request to show the keyboard at a caret inside the
+field, leaving it must queue a hide, each request must be taken once, and a show
+then hide before the main thread runs must collapse into the hide. It then
+drives `apply_screen_keyboard`, the decision behind
+`recompui::apply_screen_keyboard_request`, with recorded SDL calls: nothing is
+called without a screen keyboard, a show sets the caret and starts text input
+unless the keyboard is already shown, and a hide stops it. A request recorded on
+another thread must reach the taker.
+
+Neither test runs SDL, the renderer or a device. The dispatch call inside
+`ui_state.cpp`, its shutdown reset and the `aero::menu::update()` call are
+compiled in CI but not executed by a test.
 
 ~~~text
-cmake --build build --target test_frontend_touch_scroll
-ctest --test-dir build -R "^frontend_touch_scroll$" --output-on-failure
+cmake --build build --target test_frontend_touch_scroll test_frontend_screen_keyboard
+ctest --test-dir build -R "^frontend_(touch_scroll|screen_keyboard)$" --output-on-failure
 ~~~
 
 `car_lod` compares the live entries with the recompiled ROM bodies using

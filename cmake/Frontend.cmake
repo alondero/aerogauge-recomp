@@ -104,15 +104,19 @@ add_executable(test_frontend_navigation tests/test_frontend_navigation.cpp)
 target_include_directories(test_frontend_navigation PRIVATE ${SDL2_INCLUDE_DIRS})
 target_link_libraries(test_frontend_navigation PRIVATE recompui recompinput librecomp ultramodern rt64)
 add_executable(test_frontend_touch_scroll tests/test_frontend_touch_scroll.cpp)
-target_include_directories(test_frontend_touch_scroll PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/src)
-target_link_libraries(test_frontend_touch_scroll PRIVATE RmlUi::Core)
+add_executable(test_frontend_screen_keyboard tests/test_frontend_screen_keyboard.cpp)
+target_link_libraries(test_frontend_screen_keyboard PRIVATE Threads::Threads)
+foreach(frontend_test test_frontend_touch_scroll test_frontend_screen_keyboard)
+    target_include_directories(${frontend_test} PRIVATE ${SDL2_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/src)
+    target_link_libraries(${frontend_test} PRIVATE RmlUi::Core)
+endforeach()
 if(WIN32)
     target_compile_definitions(test_frontend_settings PRIVATE SDL_MAIN_HANDLED NOMINMAX)
     target_link_libraries(test_frontend_settings PRIVATE SDL2 shell32)
     target_compile_definitions(test_frontend_navigation PRIVATE SDL_MAIN_HANDLED NOMINMAX)
     target_link_libraries(test_frontend_navigation PRIVATE SDL2 shell32)
-    foreach(frontend_test test_frontend_settings test_frontend_navigation test_frontend_touch_scroll)
+    foreach(frontend_test test_frontend_settings test_frontend_navigation test_frontend_touch_scroll test_frontend_screen_keyboard)
         add_custom_command(TARGET ${frontend_test} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 ${SDL2_WIN32_DEPS}/lib/x64/SDL2.dll
@@ -133,6 +137,7 @@ add_test(NAME frontend_navigation_rebuild COMMAND test_frontend_navigation stale
 add_test(NAME frontend_navigation_grid COMMAND test_frontend_navigation grid)
 add_test(NAME frontend_navigation_removal COMMAND test_frontend_navigation remove)
 add_test(NAME frontend_touch_scroll COMMAND test_frontend_touch_scroll)
+add_test(NAME frontend_screen_keyboard COMMAND test_frontend_screen_keyboard)
 endif()
 
 set(AERO_RUNTIME_ASSETS
