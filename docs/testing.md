@@ -93,6 +93,12 @@ java -cp build-android/tests io.github.alondero.aerogaugerecomp.RomImportTest "A
 
 It verifies all three byte orders and that corrupt, short, oversized and
 interrupted imports preserve the installed file. No ROM data is embedded.
+
+`python -B -m unittest tests.test_android_launcher` checks that every launcher
+file picker reaches its action, that the launcher and game read the same touch
+setting, and that the launcher's theme, logo and fonts exist. With a JDK it also
+runs `tests/android/PickerResultsTest.java` and `tests/android/TouchModeTest.java`
+on the host JVM. It does not compile resources; build the APK for that.
 Run `android/gradlew -p android :app:lintDebug` for Android static checks after
 preparing dependencies. See [Android acceptance checks](android.md#acceptance-checks)
 for the required device workflows; record actual outcomes and untested cases.

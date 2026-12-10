@@ -86,7 +86,7 @@ public final class GameActivity extends SDLActivity implements SurfaceHolder.Cal
         publishMotionRotation();
         if (mLayout == null) return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        controls = new TouchControls(this, getSharedPreferences("player", 0).getInt("touch", 0));
+        controls = new TouchControls(this, getSharedPreferences(TouchMode.STORE, 0).getInt(TouchMode.KEY, TouchMode.AUTO));
         mLayout.addView(controls, new android.widget.RelativeLayout.LayoutParams(-1, -1));
         mSurface.getHolder().addCallback(this);
         inputManager = (InputManager) getSystemService(INPUT_SERVICE);
