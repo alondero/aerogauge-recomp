@@ -1,0 +1,9 @@
+# The Android activity layer owns touch state and insets, and SDL owns the surface
+
+Status: accepted
+
+SDL owns surface creation and recovery on Android. The game activity does not compete for that; it retires all held touch input whenever the surface goes away, including a SurfaceView change that arrives without an activity pause. A 180-degree landscape flip need not change the configuration orientation, so the activity observes display changes as well as resume and configuration callbacks. Touch controls track each pointer independently so steering, throttle, and drift can be held together, are laid out relative to height so they fit phones and tablets in either landscape direction, and yield to SDL while a menu is open. A lifted pointer is retired before the button mask is rebuilt, because the sample published for that event must already reflect the release or the button stays latched until the next touch. The touch-mode setting keeps the integer encoding earlier releases wrote.
+
+The launcher builds its views in code without layout resources and draws under the system bars on every Android version, matching what Android 15 enforces, so one padding routine is the only place that keeps content clear of them. Document-picker routing lives in a class with no Android dependency so the host JVM test can exercise it; a picker result that is not routed is lost without any error. The pinned SDL sources are vendor code that guards its own direct Bluetooth HID access, Android gamepad events need no Bluetooth permission, and this app never opens audio capture, so the missing-permission lint suppression is scoped to those three vendor files only.
+
+The cost is hand-written view and lifecycle code rather than framework defaults. The benefit is deterministic input release across surface and rotation changes and launcher logic that is testable without a device.

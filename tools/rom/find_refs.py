@@ -44,7 +44,7 @@ def main():
         addr = lookup(funcs, args.target)[0]
 
     rom = load_rom(args.rom)
-    hi = ((addr + 0x8000) >> 16) & 0xFFFF          # %hi with lo16 sign carry
+    hi = ((addr + 0x8000) >> 16) & 0xFFFF
     lo = addr & 0xFFFF
     lo_signed = lo - 0x10000 if lo >= 0x8000 else lo
 
@@ -69,7 +69,7 @@ def main():
 
     print("\n-- code (lui %hi + matching %lo within 24 instrs, same base reg) --")
     code_hits = 0
-    lui_reg = {}  # reg -> (vram of lui, age)
+    lui_reg = {}
     for off in range(ROM_TEXT_START, min(ROM_TEXT_END, len(rom)), 4):
         w = word_at(rom, off)
         op = w >> 26
@@ -80,7 +80,7 @@ def main():
         for r in list(lui_reg):
             if vram - lui_reg[r] > 24 * 4:
                 del lui_reg[r]
-        if op == 0x0F:  # lui
+        if op == 0x0F:
             if imm == hi:
                 lui_reg[rt] = vram
             else:
@@ -88,7 +88,7 @@ def main():
             continue
         mnem = None
         if imm == lo:
-            if op == 0x09 and rs in lui_reg and not args.stores:      # addiu
+            if op == 0x09 and rs in lui_reg and not args.stores:
                 mnem = "addiu"
             elif op in STORES and rs in lui_reg:
                 mnem = STORES[op]
@@ -98,7 +98,6 @@ def main():
             f = containing_function(funcs, vram)
             code_hits += 1
             print(f"  0x{vram:08X}  {mnem:<6} (lui at 0x{lui_reg[rs]:08X})  in {f[2] if f else '?'}")
-        # a non-lui write into a tracked reg invalidates it
         if op == 0x09 and rt in lui_reg and rs != rt and imm != lo:
             lui_reg.pop(rt, None)
     if not code_hits:

@@ -101,6 +101,19 @@ class CommentScannerTests(unittest.TestCase):
         self.assertEqual(comments[0].line, 3)
         self.assertTrue(comments[0].inline)
 
+    def test_shell_command_substitution_keeps_quote_state(self):
+        source = (
+            "#!/usr/bin/env bash\n"
+            "LIST=\"$(jq -r --arg base \"${BASE}\" \\\n"
+            "  '.[] | \"- **PR #\\(.number)**\"' \\\n"
+            "  \"${FILE}\")\"\n"
+            "# after substitution\n"
+            "count=${#LIST}\n"
+            "total=$(( count + 1 )) # after arithmetic\n"
+        )
+        comments = check_comments.scan_file_source(self.path("sample.sh"), source)
+        self.assertEqual([comment.text for comment in comments], ["# after substitution", "# after arithmetic"])
+
     def test_cmake_hash_inside_bracket_argument_is_not_a_comment(self):
         source = "set(value [[\n# not a comment\n]])\n# real\n"
         comments = check_comments.scan_cmake(self.path("sample.cmake"), source)
@@ -127,6 +140,35 @@ class CommentScannerTests(unittest.TestCase):
         comments = check_comments.scan_xml(self.path("sample.manifest"), source)
         self.assertEqual(len(comments), 1)
         self.assertEqual(check_comments.normalized_body(comments[0].text, "xml"), "manifest decision")
+
+    def test_configuration_hash_comments_reset_quotes_on_each_line(self):
+        source = "name: Don't stop\nvalue: \"# not a comment\" # real\nversion=\"${TAG#v}\"\n# heading\n"
+        comments = check_comments.scan_file_source(self.path("sample.yml"), source)
+        self.assertEqual([comment.text for comment in comments], ["# real", "# heading"])
+
+    def test_gradle_and_android_xml_comments_are_scanned(self):
+        gradle = check_comments.scan_file_source(self.path("build.gradle"), "android { } // explanatory\n")
+        self.assertEqual([comment.text for comment in gradle], ["// explanatory"])
+        xml = check_comments.scan_file_source(self.path("lint.xml"), "<lint>\n<!-- suppression reason -->\n</lint>\n")
+        self.assertEqual(len(xml), 1)
+
+    def test_scope_skips_vendored_and_ignored_files_but_scans_new_roots(self):
+        scanned = {check_comments.posix_path(path) for path in check_comments.scanned_files(ROOT)}
+        self.assertIn("android/app/build.gradle", scanned)
+        self.assertIn(".github/workflows/docs.yml", scanned)
+        self.assertIn("tools/rom/romlib.py", scanned)
+        self.assertIn("aerogauge.us.toml", scanned)
+        self.assertNotIn("android/gradlew", scanned)
+        self.assertNotIn("src/aspMain.cpp", scanned)
+
+    def test_baseline_only_holds_generated_recompiler_outputs(self):
+        baseline = check_comments.load_baseline(check_comments.BASELINE)
+        self.assertLessEqual(set(baseline["files"]), {
+            "aerogauge.syms.toml",
+            "aerogauge.us.toml",
+            "aerogauge.jp.syms.toml",
+            "aerogauge.jp.toml",
+        })
 
     def test_baseline_permits_deletion_but_rejects_new_comments(self):
         source = "// one\n// two\n"

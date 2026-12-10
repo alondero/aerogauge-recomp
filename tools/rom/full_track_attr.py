@@ -39,16 +39,12 @@ from romlib import word_at
 
 COURSE_ROWS = 0x8008B290
 COURSE_ROW_STRIDE = 0x14
-MAX_TRACK = 16           # user-facing tracks 0..5; the row table is wider
-                         # (gen_syms_toml.py derives it), but rows 6..15 hold
-                         # invalid pointers that vptr() rejects. 16 covers all
-                         # real ones with a small safety margin.
+MAX_TRACK = 16
 MAX_SECTION_ENTRIES = 512
-HW4_SHELL_MASK = 0x10    # hw4 bit the registrar maps to render-flag 0x100 --
-                         # general enclosed-shell marker.
+HW4_SHELL_MASK = 0x10
 
 RDRAM_SIZE = 0x800000
-PHYS_BASE = 0x80000000   # KSEG0 vram -> phys = vram - 0x80000000
+PHYS_BASE = 0x80000000
 
 
 def kseg0_to_phys(v):

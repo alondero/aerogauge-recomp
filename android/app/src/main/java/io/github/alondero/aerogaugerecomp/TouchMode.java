@@ -1,6 +1,5 @@
 package io.github.alondero.aerogaugerecomp;
 
-/** The on-screen driving controls setting, stored as the int that earlier releases wrote. */
 final class TouchMode {
     static final String STORE = "player", KEY = "touch";
     static final int AUTO = 0, ALWAYS = 1, NEVER = 2;

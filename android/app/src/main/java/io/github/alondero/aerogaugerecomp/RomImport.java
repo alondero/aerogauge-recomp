@@ -4,7 +4,6 @@ import java.io.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
 
-/** A bounded, validated import. A failed import never replaces a working ROM. */
 final class RomImport {
     static final String NAME = "AeroGauge (USA).z64";
     static final int SIZE = 8 * 1024 * 1024;

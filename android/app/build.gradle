@@ -44,7 +44,7 @@ android {
         jniLibs.srcDir "${repoRoot}/build-android/package/jniLibs"
         assets.srcDir "${repoRoot}/build-android/package/assets"
     }
-    packagingOptions.jniLibs.useLegacyPackaging = true // AdrenoTools loads extracted hooks.
+    packagingOptions.jniLibs.useLegacyPackaging = true
 }
 
 tasks.register('checkReleaseSigning') {

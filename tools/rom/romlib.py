@@ -16,7 +16,7 @@ SYMS_TOML = REPO / "aerogauge.syms.toml"
 
 VRAM_BASE = 0x80000400
 ROM_TEXT_START = 0x1000
-ROM_TEXT_END = 0x7F4C0  # measured code extent; tail is the CP0 exception handler
+ROM_TEXT_END = 0x7F4C0
 
 
 def vram_to_rom(v):
@@ -32,7 +32,6 @@ def load_rom(path=None):
     if not p.exists():
         sys.exit(f"ROM not found: {p} (supply the AeroGauge (USA) .z64 at the repo root)")
     data = p.read_bytes()
-    # .z64 is big-endian; sanity-check the PI header word.
     if data[:4] != b"\x80\x37\x12\x40":
         sys.exit(f"{p} does not look like a big-endian .z64 (header {data[:4].hex()})")
     return data

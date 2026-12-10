@@ -54,7 +54,8 @@ class PublishWorkflowTests(unittest.TestCase):
         dry_run = "if: ${{ !(inputs.publish == true || inputs.publish == 'true') }}"
         step = workflow_step(self.workflow, "Build debug APK for dry run")
         self.assertIn(dry_run, step)
-        self.assertIn("Gradle uses its disposable debug key", step)
+        self.assertIn("run: python3 scripts/build_android.py", step)
+        self.assertNotIn("--release", step)
         self.assertNotIn("ANDROID_KEYSTORE_BASE64", step)
 
 

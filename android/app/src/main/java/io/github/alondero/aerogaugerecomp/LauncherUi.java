@@ -14,11 +14,6 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/**
- * The launcher's look, taken from the fan art: the orange disc behind the craft
- * is the accent, the logo's chrome lilac is the secondary text, and the craft's
- * sky blue marks a verified ROM. Views are built in code; no layout resources.
- */
 final class LauncherUi {
     static final int ACCENT = 0xFFFF8C1A, INK = 0xFFEEF2FC, MUTED = 0xFFA3AECB, LINE = 0xFF253049;
     static final int GROUND = 0xFF0A0F1D, FOCUS = 0xFF16203A, READY = 0xFF6EC1FF;
@@ -96,7 +91,6 @@ final class LauncherUi {
         return button;
     }
 
-    /** The one filled button on screen: Import ROM on first run, Play afterwards. */
     Button primaryButton(CharSequence label) {
         Button button = button(label, 18, 56);
         StateListDrawable states = new StateListDrawable();
@@ -131,7 +125,6 @@ final class LauncherUi {
         return group;
     }
 
-    /** Night sky deepening toward the horizon, with the art's orange glowing behind the logo. */
     Drawable railBackground(int glowRadiusPx) {
         GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {RAIL_TOP, RAIL_BOTTOM});
         GradientDrawable glow = new GradientDrawable();
@@ -142,7 +135,6 @@ final class LauncherUi {
         return new LayerDrawable(new Drawable[] {sky, glow});
     }
 
-    /** A tappable list entry: title, explanation and a chevron. */
     final class Row extends LinearLayout {
         final TextView title, detail;
 

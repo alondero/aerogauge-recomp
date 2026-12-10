@@ -17,11 +17,6 @@ import java.nio.file.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
-/**
- * First screen of the app. A rail holds the art, the ROM state and the one main
- * action (Import ROM until a ROM is stored, Play afterwards); a list holds the
- * optional setup. Wide windows show them side by side, narrow ones stacked.
- */
 public final class LauncherActivity extends Activity {
     private static final int BLUETOOTH = 5;
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
@@ -42,9 +37,6 @@ public final class LauncherActivity extends Activity {
     private int insetLeft, insetTop, insetRight, insetBottom;
 
     private boolean supportsJapan() {
-        // The packager includes this table only when the native library has
-        // Japanese generated code. Reject unsupported imports before replacing
-        // the installed ROM, including in locally built USA-only APKs.
         try (InputStream ignored = getAssets().open("aerogauge.jp.syms.toml")) {
             return true;
         } catch (IOException absent) { return false; }
@@ -68,8 +60,6 @@ public final class LauncherActivity extends Activity {
         arrange();
     }
 
-    // Android 15 always draws under the system bars. Ask for the same on older
-    // versions, so pad() is the only place that keeps content clear of them.
     @SuppressWarnings("deprecation")
     private void drawBehindSystemBars() {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
@@ -383,7 +373,6 @@ public final class LauncherActivity extends Activity {
 
     private void exportSaves(Uri uri) {
         work(() -> {
-            // The launcher only exports once the game process releases its driver lock.
             try (AutoCloseable lock = DriverImport.storageLock(this);
                  OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
                 if (output == null) throw new IOException("Cannot write to the selected location.");

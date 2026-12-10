@@ -40,8 +40,6 @@ public final class GameActivity extends SDLActivity implements SurfaceHolder.Cal
         controls.setControllerConnected(connected);
     }
 
-    // SDL owns surface recovery. Retire all held touch input even when the
-    // SurfaceView changes without an Activity pause.
     @Override public void surfaceDestroyed(SurfaceHolder holder) {
         if (controls != null) controls.release();
     }
@@ -79,8 +77,6 @@ public final class GameActivity extends SDLActivity implements SurfaceHolder.Cal
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (!librariesReady) { finish(); return; }
-        // A 180-degree landscape flip need not change Configuration.orientation.
-        // Observe display changes as well as resume/configuration callbacks.
         displayManager = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         displayManager.registerDisplayListener(displayListener, new android.os.Handler(getMainLooper()));
         publishMotionRotation();

@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 import tokenize
 from dataclasses import dataclass
@@ -13,11 +14,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "scripts" / "comment_baseline.json"
-C_EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".java", ".rc"}
-XML_EXTENSIONS = {".manifest"}
-SCANNED_DIRECTORIES = ("src", "tests", "scripts", "cmake")
-SCANNED_FILES = ("CMakeLists.txt", "build.ps1", "build.sh")
+C_EXTENSIONS = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".java", ".rc", ".gradle"}
+XML_EXTENSIONS = {".manifest", ".xml"}
+HASH_LINE_EXTENSIONS = {".yml", ".yaml", ".toml", ".properties"}
+HASH_LINE_NAMES = {".gitignore", ".gitattributes", "force_stub.txt", "force_stub.jp.txt"}
+SCANNED_DIRECTORIES = ("src", "tests", "scripts", "cmake", "android", "tools", ".github", ".claude")
+SCANNED_FILES = (
+    "CMakeLists.txt",
+    "build.ps1",
+    "build.sh",
+    ".gitignore",
+    ".gitattributes",
+    "aspMain.us.toml",
+    "force_stub.txt",
+    "force_stub.jp.txt",
+    "aerogauge.syms.toml",
+    "aerogauge.us.toml",
+    "aerogauge.jp.syms.toml",
+    "aerogauge.jp.toml",
+)
 GENERATED_FILES = {"src/aspMain.cpp"}
+VENDORED_FILES = {"android/gradlew", "android/gradlew.bat"}
 RAW_STRING = re.compile(r"(?:u8|u|U|L)?R\"([^()\\\s]{0,16})\(")
 BRACKET_OPEN = re.compile(r"\[(=*)\[")
 COPYRIGHT_BODY = re.compile(r"^(?:copyright\b|\(c\)(?:\s|$))", re.IGNORECASE)
@@ -222,7 +239,7 @@ def scan_python(path, source):
     return comments
 
 
-def scan_hash_lines(path, source, shell_word_rules=False, quote_characters="\"'"):
+def scan_hash_lines(path, source, shell_word_rules=False, quote_characters="\"'", multiline_quotes=True):
     starts = line_starts(source)
     relative = posix_path(path)
     comments = []
@@ -230,6 +247,9 @@ def scan_hash_lines(path, source, shell_word_rules=False, quote_characters="\"'"
     escaped = False
     for line_number, line in enumerate(source.splitlines(), 1):
         index = 0
+        if not multiline_quotes:
+            quote = None
+            escaped = False
         while index < len(line):
             character = line[index]
             if quote is not None:
@@ -256,6 +276,60 @@ def scan_hash_lines(path, source, shell_word_rules=False, quote_characters="\"'"
                             comments.append(comment)
                     break
             index += 1
+    return comments
+
+
+def scan_shell(path, source):
+    starts = line_starts(source)
+    relative = posix_path(path)
+    comments = []
+    contexts = []
+    index = 0
+    length = len(source)
+    while index < length:
+        character = source[index]
+        context = contexts[-1] if contexts else None
+        if context == "single":
+            if character == "'":
+                contexts.pop()
+            index += 1
+            continue
+        if character == "\\":
+            index += 2
+            continue
+        if character == "$" and source.startswith("$(", index):
+            contexts.append("substitution")
+            index += 2
+            continue
+        if context == "double":
+            if character == '"':
+                contexts.pop()
+            index += 1
+            continue
+        if character == "'":
+            contexts.append("single")
+        elif character == '"':
+            contexts.append("double")
+        elif character == "(" and context == "substitution":
+            contexts.append("substitution")
+        elif character == ")" and context == "substitution":
+            contexts.pop()
+        elif character == "#":
+            previous = source[index - 1] if index else "\n"
+            parameter = previous == "{" and index >= 2 and source[index - 2] == "$"
+            word_start = previous.isspace() or previous in ";|&(){}<>"
+            if word_start and not parameter and not (index == 0 and source.startswith("#!")):
+                end = source.find("\n", index)
+                if end < 0:
+                    end = length
+                if end > index and source[end - 1] == "\r":
+                    end -= 1
+                comment = make_comment(relative, source, starts, index, end, "hash")
+                if not functional_directive(comment.text, "hash"):
+                    comments.append(comment)
+                index = end
+                continue
+        index += 1
     return comments
 
 
@@ -368,20 +442,33 @@ def scan_powershell(path, source):
     return comments
 
 
+def unignored_files(root, directories):
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *directories],
+            capture_output=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    names = [name for name in result.stdout.decode("utf-8", errors="surrogateescape").split("\0") if name]
+    return sorted(root / name for name in set(names))
+
+
 def scanned_files(root):
-    files = []
-    for directory in SCANNED_DIRECTORIES:
-        base = root / directory
-        if not base.exists():
-            continue
-        for path in sorted(base.rglob("*")):
-            if path.is_file():
-                files.append(path)
+    directories = [directory for directory in SCANNED_DIRECTORIES if (root / directory).exists()]
+    files = unignored_files(root, directories) if directories else []
+    if files is None:
+        files = []
+        for directory in directories:
+            files.extend(sorted((root / directory).rglob("*")))
+    files = [path for path in files if path.is_file()]
     for name in SCANNED_FILES:
         path = root / name
         if path.exists():
             files.append(path)
-    return [path for path in files if posix_path(path) not in GENERATED_FILES]
+    excluded = GENERATED_FILES | VENDORED_FILES
+    return [path for path in files if posix_path(path) not in excluded]
 
 
 def scan_file(path):
@@ -392,6 +479,11 @@ def scan_file(path):
     except UnicodeDecodeError:
         with path.open("r", encoding="utf-8", errors="replace", newline="") as source_file:
             source = source_file.read()
+    return scan_file_source(path, source)
+
+
+def scan_file_source(path, source):
+    suffix = path.suffix.lower()
     if suffix in C_EXTENSIONS:
         return scan_c_like(path, source)
     if suffix in XML_EXTENSIONS:
@@ -401,11 +493,13 @@ def scan_file(path):
     if suffix == ".ps1":
         return scan_powershell(path, source)
     if suffix == ".sh":
-        return scan_hash_lines(path, source, shell_word_rules=True)
+        return scan_shell(path, source)
     if suffix == ".cmake" or path.name == "CMakeLists.txt":
         return scan_cmake(path, source)
     if suffix == ".gdb":
         return scan_hash_lines(path, source, quote_characters='"')
+    if suffix in HASH_LINE_EXTENSIONS or path.name in HASH_LINE_NAMES:
+        return scan_hash_lines(path, source, shell_word_rules=True, multiline_quotes=False)
     return []
 
 
