@@ -66,13 +66,11 @@ def main():
     for z in zones:
         mask |= 1 << z
 
-    # Match src/aero_full_track.cpp:106 (strtoull parses base-16 with 0x prefix).
     lit = f"0x{mask:X}"
 
     print(f"# zones:    {','.join(str(z) for z in zones)}")
     print(f"# bit count: {bin(mask).count('1')}")
     print(f"# mask:     {lit}")
-    # Ready-to-paste shell line.
     print(f"AERO_FT_ZONE_MASK={lit} build/aerogauge_modern")
 
 

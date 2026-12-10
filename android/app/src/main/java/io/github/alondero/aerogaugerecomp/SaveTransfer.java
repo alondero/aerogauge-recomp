@@ -6,7 +6,6 @@ import java.nio.file.*;
 import java.util.HashSet;
 import java.util.zip.*;
 
-/** Locked, bounded export/import for the two player save images. */
 final class SaveTransfer {
     private static final String EEPROM = "aerogauge.us.bin";
     private static final String EEPROM_BACKUP = "aerogauge.us.bin.bak";
@@ -84,7 +83,6 @@ final class SaveTransfer {
         }
     }
 
-    /** Repairs the only two crash windows left by the directory swap. */
     static void recover(File directory) throws IOException {
         File parent = directory.getParentFile();
         if (parent == null) return;

@@ -33,7 +33,7 @@ def main():
     sites = []
     for off in range(ROM_TEXT_START, min(ROM_TEXT_END, len(rom)), 4):
         w = word_at(rom, off)
-        if (w >> 26) == 0x03 and (w & 0x03FFFFFF) == want:  # jal
+        if (w >> 26) == 0x03 and (w & 0x03FFFFFF) == want:
             site = rom_to_vram(off)
             f = containing_function(funcs, site)
             sites.append((site, f[2] if f else "?"))

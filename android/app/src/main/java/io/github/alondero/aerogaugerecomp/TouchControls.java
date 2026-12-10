@@ -4,7 +4,6 @@ import android.graphics.*;
 import android.view.*;
 import android.util.SparseArray;
 
-/** Independent pointer ownership allows steering, throttle and drift together. */
 final class TouchControls extends View {
     private final GameActivity activity;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -14,7 +13,6 @@ final class TouchControls extends View {
     private float stickX, stickY, cx, cy, radius, unit;
     private boolean menu, hidden;
     private int pressed;
-    // Normalized to height so the layout fits phones/tablets in either landscape direction.
     private final String[] labels = {"A", "B", "Z", "R", "Start", "L", "C↑", "C↓", "C←", "C→"};
     private final int[] masks = {0x8000, 0x4000, 0x2000, 0x10, 0x1000, 0x20, 8, 4, 2, 1};
     private final RectF[] buttons = new RectF[labels.length];
@@ -77,10 +75,8 @@ final class TouchControls extends View {
                 && menuButton.contains(event.getX(index), event.getY(index))) {
             activity.showActions(); return true;
         }
-        if (menu || hidden) return false; // SDL receives settings mouse/touch events.
+        if (menu || hidden) return false;
         if (action == MotionEvent.ACTION_CANCEL) { release(); return true; }
-        // Retire a lifted pointer BEFORE rebuilding the mask: the sample published for this
-        // event must reflect the release, or the button stays latched until the next touch.
         if (action == MotionEvent.ACTION_DOWN) points.clear();
         int lifted = -1;
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {

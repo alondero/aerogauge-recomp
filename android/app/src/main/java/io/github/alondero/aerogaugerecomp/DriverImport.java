@@ -18,10 +18,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.json.JSONObject;
 
-// AdrenoTools-compatible ZIP import. Driver code stays private to this app.
 final class DriverImport {
-    // A process-wide file lock prevents replacing/removing libraries while the
-    // separate game process might still load them. Process death releases it.
     private static DriverLock gameLock;
 
     static AutoCloseable storageLock(Context context) throws Exception {
@@ -129,7 +126,6 @@ final class DriverImport {
                     byte[] buffer = new byte[16384];
                     while ((entry = zip.getNextEntry()) != null) {
                         String name = entry.getName();
-                        // No directories, links or paths are interpreted from the ZIP.
                         if (!name.matches("[A-Za-z0-9_.-]+") || name.equals(".") || name.equals("..") || entry.isDirectory())
                             throw new Exception("Driver archive must contain files at its root");
                         if (!names.add(name) || names.size() > 32) throw new Exception("Invalid driver archive entries");
@@ -153,7 +149,6 @@ final class DriverImport {
             if (!library.matches("[A-Za-z0-9_.-]+\\.so") || !new File(directory, library).isFile())
                 throw new Exception("Driver library is missing");
             if (meta.getInt("minApi") > Build.VERSION.SDK_INT) throw new Exception("This driver requires a newer Android version");
-            // The port only ships ARM64. Reject an ELF for a different machine.
             byte[] elf = new byte[20];
             try (InputStream input = Files.newInputStream(new File(directory, library).toPath())) {
                 if (input.read(elf) != elf.length || elf[0] != 0x7f || elf[1] != 'E' || elf[2] != 'L' || elf[3] != 'F' || elf[4] != 2 || elf[5] != 1 || (elf[18] & 255) != 183 || elf[19] != 0)

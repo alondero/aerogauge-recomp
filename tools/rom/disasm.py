@@ -54,7 +54,7 @@ def main():
 
     md = Cs(CS_ARCH_MIPS, CS_MODE_MIPS64 | CS_MODE_BIG_ENDIAN)
     code = rom[vram_to_rom(start):vram_to_rom(start) + size]
-    lui = {}  # reg -> hi16 value, tracked linearly for %hi/%lo pairing
+    lui = {}
     for insn in md.disasm(code, start):
         raw = int.from_bytes(code[insn.address - start:insn.address - start + 4], "big")
         note = ""
@@ -68,7 +68,6 @@ def main():
             reg, imm = [x.strip() for x in ops.split(",")]
             lui[reg] = int(imm, 16) << 16
         else:
-            # pair an addiu/memop lo16 with the last lui into the same base reg
             parts = [x.strip() for x in ops.split(",")]
             base = None
             imm = None
@@ -87,7 +86,6 @@ def main():
                     note = f" ; = 0x{(lui[base] + lo) & 0xFFFFFFFF:08X}"
                 except ValueError:
                     pass
-            # any non-store that writes a tracked reg invalidates its %hi
             no_reg_write = {"sb", "sh", "sw", "sd", "swl", "swr", "sdl", "sdr",
                             "swc1", "sdc1", "beq", "bne", "beqz", "bnez", "blez",
                             "bgtz", "bltz", "bgez", "j", "jr", "nop", "mtc0",

@@ -161,9 +161,18 @@ Run the relevant checks and record skipped checks with their reason in the
 pull request. A screenshot is evidence, not a repeatable test.
 
 The enforced comment-ratchet scope is the file types implemented by
-`scripts/check_comments.py` beneath `src/`, `tests/`, `scripts/`, and `cmake/`,
-plus `CMakeLists.txt`, `build.ps1`, and `build.sh`; generated `src/aspMain.cpp`
-is excluded. In that scope, explanatory source comments are not accepted.
+`scripts/check_comments.py` beneath `src/`, `tests/`, `scripts/`, `cmake/`,
+`android/`, `tools/`, `.github/`, and `.claude/`, plus `CMakeLists.txt`,
+`build.ps1`, `build.sh`, `.gitignore`, `.gitattributes`, `aspMain.us.toml`,
+`force_stub*.txt`, and the four generated recompiler TOML files. Generated
+`src/aspMain.cpp`, the vendored Gradle wrapper scripts, and git-ignored files
+are excluded. In that scope, explanatory source comments are not accepted.
+`scripts/comment_baseline.json` fingerprints the comments that still exist: a
+baselined comment can be deleted, but editing it or adding another fails the
+check. Never add entries to the baseline; after deleting baselined comments,
+shrink it with `python -B scripts/check_comments.py --write-baseline`. The
+remaining entries are written by `scripts/gen_syms_toml.py` into the generated
+TOML files and are removed by changing the generator and regenerating.
 Purpose, ownership, invariants, address and endian assumptions, failure
 behavior, and workaround rationale belong in the owning reference page, a
 focused test, or an architecture decision record. Keep research chronology in
@@ -173,10 +182,8 @@ license or file-copyright identifiers, and copyright lines, are not explanatory
 comments.
 
 The ratchet does not cover documentation, vendored dependencies, dependency
-patches, workflow or repository configuration, hand-maintained recompiler
-inputs such as `aspMain.us.toml` and `force_stub*.txt`, or generated recompiler
-outputs. If one of those files moves into the enforced scope, migrate or remove
-its explanatory comments in the same change.
+patches, or generated C output. If one of those files moves into the enforced
+scope, migrate or remove its explanatory comments in the same change.
 
 When documentation changes, run:
 
