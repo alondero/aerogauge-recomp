@@ -51,5 +51,7 @@
   {"repository": "lib/N64ModernRuntime", "patch": "0062-runtime-main-graphics-event-waits.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "build-android/deps/SDL", "patch": "0048-sdl-android-vulkan-surface-lifecycle.patch", "platforms": ["android"]},
   {"repository": "build-android/deps/SDL", "patch": "0054-sdl-android-native-window-generation.patch", "platforms": ["android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0032-recompfrontend-batched-input-events.patch", "platforms": ["windows", "linux", "android"]}
+  {"repository": "lib/RecompFrontend", "patch": "0032-recompfrontend-batched-input-events.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/RecompFrontend", "patch": "0068-recompfrontend-menu-touch.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/RecompFrontend", "patch": "0071-recompfrontend-screen-keyboard-main-thread.patch", "platforms": ["windows", "linux", "android"]}
 ]

@@ -1,0 +1,203 @@
+diff --git a/recompui/include/recompui/recompui.h b/recompui/include/recompui/recompui.h
+index 58705ef..28a37ca 100644
+--- a/recompui/include/recompui/recompui.h
++++ b/recompui/include/recompui/recompui.h
+@@ -47,6 +47,12 @@ namespace recompui {
+     using event_handler_t = void(const std::string& param, Rml::Event&);
+ 
+     void queue_event(const SDL_Event& event);
++    // Shows or hides the platform's on-screen keyboard as the focused text
++    // field asks. The menus only record that request, because their event loop
++    // runs in the renderer's draw hook. Call this from the SDL main thread,
++    // which owns SDL's text input state, once per pass of its event loop.
++    // Does nothing where SDL reports no screen keyboard.
++    void apply_screen_keyboard_request(SDL_Window* window);
+     bool try_deque_event(SDL_Event& out);
+ 
+     std::unique_ptr<UiEventListenerInstancer> make_event_listener_instancer();
+diff --git a/recompui/src/base/ui_state.cpp b/recompui/src/base/ui_state.cpp
+index e97cd58..ecc0738 100644
+--- a/recompui/src/base/ui_state.cpp
++++ b/recompui/src/base/ui_state.cpp
+@@ -13,6 +13,7 @@
+ #include "RmlUi/Core.h"
+ #include "RmlUi/Debugger.h"
+ #include "core/ui_touch_events.h"
++#include "core/ui_screen_keyboard.h"
+ #include "RmlUi/Core/RenderInterfaceCompatibility.h"
+ #include "RmlUi/../../Source/Core/Elements/ElementLabel.h"
+ #include "RmlUi_Platform_SDL.h"
+@@ -202,6 +203,9 @@ Rml::Element* find_autofocus_element(Rml::Element* start) {
+     return cur_element;
+ }
+ 
++// Outlives UIState, so the SDL main thread can take a request at any time.
++static recompui::detail::ScreenKeyboardQueue screen_keyboard_queue;
++
+ struct ContextDetails {
+     recompui::ContextId context;
+     Rml::ElementDocument* document;
+@@ -217,7 +221,7 @@ public:
+     bool await_stick_return_x = false;
+     bool await_stick_return_y = false;
+     int last_active_mouse_position[2] = {0, 0};
+-    std::unique_ptr<SystemInterface_SDL> system_interface;
++    std::unique_ptr<recompui::detail::ScreenKeyboardSystemInterface<SystemInterface_SDL>> system_interface;
+     recompui::detail::TouchScroll touch_scroll;
+     recompui::RmlRenderInterface_RT64 render_interface;
+     Rml::Context* context;
+@@ -230,8 +234,9 @@ public:
+ 
+     UIState(SDL_Window* window, plume::RenderInterface* interface, plume::RenderDevice* device) {
+ 
+-        system_interface = std::make_unique<SystemInterface_SDL>();
++        system_interface = std::make_unique<recompui::detail::ScreenKeyboardSystemInterface<SystemInterface_SDL>>();
+         system_interface->SetWindow(window);
++        system_interface->SetScreenKeyboardQueue(&screen_keyboard_queue);
+         render_interface.init(interface, device);
+ 
+         Rml::SetSystemInterface(system_interface.get());
+@@ -917,6 +922,24 @@ void deinit_hook() {
+     ui_state.reset();
+ }
+ 
++void recompui::apply_screen_keyboard_request(SDL_Window* window) {
++    recompui::detail::ScreenKeyboardRequest request;
++    if (!screen_keyboard_queue.take(request)) {
++        return;
++    }
++    static const recompui::detail::ScreenKeyboardOps sdl_ops{
++        []() { return SDL_HasScreenKeyboardSupport() == SDL_TRUE; },
++        [](SDL_Window* shown_window) { return SDL_IsScreenKeyboardShown(shown_window) == SDL_TRUE; },
++        [](const SDL_Rect& caret) {
++            SDL_Rect rect = caret;
++            SDL_SetTextInputRect(&rect);
++        },
++        []() { SDL_StartTextInput(); },
++        []() { SDL_StopTextInput(); },
++    };
++    recompui::detail::apply_screen_keyboard(request, window, sdl_ops);
++}
++
+ void recompui::set_render_hooks() {
+     RT64::SetRenderHooks(init_hook, draw_hook, deinit_hook);
+ }
+diff --git a/recompui/src/core/ui_screen_keyboard.h b/recompui/src/core/ui_screen_keyboard.h
+new file mode 100644
+index 0000000..43c4508
+--- /dev/null
++++ b/recompui/src/core/ui_screen_keyboard.h
+@@ -0,0 +1,113 @@
++#pragma once
++
++#include <algorithm>
++#include <mutex>
++
++#ifdef _WIN32
++#include <SDL_rect.h>
++#include <SDL_video.h>
++#else
++#include <SDL2/SDL_rect.h>
++#include <SDL2/SDL_video.h>
++#endif
++
++#include "RmlUi/Core/SystemInterface.h"
++
++namespace recompui::detail {
++
++// What the menus want from the platform's on-screen keyboard: shown or hidden,
++// and the caret rectangle in window pixels while shown.
++struct ScreenKeyboardRequest {
++    bool active = false;
++    SDL_Rect caret{ 0, 0, 1, 1 };
++};
++
++// Hands on-screen keyboard requests from RmlUi to the SDL main thread.
++// RmlUi asks for the keyboard from the frontend event loop, which runs in the
++// renderer's draw hook, and SDL's text input state belongs to the SDL main
++// thread. RmlUi records the latest request here; the SDL main thread takes it
++// and applies it. Only the latest request matters, so a show and hide within
++// one main-thread pass collapse into the hide.
++class ScreenKeyboardQueue {
++public:
++    void activate(Rml::Vector2f caret_position, float line_height) {
++        std::lock_guard lock{ mutex };
++        pending.active = true;
++        pending.caret = SDL_Rect{ int(caret_position.x), int(caret_position.y), 1, std::max(1, int(line_height)) };
++        changed = true;
++    }
++
++    void deactivate() {
++        std::lock_guard lock{ mutex };
++        pending.active = false;
++        changed = true;
++    }
++
++    // Returns true and the latest request if one arrived since the last take.
++    bool take(ScreenKeyboardRequest& request) {
++        std::lock_guard lock{ mutex };
++        if (!changed) {
++            return false;
++        }
++        request = pending;
++        changed = false;
++        return true;
++    }
++
++private:
++    std::mutex mutex;
++    ScreenKeyboardRequest pending;
++    bool changed = false;
++};
++
++// Adds on-screen keyboard requests to an RmlUi system interface. RmlUi calls
++// ActivateKeyboard when a text field gains focus and DeactivateKeyboard when
++// it loses it; both only record the request. No SDL call is made here.
++template <class Base>
++class ScreenKeyboardSystemInterface : public Base {
++public:
++    void SetScreenKeyboardQueue(ScreenKeyboardQueue* new_queue) { queue = new_queue; }
++
++    void ActivateKeyboard(Rml::Vector2f caret_position, float line_height) override {
++        if (queue != nullptr) {
++            queue->activate(caret_position, line_height);
++        }
++    }
++
++    void DeactivateKeyboard() override {
++        if (queue != nullptr) {
++            queue->deactivate();
++        }
++    }
++
++private:
++    ScreenKeyboardQueue* queue = nullptr;
++};
++
++// The SDL text input calls apply_screen_keyboard makes. Production passes SDL
++// itself; tests pass recorders.
++struct ScreenKeyboardOps {
++    bool (*has_screen_keyboard)();
++    bool (*is_shown)(SDL_Window* window);
++    void (*set_caret)(const SDL_Rect& caret);
++    void (*start)();
++    void (*stop)();
++};
++
++// Applies a request on the SDL main thread. Platforms without a screen
++// keyboard (desktop) keep SDL's default text input state untouched.
++inline void apply_screen_keyboard(const ScreenKeyboardRequest& request, SDL_Window* window, const ScreenKeyboardOps& ops) {
++    if (!ops.has_screen_keyboard()) {
++        return;
++    }
++    if (!request.active) {
++        ops.stop();
++        return;
++    }
++    ops.set_caret(request.caret);
++    if (window == nullptr || !ops.is_shown(window)) {
++        ops.start();
++    }
++}
++
++} // namespace recompui::detail

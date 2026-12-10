@@ -63,18 +63,25 @@ important ownership rules for this repository are:
 
 | Thread or callback | Owns or does | Must not do |
 | --- | --- | --- |
-| SDL main thread | Pumps SDL events, updates RecompFrontend input state, applies window changes, and sends rumble commands | Call SDL from an arbitrary game thread; copy a save-state |
+| SDL main thread | Pumps SDL events, updates RecompFrontend input state, applies window changes and the menus' on-screen keyboard requests, and sends rumble commands | Call SDL from an arbitrary game thread; copy a save-state |
 | Game thread(s) | Run generated game functions and port hooks at their documented game boundaries | Treat native thread contexts as guest memory that can be restored |
 | VI callback | Observes VI timing, framebuffer swaps, scene changes, and test limits | Become a second graphics owner |
 | Graphics thread | Receives a graphics task and sends its display list to RT64 or the headless renderer | Mutate game logic to make a capture look right |
 | Config write worker | Coalesces queued settings changes and rewrites graphics.json and enhancements.json | Touch SDL, guest memory, live renderer state, or the main-thread config snapshot |
 | Audio path | Runs the generated audio microcode and queues PCM | Assume a missing host audio device means the game has no audio work |
 | Save worker | Publishes EEPROM file updates through the runtime | Be used as a general-purpose port-state store |
-| RT64 internal threads | Interpret display lists and present frames | Be given SDL window ownership |
+| RT64 internal threads | Interpret display lists and present frames; the present thread runs RecompFrontend's draw hook, which processes queued menu events and lays out the menus | Be given SDL window ownership; call SDL from the draw hook |
 
 The SDL main thread owns event pumping and RecompFrontend's input-state update.
 The game thread reads the resulting profile mapping through the runtime input
 callback. This keeps SDL calls off the game thread.
+
+RecompFrontend's menus run on RT64's present thread: the draw hook drains the
+SDL events the main thread queued, feeds them to RmlUi and renders the result.
+Anything there that needs SDL is recorded and handed back to the main thread.
+The on-screen keyboard is the case today: RmlUi's request is queued by patch
+0071 and `aero::menu::update()` applies it. See
+[touch input](frontend.md#threads).
 
 The game updates at its native cadence. The VI timing callback runs more
 often than the 30 fps gameplay update in the current ROM. RT64 may present

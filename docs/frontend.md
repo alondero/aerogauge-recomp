@@ -20,8 +20,8 @@ Headless test runs do not show the menu.
 ## Player behavior
 
 Open the menu with **Escape**, **F10**, or controller **Back**. It can open while
-the game is fullscreen. Use the mouse, keyboard, or controller D-pad. The page
-shows the active button prompts.
+the game is fullscreen. Use the mouse, keyboard, controller D-pad, or touch. The
+page shows the active button prompts.
 
 While the menu has focus, RecompFrontend disables gameplay mappings and the
 port queues the raw SDL events for the frontend. The race is not paused.
@@ -51,6 +51,76 @@ Mod loading is experimental. If an enabled package fails at startup, the
 settings overlay opens on Mods with the runtime error so the package can be
 disabled before starting AeroGauge again. A failed package does not retry by
 itself and does not cause a boot loop.
+
+## Touch input
+
+Status: **Experimental**. The menus accept touch on Android and on any SDL
+platform that reports touch, such as a desktop touch screen.
+
+SDL turns the first finger into mouse events, so a tap selects as a click does.
+Patch 0068 adds what a mouse does not need:
+
+- A vertical drag of 20 density-independent pixels or more scrolls the nearest
+  vertically scrollable list under the finger. Mostly horizontal motion does not.
+- Once a drag scrolls, releasing it does not click the row it started on.
+- A release at 0.3 density-independent pixels per millisecond or faster, within
+  60 ms of the last motion, keeps the list moving with RmlUi's smooth scroll.
+- Dragging past either end holds the list there and re-anchors, so reversing
+  scrolls back at once.
+- A press on a draggable element, such as a slider handle or a scrollbar bar,
+  keeps RmlUi's own drag.
+- Lifting the finger clears hover, so no row stays highlighted as if a cursor
+  rested on it. Focus is unchanged.
+
+Only mouse events SDL marks with `SDL_TOUCH_MOUSEID` can start, move or release
+a gesture. Two parts of the path see other events: `SDL_FINGERUP` clears hover
+when no touch press is held, and while the menu does not capture the mouse,
+every event ends any gesture in progress. Mouse, keyboard and controller input
+otherwise reach RmlUi unchanged.
+
+Patch 0071 adds the on-screen keyboard. A focused text field asks for it and
+losing focus hides it, where SDL reports a screen keyboard; desktop text input
+is unchanged.
+
+### Threads
+
+The gesture runs in the frontend's event loop, in RT64's draw hook on the
+present thread, under the same lock as the rest of the menu. It changes only
+RmlUi state and makes no SDL call.
+
+RmlUi asks for the on-screen keyboard from that same loop. Patch 0071 keeps SDL
+off that thread: RmlUi's request is recorded in a small queue with its own lock,
+and `aero::menu::update()` applies the latest request on the SDL main thread
+through `recompui::apply_screen_keyboard_request`, beside `SDL_PollEvent`. Only
+that call uses `SDL_HasScreenKeyboardSupport`, `SDL_SetTextInputRect`,
+`SDL_IsScreenKeyboardShown`, `SDL_StartTextInput` and `SDL_StopTextInput`. The
+queue's lock is never held while another lock is taken. A show and a hide that
+arrive before the main thread runs collapse into the hide.
+
+### Android
+
+On Android the touch pad is a separate view above the game. While the menu
+owns input, `TouchControls` hides the whole pad, Menu included, and releases
+any held input, so every touch reaches the menu. It reads the same published
+capture state as the guest input gate (`aero::menu::captures_input()`) through
+`GameActivity.nativeMenuOpen()` on each 100 ms redraw. This hand-over predates
+these patches and is not tested by them.
+
+### Verification
+
+`frontend_touch_scroll` sends real `SDL_Event` values through the same
+dispatch function `ui_state.cpp` calls, against a headless RmlUi layout.
+`frontend_screen_keyboard` focuses a real RmlUi text field through the
+production system-interface wrapper and checks the SDL calls the main thread
+would make. See [Testing](testing.md#ctest). The Build contracts workflow
+builds both tests, compiles the patched `ui_state.cpp` and `src/aero_menu.cpp`,
+and runs the frontend tests on every change to these files.
+
+Not covered by an executed test: the two calls inside `ui_state.cpp` (the
+dispatch call in the event loop and the gesture reset at shutdown), and the
+call from `aero::menu::update()`. They are compiled in CI. No Android device,
+desktop touch screen or rendered menu was touched for this change. The gesture
+and the on-screen keyboard on a device are **Unverified**.
 
 ## Environment overrides
 
@@ -109,7 +179,9 @@ copy rather than an unlocked reference; see the
 Patch 0015 gives the port ownership of JSON storage. Patch 0016 contains both
 generic frontend changes and AeroGauge integration. Patch 0017 preserves the
 port's direct-game presentation path after the runtime update. Patch 0018 makes
-the live configuration readable from any thread.
+the live configuration readable from any thread. Patches 0068 and 0071 add the
+generic menu touch gestures and on-screen keyboard described in
+[Touch input](#touch-input).
 
 The generic parts of patch 0016 are candidates for an upstream proposal, but no
 upstream contribution has been accepted in this branch. The settings frontend
@@ -124,10 +196,11 @@ executable. Windows also needs freetype.dll.
 Run the focused checks from the repository root:
 
 ~~~text
-ctest --test-dir build -R "^(frontend_settings|live_config_updates)$" --output-on-failure
+ctest --test-dir build -R "^(frontend_settings|frontend_touch_scroll|frontend_screen_keyboard|live_config_updates)$" --output-on-failure
 ~~~
 
 These checks cover settings registration, persistence, Apply/Discard, merge
-behavior, queued actions, and the port configuration layer. They do not prove
+behavior, queued actions, the menu touch gesture and on-screen keyboard
+request, and the port configuration layer. They do not prove
 the visual layout, window creation, graphics-device setup, release-archive
 asset discovery, physical-controller navigation, or Linux behavior.

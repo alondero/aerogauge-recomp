@@ -107,6 +107,7 @@ void update() {
     auto pending = std::move(actions);
     actions.clear();
     for (auto& action : pending) action();
+    recompui::apply_screen_keyboard_request(window);
 }
 
 void run_input_update(const std::function<void()>& update) {
