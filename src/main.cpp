@@ -48,6 +48,8 @@
 #include "aero_input.h"
 #include "aero_gyro_sdl.h"
 #include "aero_input_cadence.h"
+#include "aero_replay_runtime.h"
+#include "aero_harness_report.h"
 #include "aero_devkeys.h"
 #include "aero_crash.h"
 #include "aero_log.h"
@@ -74,6 +76,10 @@ void recomp_entrypoint_jp(uint8_t*, recomp_context*);
 void register_overlays_jp();
 #endif
 extern "C" void aero_warp_request(int track0, int craft);
+extern "C" int aero_warp_applied(void);
+extern "C" int aero_warp_track(void);
+extern "C" int aero_warp_craft(void);
+extern "C" int aero_warp_failed(void);
 
 extern "C" void aero_savestate_request_save(void);
 extern "C" void aero_savestate_request_load(void);
@@ -90,6 +96,7 @@ static std::atomic<int>  g_vis{0};
 static std::atomic<bool> g_first_vi{false};
 static std::atomic<int>  g_max_state{0};
 static std::atomic<int>  g_swaps{0};
+static std::atomic<int>  g_loaded_track{0};
 static std::array<SDL_GameController*, 2> g_pads{};
 static std::atomic<bool> g_window_close_requested{false};
 static std::mutex g_startup_mode_mutex;
@@ -150,12 +157,53 @@ static void print_boot_summary() {
     std::fflush(nullptr);
 }
 
+
+static aero::harness::Snapshot harness_snapshot() {
+    aero::harness::Snapshot snapshot;
+    snapshot.threads = g_threads.load();
+    snapshot.vis = g_vis.load();
+    snapshot.first_vi = g_first_vi.load();
+    snapshot.max_state = g_max_state.load();
+    snapshot.swaps = g_swaps.load();
+    snapshot.loaded_track = g_loaded_track.load();
+    return snapshot;
+}
+
+static aero::harness::WarpReport harness_warp_report() {
+    aero::harness::WarpReport warp;
+    const char* requested = std::getenv("AERO_WARP");
+    warp.requested = requested != nullptr && requested[0] != '\0';
+    warp.applied = aero_warp_applied() != 0;
+    warp.failed = aero_warp_failed() != 0;
+    warp.track = aero_warp_track();
+    warp.craft = aero_warp_craft();
+    return warp;
+}
+
+static aero::harness::Outcome write_harness_result(const char* reason, int exit_code) {
+    const aero::harness::Outcome outcome = aero::harness::finalize_outcome(reason, exit_code);
+    aero::harness::write_result(harness_snapshot(), harness_warp_report(), outcome);
+    return outcome;
+}
+
 [[noreturn]] static void boot_summary_and_exit() {
     aero_flush_eeprom();
     aero::config::flush_config_writes();
     print_boot_summary();
+    const bool booted = g_first_vi.load();
+    const auto outcome = write_harness_result(booted ? "max_vis" : "boot_timeout", booted ? 0 : 2);
     aero_log_flush();
-    std::_Exit(g_first_vi.load() ? 0 : 2);
+    std::_Exit(outcome.exit_code);
+}
+
+[[noreturn]] static void harness_summary_and_exit(const char* reason, int exit_code) {
+    aero_flush_eeprom();
+    aero::config::flush_config_writes();
+    print_boot_summary();
+    const auto outcome = write_harness_result(reason, exit_code);
+    aero_log_flush();
+    std::fflush(nullptr);
+    std::_Exit(outcome.exit_code);
 }
 
 static std::atomic<bool> g_quit_requested{false};
@@ -211,6 +259,10 @@ static void state_probe() {
         last[0] = scene; last[1] = req; last[2] = phase; last[3] = mode;
     }
     if ((int)scene > g_max_state.load() && scene < 64) g_max_state.store((int)scene);
+    if (scene == 5) {
+        const uint32_t track = b8(AERO_ADDR(0x8013FF9Bu, 0x8013D01Bu));
+        if (track < 6) g_loaded_track.store((int)track + 1);
+    }
 }
 
 static void menu_probe() {
@@ -273,6 +325,11 @@ static void vi_cb() {
     pace_probe(n);
     if ((n % 50) == 0) lambo_thread_trace_dump(n);
     if (!g_first_vi.exchange(true)) AERO_LOG_INFO("probe", "FIRST VI retrace\n");
+    if (aero::replay_runtime::should_exit()) {
+        const auto replay = aero::replay_runtime::status();
+        const std::string reason = aero::replay_runtime::terminal_reason();
+        harness_summary_and_exit(reason.empty() ? "replay_failed" : reason.c_str(), replay.failed ? 3 : 0);
+    }
     if (n == kQuitAfterVis) {
         AERO_LOG_INFO("probe", "reached %d VIs; quitting\n", n);
         boot_summary_and_exit();
@@ -770,6 +827,7 @@ static bool input_get_input(int controller_num, uint16_t* buttons, float* x, flo
         sx = script_event.stick_x;
         sy = script_event.stick_y;
     }
+    if (controller_num == 0) aero::replay_runtime::input_frame_callback(b, sx, sy);
     if (buttons) *buttons = b;
     if (x) *x = aero_n64_stick_to_normalized(sx);
     if (y) *y = aero_n64_stick_to_normalized(sy);
@@ -888,6 +946,14 @@ static int application_main(int argc, char** argv) {
     game.thread_create_callback = thread_create_cb;
     recomp::register_game(game);
     aero::mods::register_content();
+    if (!aero::replay_runtime::initialize_from_environment()) {
+        const std::string terminal = aero::replay_runtime::terminal_reason();
+        const char* reason = terminal.empty() ? "invalid_configuration" : terminal.c_str();
+        AERO_LOG_ERROR("replay", "cannot initialize input record/replay: %s\n", reason);
+        write_harness_result(reason, 2);
+        aero_log_shutdown();
+        return 2;
+    }
 #ifdef AERO_JAPAN_SUPPORT
     auto japan_game = game;
     japan_game.rom_hash = 0xd10125abf640077fULL;
@@ -1075,8 +1141,9 @@ static int application_main(int argc, char** argv) {
         g_port_window = nullptr;
     }
     print_boot_summary();
+    const auto outcome = write_harness_result("runtime_return", g_first_vi.load() ? 0 : 2);
     aero_log_shutdown();
-    return g_first_vi.load() ? 0 : 2;
+    return outcome.exit_code;
 }
 
 #if defined(_WIN32)

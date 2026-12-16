@@ -280,6 +280,11 @@ interface.
 | AERO_MODERN_INPUT_AFTER | vi:button hex:stick x:stick y | Replaces the held test input at a VI |
 | AERO_INPUT_PULSE | button hex:period:duty[:start vi[:count]] | Repeated button pulses for menu tests |
 | AERO_INPUT_SCRIPT | comma-separated vi[@zero-based controller]:button hex[:stick x:stick y] states | Timed input sequence for menu tests; each state persists until the next state |
+| AERO_INPUT_RECORD | file path | Records final controller-one input as a versioned JSON Lines trace |
+| AERO_INPUT_REPLAY | file path | Replaces controller-one input with a versioned JSON Lines trace |
+| AERO_INPUT_START_DELAY | nonnegative input-read frames | Inserts neutral input before replay frame zero |
+| AERO_INPUT_EXIT_ON_END | 0 or 1 | Controls whether completed playback exits; default 1 |
+| AERO_HARNESS_RESULT | file path | Writes the native automation result JSON on bounded exits |
 | AERO_AUDIO_STATS | present | Prints audio device and queue statistics |
 | AERO_AUDIO_RMS | present | Prints a periodic RMS value for submitted PCM |
 | AERO_AUDIO_BACKLOG_DRAIN | 0 | Keeps the ROM scheduler's one-audio-start-per-append rule |
@@ -393,6 +398,11 @@ extra output unless the row says otherwise.
 | AERO_MODERN_INPUT_AFTER | Headless test; startvi:button hex:stick x:stick y | Unset makes no replacement | Startup, then selected VI | Replaces the held test input atomically at one VI; src/main.cpp | AERO_MODERN_INPUT_AFTER=300:0:53:0 ./build/aerogauge_modern |
 | AERO_INPUT_PULSE | Headless test; button hex:period:duty[:start vi[:count]] | Unset produces no pulses | Startup, then each VI | Generates repeatable menu button edges; src/main.cpp | AERO_INPUT_PULSE=1000:150:4:300:4 ./build/aerogauge_modern |
 | AERO_INPUT_SCRIPT | Headless or windowed test; comma-separated vi[@controller]:button hex[:stick x:stick y] states, at most 128 | Unset produces no scripted input | Startup, then each VI | Replaces the addressed controller input with the latest scripted state, letting tests navigate the original menus without guest-state injection; src/main.cpp | AERO_INPUT_SCRIPT=150:1000,156:0,280:1000,286:0 ./build/aerogauge_modern |
+| AERO_INPUT_RECORD | Headless or windowed test; JSON Lines output path | Unset means no recording; mutually exclusive with replay | Before the game starts, then each controller-one input read | Records the final controller-one input after the older input probes have run; src/aero_replay.cpp and src/aero_replay_runtime.cpp | AERO_INPUT_RECORD=recordings/session.jsonl ./build/aerogauge_modern |
+| AERO_INPUT_REPLAY | Headless or windowed test; JSON Lines input path | Unset means no playback; mutually exclusive with recording | Before the game starts, then each controller-one input read | Replaces controller-one input with the strict trace and completes at its end record; src/aero_replay.cpp and src/aero_replay_runtime.cpp | AERO_INPUT_REPLAY=recordings/session.jsonl ./build/aerogauge_modern |
+| AERO_INPUT_START_DELAY | Replay test; nonnegative input-read frames | Unset uses 0 | Replay initialization | Delays frame zero while forcing controller one neutral; src/aero_replay_runtime.cpp | AERO_INPUT_START_DELAY=30 ./build/aerogauge_modern |
+| AERO_INPUT_EXIT_ON_END | Replay test; 0 or 1 | Unset uses 1 | Replay initialization | 1 exits after trace completion; 0 continues with neutral input; src/aero_replay_runtime.cpp | AERO_INPUT_EXIT_ON_END=0 ./build/aerogauge_modern |
+| AERO_HARNESS_RESULT | Automated test; JSON output path | Unset writes no machine-readable result | Bounded exit before process termination | Atomically publishes outcome, timing, warp, and replay metrics; src/aero_harness_report.cpp | AERO_HARNESS_RESULT=tmp/result.json ./build/aerogauge_modern |
 | AERO_AUDIO_STATS | Audio investigation; any present value | Unset means no device statistics | Audio initialization | Logs device and queue counters; src/aero_audio.cpp | AERO_AUDIO_STATS=1 ./build/aerogauge_modern |
 | AERO_AUDIO_RMS | Audio investigation; any present value | Unset means no RMS output | First submitted PCM, then audio callbacks | Logs the RMS of submitted PCM; src/aero_audio.cpp | AERO_AUDIO_RMS=1 ./build/aerogauge_modern |
 | AERO_AUDIO_BACKLOG_DRAIN | Audio investigation; use 0 | Unset or another value starts a stranded queued audio task | First scheduler pass | 0 disables the scheduler audio-backlog recovery for comparison; src/aero_audio_sched.c | AERO_AUDIO_BACKLOG_DRAIN=0 ./build/aerogauge_modern |

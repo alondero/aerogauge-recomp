@@ -44,6 +44,26 @@ static const char* const aero_scene_table[6] = {
 };
 
 static _Atomic uint32_t g_warp_request;
+static _Atomic int g_warp_applied;
+static _Atomic int g_warp_track;
+static _Atomic int g_warp_craft;
+static _Atomic int g_warp_failed;
+
+int aero_warp_applied(void) {
+    return atomic_load_explicit(&g_warp_applied, memory_order_relaxed);
+}
+
+int aero_warp_track(void) {
+    return atomic_load_explicit(&g_warp_track, memory_order_relaxed);
+}
+
+int aero_warp_craft(void) {
+    return atomic_load_explicit(&g_warp_craft, memory_order_relaxed);
+}
+
+int aero_warp_failed(void) {
+    return atomic_load_explicit(&g_warp_failed, memory_order_relaxed);
+}
 
 void aero_warp_request(int track0, int craft) {
     if (track0 < 0 || track0 > 5) return;
@@ -62,6 +82,7 @@ static void parse_env_request(void) {
     if (*c == ':') craft = (int)strtol(c + 1, NULL, 10);
     if (track < 1 || track > 6 || craft < 0 || craft > 10) {
         AERO_LOG_WARN("warp", "AERO_WARP=%s invalid: track 1-6[, craft 1-10]\n", env);
+        atomic_store_explicit(&g_warp_failed, 1, memory_order_relaxed);
         return;
     }
     aero_warp_request(track - 1, craft - 1);
@@ -109,6 +130,9 @@ void aero_warp_tick(uint8_t* rdram, recomp_context* ctx) {
 
     int track = (int)(req & 0xFF);
     int craft = (int)((req >> 8) & 0xFF);
+    atomic_store_explicit(&g_warp_applied, 1, memory_order_relaxed);
+    atomic_store_explicit(&g_warp_track, track + 1, memory_order_relaxed);
+    atomic_store_explicit(&g_warp_craft, craft == 0xFF ? 0 : craft + 1, memory_order_relaxed);
 
     MEM_W(0, (gpr)(int32_t)GAME_MODE)  = 0;
     MEM_B(0, (gpr)(int32_t)RP_MODE)    = 4;

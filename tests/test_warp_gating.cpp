@@ -7,6 +7,10 @@
 
 extern void aero_warp_request(int track0, int craft);
 extern void aero_warp_tick(uint8_t* rdram, recomp_context* ctx);
+extern int aero_warp_applied(void);
+extern int aero_warp_track(void);
+extern int aero_warp_craft(void);
+extern int aero_warp_failed(void);
 extern uint32_t warp_loader_stub_last_track(void);
 extern uint8_t  warp_loader_stub_last_group(void);
 extern uint8_t  warp_loader_stub_last_track_byte(void);
@@ -49,12 +53,18 @@ static void tick_n(int n) {
 
 int main(void) {
     rdram = (uint8_t*)calloc(RDRAM_SIZE, 1);
+#if defined(_WIN32)
+    _putenv_s("AERO_WARP", "7:1");
+#else
+    setenv("AERO_WARP", "7:1", 1);
+#endif
 
     reset_guest(4);
     w8(0x8013FFAAu, 0);
     aero_warp_request(2, -1);
     tick_n(60);
     CHECK(r32(0x8013FF84u) == 4, "holds while block uninitialized");
+    CHECK(aero_warp_failed() == 1, "invalid environment warp is published as failed");
 
     reset_guest(4);
     w32(0x8013FF84u, 5);
@@ -66,6 +76,9 @@ int main(void) {
     CHECK(r32(0x8013FF84u) == 4, "holds inside stability window");
     tick_n(40);
     CHECK(r32(0x8013FF84u) == 5, "fires after stability window");
+    CHECK(aero_warp_applied() == 1, "warp application is published");
+    CHECK(aero_warp_track() == 3, "published warp track is scenario-style one-based");
+    CHECK(aero_warp_craft() == 0, "default craft is published as unspecified");
 
     CHECK(r32(0x8008F290u) == 0, "game mode forged to 0");
     CHECK(r8(0x8013FF90u) == 4, "race-mode byte = 4 (menu race)");
@@ -102,6 +115,8 @@ int main(void) {
     tick_n(40);
     CHECK(r8(0x8013FF95u) == 3, "explicit craft forged");
     CHECK(r8(0x8013FF97u) == 0, "duplicate-craft colour flag cleared");
+    CHECK(aero_warp_track() == 2, "explicit warp track is published");
+    CHECK(aero_warp_craft() == 4, "explicit craft is published one-based");
 
     warp_loader_stub_reset();
     reset_guest(4);

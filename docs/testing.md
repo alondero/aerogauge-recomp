@@ -13,11 +13,12 @@ lifecycle and dependency-patch changes run the renderer/platform contract
 suite with skips treated as failures. These checks also run for changes
 confined to tests or build scripts.
 
-The Linux and Windows host jobs build twelve tests without ROMs,
-submodules, SDL, or a renderer: full_track_policy, gyro_steering, hud_shift_scale,
-input_cadence, startup_mode, rom_startup, launcher_cli, user_data_dir,
-controller_db, dev_warp_chord, logging_policy, and render_workers. Their target definitions are shared with the
-full build in cmake/HostTests.cmake. To run this tier locally:
+The Linux and Windows host jobs build the registered dependency-free suite
+without ROMs, submodules, SDL, or a renderer. The suite includes the input
+trace parser, record/replay runtime modes, and harness-result writer along with
+the older startup, input, logging, renderer-worker, and policy tests. Target
+definitions are shared with the full build in cmake/HostTests.cmake. To run
+this tier locally:
 
 ~~~text
 cmake -S . -B build/host-checks -DAERO_HOST_TESTS_ONLY=ON -DCMAKE_BUILD_TYPE=Release
@@ -39,7 +40,13 @@ python -B tests/test_cold_configure.py build/cold
 
 The runner compares CTest's actual registration with tests/host_test_names.txt
 before executing tests. Removing or unexpectedly adding a test fails the check;
-update the reviewed roster when intentionally changing this tier.
+update the reviewed roster when intentionally changing this tier. The current
+names are full_track_policy, gyro_steering, hud_shift_scale, input_cadence,
+input_trace, input_replay_unconfigured, input_replay_invalid,
+input_replay_record, input_replay_playback, input_replay_stay,
+input_replay_delay, harness_report, startup_mode, rom_startup, launcher_cli,
+user_data_dir, controller_db, dev_warp_chord, logging_policy, and
+render_workers.
 
 Run the tooling regressions with:
 
@@ -50,14 +57,18 @@ python -B tests/test_generated_files.py
 python -B tests/test_host_checks.py
 python -B tests/test_comment_ratchet.py
 python -B scripts/check_comments.py
+python -B -m unittest tests.test_game_scenario tests.test_automation_harness
 python -B tests/test_android_build.py
 python -B -m unittest tests.test_required_unittests tests.test_cold_configure_contracts
 ~~~
 
-The patch tests cover repeated application, already-applied prefixes, and local
-edit preservation. The generated-file tests exercise both regional outputs and
-both path separator styles. They also verify missing required inputs fail and
-that generation mismatches restore the developer's original output bytes.
+A full build registers the scenario-runner and integration-contract pair as the
+`game_automation_contracts` CTest entry, so release runs cannot skip them
+silently. The patch tests cover repeated application, already-applied prefixes,
+and local edit preservation. The generated-file tests exercise both regional
+outputs and both path separator styles. They also verify missing required
+inputs fail and that generation mismatches restore the developer's original
+output bytes.
 
 Trusted desktop release jobs run this check after obtaining the ROMs and before
 any build step can regenerate the tracked outputs:
@@ -547,6 +558,31 @@ ffmpeg -f lavfi -i 'gfxcapture=window_title=^AeroGauge$:capture_cursor=0,hwdownl
   -frames:v 1 -update 1 checkpoint.png
 ~~~
 
+### Deterministic game scenarios
+
+Use the automation harness when a check needs the same controller-one input on
+every run. The trace parser, playback and recording state machine, result-file
+writer, scenario validator, and static integration contracts are host tests or
+ordinary Python tests. The ROM-backed smoke scenario is:
+
+~~~text
+python -B tools/run_game_scenario.py scenarios/race-warp-smoke.json
+~~~
+
+The scenario uses `AERO_WARP=1:1`, the checked-in neutral input trace in
+`recordings/race-warp-smoke.jsonl`, a 1500-VI bound, and an isolated Controller
+Pak and user-configuration directory. It passes only if the native process and
+result agree on exit status, the warp is consumed for Canyon Rush, the full
+input trace is consumed, the race scene is reached, and at least one framebuffer
+swap is observed. Evidence remains under `artifacts/game-scenarios/` whether the
+run passes or fails.
+
+Do not treat this smoke scenario as proof of vehicle control or race completion.
+Its input is deliberately neutral; it proves the automation path and race warp.
+Record a separate trace when a test needs meaningful driving input. See
+[the automation harness](automation-harness.md) for the trace schema, result
+schema, runner artifacts, and current limits.
+
 ### Frame pacing
 
 Start with 16:9 and Clamp16x9 and keep all other settings fixed while comparing
@@ -664,7 +700,7 @@ g++ -std=c++20 -I lib/rt64/src/contrib/hlslpp/include \
   -o build/test_viewproj_decompose
 ./build/test_viewproj_decompose
 
-gcc -std=c11 -I lib/N64ModernRuntime/N64Recomp/include -x c \
+gcc -std=c11 -I src -I lib/N64ModernRuntime/N64Recomp/include -x c \
   tests/test_warp_gating.cpp src/aero_warp.c tests/warp_loader_stub.c \
   -o build/test_warp_gating
 ./build/test_warp_gating

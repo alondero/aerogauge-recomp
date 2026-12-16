@@ -11,6 +11,7 @@ Developers need clear build steps, evidence, and ownership.
 | Build from source | [BUILDING.md](../BUILDING.md) |
 | Change code | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Run checks | [Testing](testing.md) |
+| Automate gameplay evidence | [Automation harness](automation-harness.md) |
 | Reproduce or check graphics coverage | [Graphics acceptance](graphics-acceptance.md) |
 | Investigate a failure | [Debugging](debugging.md) |
 | Understand dependency patches | [Patch inventory](../patches/README.md) |
@@ -37,6 +38,9 @@ Developers need clear build steps, evidence, and ownership.
   threads, guest memory, renderer, audio, input, saves, and patches.
 - [Testing](testing.md) lists host, ROM-backed, and end-to-end checks with
   prerequisites and exact commands.
+- [Automation harness](automation-harness.md) describes deterministic input
+  recording and playback, native result files, scenario validation, and the
+  evidence artifacts preserved for each automated game run.
 - [Performance audit](performance.md) ranks ten opportunities for weaker
   hardware, records the implemented changes, and links follow-up issues.
 - [Debugging](debugging.md) describes logs, captures, debugger use, and

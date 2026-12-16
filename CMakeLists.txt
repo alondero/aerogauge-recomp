@@ -158,6 +158,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_savestate.c
         src/aero_turbo_boost.c
         src/aero_audio_sched.c
+        src/aero_replay.cpp
+        src/aero_replay_runtime.cpp
+        src/aero_harness_report.cpp
     )
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/aspMain.cpp)
         list(APPEND AERO_SOURCES src/aspMain.cpp)
@@ -293,6 +296,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_runtime_idle_waits)
     set_tests_properties(runtime_idle_waits PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
+    add_test(NAME game_automation_contracts
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest
+            tests.test_game_scenario tests.test_automation_harness)
+    set_tests_properties(game_automation_contracts PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 120)
 
 
     if(WIN32)

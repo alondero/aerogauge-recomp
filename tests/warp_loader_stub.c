@@ -2,12 +2,25 @@
 #include <stdint.h>
 
 #include "recomp.h"
+#include "aero_log.h"
 
 static void w8(uint8_t* rdram, uint32_t a, uint8_t v) {
     rdram[((a ^ 3u) - 0x80000000u)] = v;
 }
 static uint8_t r8(const uint8_t* rdram, uint32_t a) {
     return rdram[((a ^ 3u) - 0x80000000u)];
+}
+
+volatile int g_aero_log_file_threshold;
+volatile int g_aero_log_console_threshold;
+
+void aero_log_write(AeroLogLevel level, const char* tag, const char* format, ...) {
+    (void)level; (void)tag; (void)format;
+}
+
+recomp_func_t* get_function(int32_t vram) {
+    extern void func_80036C54(uint8_t*, recomp_context*);
+    return vram == (int32_t)0x80036C54 ? func_80036C54 : 0;
 }
 
 static uint32_t g_last_track;
