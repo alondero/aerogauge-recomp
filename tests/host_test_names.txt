@@ -2,6 +2,14 @@ full_track_policy
 gyro_steering
 hud_shift_scale
 input_cadence
+input_trace
+input_replay_unconfigured
+input_replay_invalid
+input_replay_record
+input_replay_playback
+input_replay_stay
+input_replay_delay
+harness_report
 startup_mode
 rom_startup
 launcher_cli

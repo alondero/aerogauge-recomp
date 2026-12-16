@@ -29,6 +29,25 @@ add_executable(test_input_cadence tests/test_input_cadence.cpp)
 target_include_directories(test_input_cadence PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME input_cadence COMMAND test_input_cadence)
 
+add_executable(test_replay tests/test_replay.cpp src/aero_replay.cpp)
+target_include_directories(test_replay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME input_trace COMMAND test_replay)
+
+add_executable(test_replay_runtime tests/test_replay_runtime.cpp
+    src/aero_replay.cpp src/aero_replay_runtime.cpp)
+target_include_directories(test_replay_runtime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME input_replay_unconfigured COMMAND test_replay_runtime unconfigured)
+add_test(NAME input_replay_invalid COMMAND test_replay_runtime invalid)
+add_test(NAME input_replay_record COMMAND test_replay_runtime record)
+add_test(NAME input_replay_playback COMMAND test_replay_runtime playback)
+add_test(NAME input_replay_stay COMMAND test_replay_runtime stay)
+add_test(NAME input_replay_delay COMMAND test_replay_runtime delay)
+
+add_executable(test_harness_report tests/test_harness_report.cpp
+    src/aero_replay.cpp src/aero_replay_runtime.cpp src/aero_harness_report.cpp)
+target_include_directories(test_harness_report PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME harness_report COMMAND test_harness_report)
+
 add_executable(test_user_data_dir tests/test_user_data_dir.cpp)
 target_include_directories(test_user_data_dir PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME user_data_dir COMMAND test_user_data_dir)
