@@ -36,6 +36,9 @@ Developers need clear build steps, evidence, and ownership.
 
 - [Architecture](architecture.md) describes generated code, runtime ownership,
   threads, guest memory, renderer, audio, input, saves, and patches.
+- [Decompilation approach](decompilation.md) defines the preservation-quality
+  decompilation ethos, measurement contract, and links to the generated
+  [decompilation progress map](decompilation-progress/index.html).
 - [Testing](testing.md) lists host, ROM-backed, and end-to-end checks with
   prerequisites and exact commands.
 - [Automation harness](automation-harness.md) describes deterministic input

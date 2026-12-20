@@ -45,6 +45,8 @@ For the workflow, read [CONTRIBUTING.md](CONTRIBUTING.md) and the
   the model for new APIs.
 - The long-term direction is named source or decompiled game code, explicit
   source patches, stable symbols, and a versioned code-mod or mod interface.
+  See [docs/decompilation.md](docs/decompilation.md) and
+  [decompilation.toml](decompilation.toml).
 
 ## Ownership rules
 

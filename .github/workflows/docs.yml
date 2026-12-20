@@ -41,6 +41,10 @@ jobs:
         run: python3 -B tests/test_android_build.py
       - name: Check launcher manifest
         run: python3 -B tests/test_recomplauncher_manifest.py
+      - name: Check decompilation progress report
+        run: |
+          python3 -B tools/build_decompilation_progress.py --check
+          python3 -B -m unittest tests.test_decompilation_progress -v
       - name: Check documentation
         run: python3 scripts/check_docs.py
       - name: Check whitespace (pull request)

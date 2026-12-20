@@ -1,0 +1,83 @@
+schema_version = 1
+
+[project]
+name = "AeroGauge Recompiled"
+target = "AeroGauge (USA), Nintendo 64"
+method = "Behavior-first whole-function reconstruction"
+symbols = "aerogauge.syms.toml"
+recompile_config = "aerogauge.us.toml"
+documentation = "docs/decompilation.md"
+
+[report]
+output = "docs/decompilation-progress/index.html"
+title = "AeroGauge decompilation progress"
+
+[[replacement]]
+symbol = "func_80007538"
+label = "Car visibility and detail selection"
+unit = "car-lod"
+status = "behavioral"
+source = "src/aero_car_lod.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest car_lod / car_lod_jp compare guest car and camera records against original ROM bodies"
+notes = "Japan Rev A entry: 0x80007980"
+
+[[replacement]]
+symbol = "func_8005A034"
+label = "Car model rebuild"
+unit = "car-lod"
+status = "behavioral"
+source = "src/aero_car_lod.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest car_lod / car_lod_jp compare guest car model rebuild state against original ROM bodies"
+notes = "Japan Rev A entry: 0x8005A38C"
+
+[[replacement]]
+symbol = "func_8005A2D4"
+label = "Car part animation"
+unit = "car-lod"
+status = "behavioral"
+source = "src/aero_car_lod.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest car_lod / car_lod_jp compare guest car transform writes and matrix calls against original ROM bodies"
+notes = "Japan Rev A entry: 0x8005A660"
+
+[[replacement]]
+symbol = "func_800227E4"
+label = "Scene viewport, scissor, and background builder"
+unit = "scene-scissor"
+status = "behavioral"
+source = "src/aero_scene_scissor.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest scene_scissor / scene_scissor_jp compare persistent memory and ordered osVirtualToPhysical calls against original ROM bodies"
+notes = "Japan Rev A entry: 0x80023238"
+
+[[replacement]]
+symbol = "func_8000D708"
+label = "Race-intro ticker draw"
+unit = "race-intro"
+status = "behavioral"
+source = "src/aero_race_intro.c"
+documentation = "docs/testing.md"
+verification = "CTest race_intro / race_intro_jp compare display lists and state against unhooked ROM translations"
+notes = "Japan Rev A entry: 0x8000DDA0"
+
+[[replacement]]
+symbol = "func_8000D97C"
+label = "Race-intro banner draw"
+unit = "race-intro"
+status = "behavioral"
+source = "src/aero_race_intro.c"
+documentation = "docs/testing.md"
+verification = "CTest race_intro / race_intro_jp compare display lists and state against unhooked ROM translations"
+notes = "Japan Rev A entry: 0x8000E144"
+
+[[replacement]]
+symbol = "func_800191FC"
+label = "Race-intro overlay dispatcher"
+unit = "race-intro"
+status = "behavioral"
+source = "src/aero_race_intro.c"
+documentation = "docs/testing.md"
+verification = "CTest race_intro / race_intro_jp compare display lists and state against unhooked ROM translations"
+notes = "Japan Rev A entry: 0x80019C94"
