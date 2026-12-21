@@ -1,13 +1,13 @@
 # Cheats
 
-Open **Settings > Cheats** during play or from the launcher. Changes apply
+Open **Settings > Gameplay** during play or from the launcher. Changes apply
 immediately, without Apply. Both cheats affect Player 1 and start off each time
 the application launches. They are not stored in a configuration file.
 
 | Toggle | Effect | When disabled |
 | --- | --- | --- |
-| Infinite Damage (Player 1) | Clears accumulated damage and its percentage at the next vehicle update, and prevents new collision damage. Does not revive an already destroyed car. | Damage accumulates normally from zero. Previous damage is not restored. |
-| Always First Position (Player 1) | Moves Player 1 to the front of each standings update, retaining all opponents and their relative order. You must still drive the laps and finish. | The next standings update uses normal race progress. Completed results are not undone. |
+| No damage: Player 1 | Clears accumulated damage and its percentage at the next vehicle update, and prevents new collision damage. Does not revive an already destroyed car. | Damage accumulates normally from zero. Previous damage is not restored. |
+| Always in first place: Player 1 | Moves Player 1 to the front of each standings update, retaining all opponents and their relative order. You must still drive the laps and finish. | The next standings update uses normal race progress. Completed results are not undone. |
 
 These cheats are experimental. ROM-backed tests cover USA and Japan Rev A;
 interactive race completion and Android device behavior need separate testing.
