@@ -93,7 +93,7 @@ const struct miyoo_remap_row miyoo_remap_rows[] = {
     { MR_CLEFT, MB_L2, 0, 0, "C-LEFT" },
     { MR_CRIGHT, MB_R2, 0, 0, "C-RIGHT" },
     { MR_START, MB_START, 0, 0, "PAUSE, START" },
-    { MR_TEXT, MB_SELECT, 0, 0, "HOLD: D-PAD AS N64 D-PAD" },
+    { MR_TEXT, MB_SELECT, 0, 0, "HOLD: N64 D-PAD" },
     { MR_DPAD, MB_DPAD, 0, 0, "STEER, MENUS" },
 };
 const int miyoo_remap_nrows = (int)(sizeof(miyoo_remap_rows) / sizeof(miyoo_remap_rows[0]));

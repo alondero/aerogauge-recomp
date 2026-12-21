@@ -1,8 +1,7 @@
 # Miyoo Mini
 
-Status: experimental and **unverified with the game itself**. The runtime and
-packaging have been tested with a small stand-in game. AeroGauge has not yet
-been run on the PC build or on a device. See
+Status: experimental and **not yet run on a device**. The game runs in the
+32-bit PC build, and the ARM build runs under emulation. See
 [What has been checked](#what-has-been-checked).
 
 This is a separate build of the stock USA game for the Miyoo Mini family of
@@ -152,27 +151,28 @@ settings are in [Configuration](configuration.md).
 
 ## What has been checked
 
-Checked on 2026-12-21, without an AeroGauge ROM:
+Checked on 2026-12-21 with the USA ROM:
 
-- `tests/test_gen_miyoo_recomp.py` checks which functions the generator
-  renames, stubs, hooks and leaves to the runtime, and that the runtime defines
-  exactly those.
-- `tests/test_miyoo_renderer.py` checks the renderer's gamma, palette and
-  texture helpers.
-- `tests/test_miyoo_runtime.py` builds the 32-bit PC program around a
-  hand-written stand-in game. It checks messages, timers, cartridge reads,
-  the controller, EEPROM and Controller Pak files, a drawn frame, sound during
-  slow frames, `debug.cfg`, and refusal of a wrong ROM.
-- The same stand-in, built with the ARM toolchain, passed its checks under
-  `qemu-arm`.
-- A small game compiled to MIPS and placed at AeroGauge's function addresses
-  went through the pinned N64Recomp with the generated configuration and ran
-  on the PC build.
-- `build_miyoo.sh` cross-compiled that program, passed its gates and made a
-  zip.
+- PC build: boot, logos, title, machine select, the start of a Grand Prix
+  qualifying race, steering, collisions, the HUD and the pause menu, using
+  scripted input and dumped frames. The attract loop ran for 30,000 video
+  interrupts without a crash, including races on two courses.
+- Audio: a capture of the PC build has sound from the logos to the race. Its
+  levels were measured; nobody has listened to it.
+- ARM build under `qemu-arm`: the same script up to the start of the race.
+  The sampled frames show the same scenes as the PC build. The pages of the
+  handheld menu were drawn to image files.
+- The game created its EEPROM save, and a second start loaded it.
+- `build_miyoo.sh` passed its gates on the real build.
 
-Not checked: AeroGauge's own code, graphics, sound, menus or saves on this
-runtime; anything on a real device; speed; the handheld menu; save states.
+Checked without a ROM, by the tests listed in
+[Testing](testing.md#miyoo-mini-checks): the generated recompiler inputs, the
+renderer helpers, and the runtime around a stand-in game.
+
+Not checked: anything on a real device, including speed, sound output and
+buttons; a finished race; saving and reloading records or Controller Pak
+ghosts from the game; save states; the other courses. No comparison with an
+N64 or another emulator was made.
 
 ## Known limits
 
