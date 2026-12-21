@@ -14,8 +14,8 @@ fills in the prose.
 
 The expected output is a published GitHub release for the requested tag with
 `draft: false, prerelease: false`, titled `AeroGauge Recompiled <version>`, the
-workflow's four build artifacts (Linux x64, Linux ARM64, Windows x64, and
-Android ARM64) attached, and a
+workflow's five build artifacts (Linux x64, Linux ARM64, Windows x64,
+Android ARM64, and Miyoo Mini) attached, and a
 rich release-notes body replacing the `Automated build from commit ...`
 placeholder.
 
@@ -136,7 +136,7 @@ Checks, in order:
 4. `isDraft: false`, `isPrerelease: false`
 5. All expected assets uploaded
    (the versioned `linux-x64.tar.gz`, `linux-arm64.tar.gz`,
-   `windows-x64.zip`, and `android-arm64.apk` files)
+   `windows-x64.zip`, `android-arm64.apk`, and `miyoo.zip` files)
 
 If any check fails, prints a diagnostic and exits non-zero. Common failures:
 

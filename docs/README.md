@@ -20,6 +20,8 @@ Developers need clear build steps, evidence, and ownership.
 
 - [Android](android.md) covers APK installation, ROM and GPU-driver import,
   touch controls, save backups, building, and release signing.
+- [Miyoo Mini](miyoo.md) covers the experimental stock-game build for the
+  Miyoo Mini handhelds: installation, controls, building, and what is untested.
 
 - [README](../README.md) covers supported systems, installation, controls,
   settings, saves, and known limits.

@@ -1,0 +1,181 @@
+# Miyoo Mini
+
+Status: experimental and **unverified with the game itself**. The runtime and
+packaging have been tested with a small stand-in game. AeroGauge has not yet
+been run on the PC build or on a device. See
+[What has been checked](#what-has-been-checked).
+
+This is a separate build of the stock USA game for the Miyoo Mini family of
+handhelds. The device has no GPU, so the build draws with a software renderer.
+It leaves out the desktop port's enhancements: no widescreen, high frame rate,
+full-course geometry, Easy Turbo, cheats, texture packs, mods, or settings
+menus. It is one player only. Japan Rev A is not supported.
+
+## Install
+
+You need your own AeroGauge (USA) cartridge dump. The zip holds no game data.
+
+1. Get the `aerogauge-recomp-<version>-miyoo.zip` package from a
+   [release](https://github.com/alondero/aerogauge-recomp/releases) that has
+   one, or [build it](#build).
+2. Put the Miyoo's SD card in your computer and unzip the package.
+3. Copy the folders your system uses to the root of the card and merge them
+   with the folders already there. Onion uses `App` and `Roms`. MinUI uses
+   `App`, `Emus` and `Roms`. Allium uses `App` and `Apps`. The stock system
+   and spruce use `App`.
+4. Copy your ROM to `App/AeroGauge/rom.z64`. A `.z64`, `.v64` or `.n64` dump
+   works once renamed.
+5. Put the card back and start **AeroGauge** from Apps. Onion also lists it
+   under Ports.
+
+The first start takes longer because it checks the ROM. Any other version or
+a modified ROM is refused. Without `rom.z64`, the game searches the card two
+folders deep for a matching dump and keeps a checked copy.
+
+## Controls
+
+| Miyoo | Game |
+| --- | --- |
+| D-pad | Stick: steer and move through menus |
+| A | Accelerate, confirm |
+| B | Brake, cancel |
+| R1 | Z: drift |
+| L1 | L |
+| SELECT held + R1 | R |
+| X, Y, L2, R2 | C-up, C-down, C-left, C-right |
+| START | Pause, advance |
+| SELECT held + D-pad | The N64 D-pad |
+| MENU | Handheld menu: save states, controls, exit |
+
+The handheld menu's **Controls** page moves buttons. The D-pad gives a full
+stick push; there is no analogue steering.
+
+## Saves
+
+Files are in `App/AeroGauge/data`:
+
+- `eeprom.bin` is the cartridge's 4 Kbit save.
+- `mempak.mpk` is an emulated Controller Pak in port 1. It is written shortly
+  after the game changes it and again on exit.
+- `console.log` is the log of the last session. Attach it to a bug report.
+
+A save state does not roll either save file back. Rumble is not available.
+
+## How the build differs from the desktop port
+
+| Part | Desktop | Miyoo |
+| --- | --- | --- |
+| Recompiler inputs | `aerogauge.us.toml` with enhancement hooks | `scripts/gen_miyoo_recomp.py`: the same function map and stubs, one hook |
+| Runtime | N64ModernRuntime | `miyoo/hh`, vendored from miyoo64 |
+| Renderer | RT64 on a GPU | Software renderer in `miyoo/hh/gfx` |
+| Audio microcode | Generated `src/aspMain.cpp` | C version of the same microcode in `miyoo/hh/audio` |
+| Functions replaced by port code | Yes | ROM bodies recompiled, except the Controller Pak access routines |
+
+The one hook is the scheduler audio-backlog recovery described in the
+[audio reference](reference/audio.md#scheduler-audio-backlog). Threads here
+are cooperative too, so late retraces can arrive in a burst.
+
+`miyoo/hh/hh_aero.c` holds the game-specific parts: the Controller Pak image,
+its three access routines, and that hook. `miyoo/hh/hh_recomp.c` connects the
+recompiled code's libultra calls to the runtime. The reported audio length is
+capped at one retrace, for the reason given under
+[host queue backpressure](reference/audio.md#host-queue-backpressure).
+
+A slow frame is drawn in slices so the sound does not stop. While a frame is
+drawn, only the thread that starts RSP tasks and the thread that queues sound
+run. The runtime recognises them by those calls, not by fixed thread numbers.
+
+The runtime comes from [miyoo64](https://github.com/mr-finster/miyoo64) (MIT,
+commit `fe82033`) through the
+[Automobili Lamborghini port](https://github.com/alondero/automobililamborghini-recomp).
+Its licence is `miyoo/LICENSE.miyoo64`. Changes made here are under this
+repository's licence.
+
+## Build
+
+The build needs Linux or WSL, Python 3.11 or later with numpy, CMake, a host
+compiler, and the Miyoo Mini cross toolchain
+([shauninman/miyoomini-toolchain-buildroot](https://github.com/shauninman/miyoomini-toolchain-buildroot),
+release v0.0.3) unpacked at `/opt/miyoomini-toolchain`. Set `MIYOO_TOOLCHAIN`
+for another location.
+
+~~~sh
+miyoo/tools/setup.sh <build dir> <rom>
+miyoo/tools/build_miyoo.sh <build dir> <output zip>
+~~~
+
+`setup.sh` builds N64Recomp at the commit in `miyoo/N64RECOMP_COMMIT`, checks
+the ROM, and writes the recompiled C into the build directory. That C is made
+from the ROM. Keep the build directory outside the repository.
+
+`build_miyoo.sh` cross-compiles, then refuses to make the zip unless the
+shipped files contain no ROM data (`miyoo/tools/leak_scan.py`), no host paths,
+and only the listed files. The leak scan can take a few minutes.
+
+A 32-bit PC build of the same sources runs without a device or a window. It
+needs `gcc-multilib`:
+
+~~~sh
+cd <build dir>
+make -f <repo>/miyoo/hh/Makefile.handheld GEN=gen PLAT=pc
+AERO_ROM=rom.z64 AERO_NOPACE=1 AERO_EXIT_AT=1800 AERO_DUMP=frames \
+  build/hh-pc/aerogauge
+~~~
+
+Create the `frames` directory first. The log goes to
+`aero_save/console.log` in the current directory.
+
+The `build-miyoo` job in the release workflow runs the host tests, the ROM
+build, a short PC run and the packaging gates. It removes the ROM and the
+generated code before it uploads the zip.
+
+### Runtime knobs
+
+On the device, put knobs in `App/AeroGauge/data/debug.cfg` as `name=value`
+lines. A lowercase name sets `AERO_<NAME>`. On the PC build, set them in the
+environment. These belong to the handheld build only; the desktop port's
+settings are in [Configuration](configuration.md).
+
+| Knob | Purpose |
+| --- | --- |
+| `AERO_ROM` | Path to the ROM file |
+| `AERO_SAVE_DIR` | Directory for the save files |
+| `AERO_NOPACE=1` | Run as fast as the host allows |
+| `AERO_EXIT_AT=<vi>` | Stop after that many video interrupts |
+| `AERO_PADSCRIPT=<spec>` | Press buttons at given interrupt counts, for example `560:s,570:` |
+| `AERO_DUMP=<dir>` | Write every 60th frame as a PPM image |
+| `AERO_DUMP_EVERY=<n>`, `AERO_DUMP_FROM=<n>` | Choose which frames are written |
+| `AERO_INTRES=<pct>` | Render 3D at a percentage of native resolution |
+| `AERO_AUDIO=0` | Disable audio output |
+| `AERO_WATCH=<hex address>` | Log changes to one word of N64 memory |
+| `AERO_LOGVERBOSE=1` | Log frame and task counts every second |
+
+## What has been checked
+
+Checked on 2026-12-21, without an AeroGauge ROM:
+
+- `tests/test_gen_miyoo_recomp.py` checks which functions the generator
+  renames, stubs, hooks and leaves to the runtime, and that the runtime defines
+  exactly those.
+- `tests/test_miyoo_renderer.py` checks the renderer's gamma, palette and
+  texture helpers.
+- `tests/test_miyoo_runtime.py` builds the 32-bit PC program around a
+  hand-written stand-in game. It checks messages, timers, cartridge reads,
+  the controller, EEPROM and Controller Pak files, a drawn frame, sound during
+  slow frames, `debug.cfg`, and refusal of a wrong ROM.
+- The same stand-in, built with the ARM toolchain, passed its checks under
+  `qemu-arm`.
+- A small game compiled to MIPS and placed at AeroGauge's function addresses
+  went through the pinned N64Recomp with the generated configuration and ran
+  on the PC build.
+- `build_miyoo.sh` cross-compiled that program, passed its gates and made a
+  zip.
+
+Not checked: AeroGauge's own code, graphics, sound, menus or saves on this
+runtime; anything on a real device; speed; the handheld menu; save states.
+
+## Known limits
+
+- One player. Ports 2 to 4 report no controller.
+- No Rumble Pak. Port 1 always holds a Controller Pak.
+- No analogue steering.

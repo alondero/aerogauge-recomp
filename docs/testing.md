@@ -83,6 +83,22 @@ Ordinary documentation checks skip unavailable regions explicitly, so public
 pull requests need no private ROM access. Full CTest, ROM-backed, renderer, and
 device checks below remain separate from this small automatic host tier.
 
+## Miyoo Mini checks
+
+The [Miyoo Mini build](miyoo.md) has its own ROM-free tests:
+
+~~~text
+python -B -m unittest tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_runtime
+~~~
+
+`tests.test_miyoo_runtime` needs `gcc -m32` (package `gcc-multilib` on Ubuntu)
+and `make`, and is skipped without them. It compiles the handheld runtime
+around a stand-in game and runs it. The Miyoo workflow installs the compiler and
+treats a skip as a failure. The release workflow's `build-miyoo` job repeats the
+tests, builds the real game from the private ROM, runs it for 600 video
+interrupts on the PC build, and packages the ARM build. Passing that job does
+not establish correct graphics, sound or speed on a device.
+
 ## Android checks
 
 Run `python -B tests/test_android_build.py` for a positive Android version code

@@ -15,6 +15,7 @@ committed or included in a release package.
 ## Supported build targets
 
 For the ARM64 Android APK, follow [Android building and signing](docs/android.md).
+For the Miyoo Mini package, follow [Miyoo Mini](docs/miyoo.md#build).
 
 | Host | Compiler | Renderer path | Status |
 | --- | --- | --- | --- |

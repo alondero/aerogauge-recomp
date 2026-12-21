@@ -1,0 +1,38 @@
+name: Miyoo Mini checks
+
+on:
+  push:
+    paths:
+      - ".github/workflows/miyoo.yml"
+      - "miyoo/**"
+      - "scripts/gen_miyoo_recomp.py"
+      - "aerogauge.syms.toml"
+      - "aerogauge.us.toml"
+      - "tests/run_required_unittests.py"
+      - "tests/test_gen_miyoo_recomp.py"
+      - "tests/test_miyoo_*"
+  pull_request:
+    paths:
+      - ".github/workflows/miyoo.yml"
+      - "miyoo/**"
+      - "scripts/gen_miyoo_recomp.py"
+      - "aerogauge.syms.toml"
+      - "aerogauge.us.toml"
+      - "tests/run_required_unittests.py"
+      - "tests/test_gen_miyoo_recomp.py"
+      - "tests/test_miyoo_*"
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a 32-bit host compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential gcc-multilib
+      - name: Build the runtime and run its tests
+        run: python3 -B tests/run_required_unittests.py tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_runtime

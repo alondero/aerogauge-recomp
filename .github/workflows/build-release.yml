@@ -368,9 +368,92 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-miyoo:
+    needs: validate-inputs
+    runs-on: ubuntu-latest
+    env:
+      AERO_VERSION: ${{ (inputs.publish == true || inputs.publish == 'true') && inputs.tag || format('0.0.1-dryrun-{0}', github.sha) }}
+      MIYOO_BUILD: ${{ github.workspace }}/../miyoo-build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ (inputs.publish == true || inputs.publish == 'true') && inputs.tag || github.sha }}
+
+      - name: Check ROM asset config
+        env:
+          ROM_ASSETS_REPO: ${{ vars.ROM_ASSETS_REPO }}
+          ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
+        run: |
+          if [ -z "$ROM_ASSETS_REPO" ] || [ -z "$ROM_ASSETS_PAT" ]; then
+            echo "::error::vars.ROM_ASSETS_REPO and/or secrets.ROM_ASSETS_PAT are not set — cannot recompile without a ROM."
+            exit 1
+          fi
+
+      - name: Install build dependencies and Miyoo toolchain
+        env:
+          TOOLCHAIN_SHA256: e158b6ebde0c933ecd57b36760fb8602fad4176a09fb61559dc7bcffe6624f2e
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake gcc-multilib python3-numpy xz-utils
+          curl -fsSL -o "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" \
+            https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/v0.0.3/miyoomini-toolchain.tar.xz
+          printf '%s  %s\n' "$TOOLCHAIN_SHA256" "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" | sha256sum -c -
+          sudo tar -xJf "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" -C /opt
+          rm -f "$RUNNER_TEMP/miyoomini-toolchain.tar.xz"
+          test -x /opt/miyoomini-toolchain/usr/bin/arm-linux-gnueabihf-gcc
+
+      - name: Run Miyoo host tests
+        run: /usr/bin/python3 -B tests/run_required_unittests.py tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_runtime
+
+      - name: Fetch ROM from private assets repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.ROM_ASSETS_REPO }}
+          token: ${{ secrets.ROM_ASSETS_PAT }}
+          path: rom-assets
+
+      - name: Recompile the game
+        run: |
+          set -euo pipefail
+          miyoo/tools/setup.sh "$MIYOO_BUILD" "rom-assets/$ROM_FILENAME"
+          rm -rf rom-assets
+
+      - name: Run the 32-bit PC build
+        run: |
+          set -euo pipefail
+          cd "$MIYOO_BUILD"
+          make -f "$GITHUB_WORKSPACE/miyoo/hh/Makefile.handheld" GEN=gen PLAT=pc -j"$(nproc)"
+          status=0
+          AERO_ROM=rom.z64 AERO_NOPACE=1 AERO_EXIT_AT=600 timeout 180s build/hh-pc/aerogauge || status=$?
+          cat aero_save/console.log
+          test "$status" -eq 0
+          grep -Eq 'EXIT_AT 600 reached after [1-9][0-9]* frames' aero_save/console.log
+          if grep -q 'resample filter not found' aero_save/console.log; then exit 1; fi
+
+      - name: Build and gate the Miyoo package
+        run: |
+          set -euo pipefail
+          HH_VERSION="$(git rev-parse --short HEAD)"
+          export HH_VERSION
+          miyoo/tools/build_miyoo.sh "$MIYOO_BUILD" "aerogauge-recomp-${AERO_VERSION#v}-miyoo.zip"
+
+      - name: Remove ROM and generated code
+        if: always()
+        run: rm -rf rom-assets "$MIYOO_BUILD"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerogauge-recomp-miyoo
+          path: aerogauge-recomp-*-miyoo.zip
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     if: ${{ (inputs.publish == true || inputs.publish == 'true') }}
-    needs: [build-linux, build-windows, build-android]
+    needs: [build-linux, build-windows, build-android, build-miyoo]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -389,7 +472,8 @@ jobs:
           linux_arm64=(artifacts/aerogauge-recomp-linux-arm64/aerogauge-recomp-*-linux-arm64.tar.gz)
           windows_x64=(artifacts/aerogauge-recomp-windows-x64/aerogauge-recomp-*-windows-x64.zip)
           android_arm64=(artifacts/aerogauge-recomp-android-arm64/aerogauge-recomp-*-android-arm64.apk)
-          for asset in "${linux_x64[0]}" "${linux_arm64[0]}" "${windows_x64[0]}" "${android_arm64[0]}"; do
+          miyoo=(artifacts/aerogauge-recomp-miyoo/aerogauge-recomp-*-miyoo.zip)
+          for asset in "${linux_x64[0]}" "${linux_arm64[0]}" "${windows_x64[0]}" "${android_arm64[0]}" "${miyoo[0]}"; do
             if [ ! -f "$asset" ]; then
               echo "::error::Expected release asset is missing: $asset"
               exit 1
@@ -400,7 +484,8 @@ jobs:
             "${linux_arm64[0]}" \
             "${windows_x64[0]}" \
             "${android_arm64[0]}" \
+            "${miyoo[0]}" \
             --repo "${{ github.repository }}" \
             --title "${{ inputs.tag }}" \
             "${release_flags[@]}" \
-            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no game data.** Linux users: choose the linux-x64 tar.gz for x64 or the linux-arm64 tar.gz for ARM64. See BUILDING.md and docs/android.md."
+            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no game data.** Linux users: choose the linux-x64 tar.gz for x64 or the linux-arm64 tar.gz for ARM64. The miyoo zip is an experimental USA-only build for Miyoo Mini handhelds; see docs/miyoo.md. See BUILDING.md and docs/android.md."
