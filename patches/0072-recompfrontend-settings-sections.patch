@@ -1,8 +1,16 @@
 diff --git a/recompui/include/recompui/config.h b/recompui/include/recompui/config.h
-index 38b84f5..4318c6e 100644
+index 38b84f5..252ee47 100644
 --- a/recompui/include/recompui/config.h
 +++ b/recompui/include/recompui/config.h
-@@ -130,6 +130,13 @@ namespace recompui {
+@@ -1,6 +1,7 @@
+ #ifndef _RECOMP_UI_CONFIG_H_
+ #define _RECOMP_UI_CONFIG_H_
+ 
++#include <optional>
+ #include <vector>
+ 
+ #include "librecomp/config.hpp"
+@@ -130,6 +131,13 @@ namespace recompui {
          // This loads all of the user's config files from disk.
          void finalize();
  
@@ -10,14 +18,14 @@ index 38b84f5..4318c6e 100644
 +        // section's first option. Its heading is only shown while at least one of its options is visible.
 +        void add_section(const std::string &config_id, const std::string &first_option_id, const std::string &title);
 +
-+        // Internal use only. Returns nullptr when no section starts at the option.
-+        const std::string *get_section_title(const std::string &config_id, const std::string &option_id);
++        // Internal use only. Returns nullopt when no section starts at the option.
++        std::optional<std::string> get_section_title(const std::string &config_id, const std::string &option_id);
 +
          // Sets a tab with the given ID to be hidden or visible. Can be used for debug tabs, or hidden configs.
          void set_tab_visible(const std::string &id, bool is_visible);
  
 diff --git a/recompui/src/config/ui_config.cpp b/recompui/src/config/ui_config.cpp
-index 1ad8f7b..893a8c3 100644
+index 1ad8f7b..5f231e2 100644
 --- a/recompui/src/config/ui_config.cpp
 +++ b/recompui/src/config/ui_config.cpp
 @@ -16,6 +16,8 @@ struct PendingTab {
@@ -37,13 +45,13 @@ index 1ad8f7b..893a8c3 100644
 +        section_titles[config_id][first_option_id] = title;
 +    }
 +
-+    const std::string *config::get_section_title(const std::string &config_id, const std::string &option_id) {
++    std::optional<std::string> config::get_section_title(const std::string &config_id, const std::string &option_id) {
 +        auto config_it = section_titles.find(config_id);
 +        if (config_it == section_titles.end()) {
-+            return nullptr;
++            return std::nullopt;
 +        }
 +        auto title_it = config_it->second.find(option_id);
-+        return title_it != config_it->second.end() ? &title_it->second : nullptr;
++        return title_it != config_it->second.end() ? std::optional(title_it->second) : std::nullopt;
 +    }
 +
      void config::set_tab_visible(const std::string &id, bool is_visible) {
@@ -80,7 +88,7 @@ index 90961c2..e17203d 100644
  
  // ConfigOptionString
 diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/config/ui_config_page_options_menu.cpp
-index 431768c..a84aa88 100644
+index 431768c..d8c5016 100644
 --- a/recompui/src/config/ui_config_page_options_menu.cpp
 +++ b/recompui/src/config/ui_config_page_options_menu.cpp
 @@ -1,6 +1,10 @@
@@ -94,7 +102,7 @@ index 431768c..a84aa88 100644
  
  
  namespace recompui {
-@@ -96,9 +100,36 @@ void ConfigPageOptionsMenu::perform_option_render_updates() {
+@@ -96,9 +100,40 @@ void ConfigPageOptionsMenu::perform_option_render_updates() {
          }
      }
  
@@ -112,7 +120,6 @@ index 431768c..a84aa88 100644
 +    heading->set_text_transform(TextTransform::Uppercase);
 +    heading->set_margin_left(12.0f);
 +    heading->set_margin_right(12.0f);
-+    heading->set_margin_top(sections.empty() ? 4.0f : 16.0f);
 +    heading->set_margin_bottom(0.0f);
 +    heading->set_padding_bottom(4.0f);
 +    heading->set_border_bottom_width(theme::border::width);
@@ -121,17 +128,22 @@ index 431768c..a84aa88 100644
 +}
 +
 +void ConfigPageOptionsMenu::update_section_headings() {
++    bool first_visible = true;
 +    for (auto &section : sections) {
 +        bool any_visible = std::any_of(section.option_indices.begin(), section.option_indices.end(),
 +            [this](size_t index) { return !config->is_config_option_hidden(index); });
 +        section.heading->set_display(any_visible ? Display::Block : Display::None);
++        if (any_visible) {
++            section.heading->set_margin_top(first_visible ? 4.0f : 16.0f);
++            first_visible = false;
++        }
 +    }
 +}
 +
  void ConfigPageOptionsMenu::process_event(const Event &e) {
      switch (e.type) {
      case EventType::Hover: {
-@@ -183,6 +214,7 @@ void ConfigPageOptionsMenu::render_config_options() {
+@@ -183,6 +218,7 @@ void ConfigPageOptionsMenu::render_config_options() {
          body_left_scroll->set_as_navigation_container(NavigationType::Vertical);
  
          config_option_elements.clear();
@@ -139,12 +151,12 @@ index 431768c..a84aa88 100644
          bound_on_option_hover = [this](const std::string &option_id) {
              this->on_option_hover(option_id);
          };
-@@ -193,6 +225,14 @@ void ConfigPageOptionsMenu::render_config_options() {
+@@ -193,6 +229,14 @@ void ConfigPageOptionsMenu::render_config_options() {
          for (size_t i = 0; i < schema.options.size(); i++) {
              auto &config_option = schema.options[i];
              ConfigOptionElement *element = nullptr;
 +            if (is_internal) {
-+                if (const std::string *title = config::get_section_title(config->id, config_option.id)) {
++                if (const auto title = config::get_section_title(config->id, config_option.id)) {
 +                    render_section_heading(body_left_scroll, *title);
 +                }
 +            }
@@ -154,7 +166,7 @@ index 431768c..a84aa88 100644
              switch (config_option.type) {
                  case recomp::config::ConfigOptionType::Enum: {
                      // A long row of radio pills overflows the option column, so
-@@ -260,6 +300,7 @@ void ConfigPageOptionsMenu::render_config_options() {
+@@ -260,6 +304,7 @@ void ConfigPageOptionsMenu::render_config_options() {
              element->update_hidden();
              config_option_elements.push_back(element);
          }

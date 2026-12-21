@@ -137,20 +137,24 @@ void stage_quality(Config& page, Quality quality) {
     }
 }
 
+Quality detect_quality(Config& page) {
+    for (auto candidate : {Quality::Low, Quality::Standard, Quality::High})
+        if (matches(page, quality_values(page, candidate))) return candidate;
+    return Quality::Custom;
+}
+
 void refresh_graphics_layout() {
     if (updating_graphics) return;
     updating_graphics = true;
     auto& page = recompui::config::get_config("graphics");
+    page.apply_option_value("show_advanced");
 
-    auto quality = Quality::Custom;
-    for (auto candidate : {Quality::Low, Quality::Standard, Quality::High}) {
-        if (!matches(page, quality_values(page, candidate))) continue;
-        quality = candidate;
-        break;
+    if (page.is_dirty()) {
+        const auto detected = detect_quality(page);
+        if (staged<Quality>(page, "quality") != detected)
+            page.update_option_value("quality", uint32_t(detected));
     }
-    if (staged<Quality>(page, "quality") != quality)
-        page.update_option_value("quality", uint32_t(quality));
-    page.apply_option_value("quality");
+    const auto quality = staged<Quality>(page, "quality");
     page.update_option_enum_details("quality", quality == Quality::Custom ? "Custom" : "");
     page.update_option_enum_details("track_visibility",
         staged<Track>(page, "track_visibility") == Track::Custom ? "Custom" : "");
@@ -160,7 +164,6 @@ void refresh_graphics_layout() {
 #else
     constexpr bool desktop = true;
 #endif
-    page.apply_option_value("show_advanced");
     const bool advanced = std::get<bool>(page.get_temp_option_value("show_advanced"));
     page.update_option_hidden("wm_option", !desktop);
     page.update_option_hidden("window_size",
@@ -202,6 +205,7 @@ void seed_graphics() {
     sync(page, "window_size", live_preset);
     page.update_enum_option_disabled("window_size", kWindowPresetCustom,
                                      live_preset != kWindowPresetCustom);
+    sync(page, "quality", uint32_t(detect_quality(page)));
     updating_graphics = false;
     refresh_graphics_layout();
     page.revert_temp_config();
@@ -260,6 +264,15 @@ void update_rumble(int player, void (*edit)(haptics::Settings&, int), int percen
     aero::config::set_rumble_settings(player, settings);
 }
 
+void refresh_motion_availability(int player) {
+    auto& page = recompui::config::get_config("rumble_motion");
+    const auto prefix = player_prefix(player);
+    const bool available = gyro::available(player);
+    const bool enabled = aero::config::gyro_settings(player).enabled;
+    page.update_option_disabled(prefix + "tilt", !available && !enabled);
+    page.update_option_disabled(prefix + "recenter", !available || !enabled);
+}
+
 void add_motion_callback(Config& page, const std::string& id, int player,
                          void (*edit)(gyro::Settings&, const ConfigValueVariant&)) {
     page.add_option_change_callback(id,
@@ -269,6 +282,7 @@ void add_motion_callback(Config& page, const std::string& id, int player,
                 auto settings = aero::config::gyro_settings(player);
                 edit(settings, value);
                 aero::config::set_gyro_settings(player, settings);
+                refresh_motion_availability(player);
             });
             refresh_rumble_motion_layout();
         });
@@ -578,8 +592,10 @@ void create_graphics_page() {
         [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
             const auto quality = static_cast<Quality>(std::get<uint32_t>(value));
             if (context != OptionChangeContext::Temporary || updating_graphics || quality == Quality::Custom) return;
+            auto& page = recompui::config::get_config("graphics");
+            if (!page.is_dirty()) return;
             updating_graphics = true;
-            stage_quality(recompui::config::get_config("graphics"), quality);
+            stage_quality(page, quality);
             updating_graphics = false;
             refresh_graphics_layout();
         });
@@ -731,9 +747,7 @@ void refresh_motion_settings() {
         sync(page, (prefix + "tilt").c_str(), settings.enabled);
         sync(page, (prefix + "sensitivity").c_str(), double(settings.sensitivity));
         sync(page, (prefix + "dead_zone").c_str(), double(settings.dead_zone));
-        const bool available = gyro::available(player);
-        page.update_option_disabled(prefix + "tilt", !available && !settings.enabled);
-        page.update_option_disabled(prefix + "recenter", !available || !settings.enabled);
+        refresh_motion_availability(player);
         const char* description = gyro::description(player);
         if (page.get_option(prefix + "tilt").description != description)
             page.update_option_description(prefix + "tilt", description);

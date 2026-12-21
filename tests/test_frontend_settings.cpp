@@ -18,7 +18,8 @@
 #include <vector>
 
 SDL_Window* window = nullptr;
-void test_multiplayer_input(const std::filesystem::path& controls_path);
+void test_multiplayer_input(const std::filesystem::path& controls_path,
+                            const std::function<void(bool&)>& with_assigned_pads);
 int aero_japan = 0;
 std::vector<recomp::GameEntry> supported_games;
 namespace {
@@ -134,6 +135,47 @@ void apply_window_settings() { ++window_updates; }
 bool captures_input() { return false; }
 }
 
+namespace {
+void test_graphics_override(const std::filesystem::path& path, const std::string& name) {
+    using namespace ultramodern::renderer;
+    const bool car_detail = name == "AERO_FORCE_FULL_LOD";
+    const nlohmann::json saved = {{"full_track", false}, {"draw_distance_scale", 40}, {"force_full_lod", false}};
+    { std::ofstream file(path / "graphics.json"); file << saved; }
+    set_environment(name.c_str(), "1");
+    aero::config::load_and_apply_graphics();
+    aero::menu::create_settings();
+    recompui::config::finalize();
+    flush();
+    auto& graphics = recompui::config::get_config("graphics");
+    for (const std::string id : {"track_visibility", "force_full_lod"}) {
+        const bool locked = (id == "force_full_lod") == car_detail;
+        require(graphics.is_config_option_disabled(graphics.get_config_schema().options_by_id.at(id)) == locked,
+                "override locked the wrong graphics option");
+        require((graphics.get_option(id).description.find(name) != std::string::npos) == locked,
+                "help text must name the active override only on the option it locks");
+    }
+    const char* locked_id = car_detail ? "force_full_lod" : "track_visibility";
+    const auto pinned = graphics.get_temp_option_value(locked_id);
+    for (uint32_t quality : {0u, 2u}) {
+        graphics.set_option_value("quality", quality);
+        require(std::get<uint32_t>(graphics.get_temp_option_value("quality")) == quality,
+                "an override must not stop a quality choice from matching");
+        require(graphics.get_temp_option_value(locked_id) == pinned, "a quality choice staged an overridden option");
+    }
+    graphics.set_option_value("quality", 0u);
+    graphics.save_config();
+    flush();
+    aero::config::flush_config_writes();
+    const auto written = read(path / "graphics.json");
+    require(written.at("res_option") == "Original", "quality Apply failed under an override");
+    require(written.at("force_full_lod") == false, "the override leaked into saved car detail");
+    require(written.at("full_track") == false, "the override leaked into saved full track");
+    require(written.at("draw_distance_scale") == (car_detail ? 1 : 40),
+            "the override changed the saved draw distance");
+    set_environment(name.c_str(), nullptr);
+}
+}
+
 int main(int argc, char** argv) {
     try {
         aero_japan = argc > 1 && std::string_view(argv[1]) == "jp";
@@ -143,6 +185,10 @@ int main(int argc, char** argv) {
         recomp::register_config_path(path);
         { std::ofstream file(path / "cheats.json");
           file << R"({"infinite_damage":true,"always_first_position":true})"; }
+        if (argc > 1 && std::string_view(argv[1]).starts_with("AERO_")) {
+            test_graphics_override(path, argv[1]);
+            return 0;
+        }
         const nlohmann::json initial = {
             {"ds_option", 3}, {"msaa_option", "MSAA8X"},
             {"window_width", 1920}, {"window_height", 1080},
@@ -377,7 +423,27 @@ int main(int argc, char** argv) {
         require(!recompinput::players::is_single_player_mode() &&
                     recompinput::players::get_max_number_of_players() == 2,
                 "two-player assignment not configured");
-        test_multiplayer_input(path / "controls.json");
+        test_multiplayer_input(path / "controls.json", [&](bool& motion_sensors) {
+            const auto disabled = [&](const char* id) {
+                return motion.is_config_option_disabled(motion.get_config_schema().options_by_id.at(id));
+            };
+            motion_sensors = true;
+            aero::gyro::update();
+            aero::menu::refresh_motion_settings();
+            require(aero::gyro::available(0) && !disabled("player1_tilt") && disabled("player1_recenter"),
+                    "an available sensor must offer tilt steering first");
+            motion.set_option_value("player1_tilt", true);
+            flush();
+            require(!rumble_hidden("player1_recenter") && !disabled("player1_recenter"),
+                    "turning tilt steering on must reveal a usable Set centre");
+            motion.set_option_value("player1_tilt", false);
+            flush();
+            require(rumble_hidden("player1_recenter") && disabled("player1_recenter"),
+                    "turning tilt steering off must retire Set centre");
+            motion_sensors = false;
+            aero::gyro::update();
+            aero::menu::refresh_motion_settings();
+        });
         require(std::get<uint32_t>(graphics.get_option_value("ds_option")) == 3, "supersampling import");
         require(std::get<uint32_t>(graphics.get_option_value("msaa_option")) == uint32_t(Antialiasing::MSAA8X), "MSAA import");
         for (const char* key : {"api_option", "hpfb_option",
@@ -578,6 +644,19 @@ int main(int argc, char** argv) {
         graphics.set_option_value("msaa_option", uint32_t(defaults.msaa_option));
         require(std::get<uint32_t>(graphics.get_temp_option_value("quality")) == 1 && !graphics.is_dirty(),
                 "undoing an edit must return to the matching quality");
+        graphics.set_option_value("msaa_option", uint32_t(Antialiasing::MSAA8X));
+        require(std::get<uint32_t>(graphics.get_option_value("quality")) == 1,
+                "an unapplied edit committed the derived quality");
+        graphics.revert_temp_config();
+        require(std::get<uint32_t>(graphics.get_temp_option_value("quality")) == 1 && !graphics.is_dirty(),
+                "discard left the derived quality at Custom");
+        graphics.set_option_value("rr_option", uint32_t(RefreshRate::Original));
+        graphics.save_config();
+        flush();
+        graphics.set_option_value("msaa_option", uint32_t(Antialiasing::MSAA8X));
+        graphics.revert_temp_config();
+        require(std::get<uint32_t>(graphics.get_temp_option_value("rr_option")) == uint32_t(RefreshRate::Original) &&
+                !graphics.is_dirty(), "discarding back to a quality restaged its frame rate");
         graphics.set_option_value("rr_option", uint32_t(RefreshRate::Manual));
         graphics.set_option_value("quality", uint32_t(2));
         require(std::get<uint32_t>(graphics.get_temp_option_value("msaa_option")) == uint32_t(Antialiasing::MSAA4X) &&

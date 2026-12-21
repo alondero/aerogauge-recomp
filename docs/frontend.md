@@ -58,6 +58,9 @@ Each page shows everyday options first and keeps the rest out of the way:
   They write those fields only when the player changes them, so hand-edited
   values survive. [Configuration](configuration.md#graphics-quality) lists the
   exact values.
+- Graphics quality is derived. While edits are staged only its staged value
+  follows them. The committed value changes when the page loads saved settings
+  or the player presses Apply, so Discard restores it like any other option.
 
 Section headings come from `recompui::config::add_section`, added by patch
 [0072](../patches/README.md). The port creates the Graphics page itself in

@@ -208,8 +208,10 @@ reset behavior, and vacant disconnected slots. Reconnect checks exercise new
 SDL instance IDs, reversed enumeration of identical models with distinct serials,
 missing and duplicate serials, missed removal events, unchanged held P2 input
 and selected profiles, and manual assignment cancellation and replacement.
-The test executable wraps only SDL_GameControllerGetSerial to supply deterministic
-serials for SDL virtual pads, whose API has no serial field. This tests the
+The test executable wraps SDL_GameControllerGetSerial to supply deterministic
+serials for SDL virtual pads, whose API has no serial field, and
+SDL_GameControllerHasSensor to check that turning on Tilt steering reveals a
+usable Set centre. This tests the
 production registration and restoration code without proving any host driver's
 physical identity stability. They construct the real Controls
 player cards before assignment and verify the second shared-keyboard profile
@@ -358,6 +360,7 @@ The current CMake file registers these tests:
 | turbo_boost_gate | Host | No ROM |
 | logging_policy | Host | No ROM. Checks the logging switches: an invalid `--log-level` is rejected, the console threshold follows the requested level, the session file keeps `info` and above even when the console is narrowed, and records below the file threshold never reach the file. It also checks that a logging switch and the value of a space-separated `--log-level` are never reported as the port's own argument, so neither can become the ROM path |
 | frontend_settings | Host | RecompFrontend and SDL2 test libraries; no ROM |
+| frontend_settings_full_track_override, frontend_settings_draw_distance_override, and frontend_settings_car_detail_override | Host | Same libraries, one launch override each; checks which Graphics option locks, that quality choices still match, and that the override never reaches graphics.json; no ROM |
 | frontend_navigation_wrap | Host | Real RecompFrontend/RmlUi directional events and nested single-item wrapping; no ROM or graphics device |
 | frontend_navigation_candidates | Host | Real RecompFrontend/RmlUi wrapping with multiple candidates including the current focus; no ROM or graphics device |
 | frontend_navigation_entry | Host | Real RecompFrontend/RmlUi navigation from a focused container into live children; no ROM or graphics device |
