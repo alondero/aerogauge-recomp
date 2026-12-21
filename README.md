@@ -156,28 +156,30 @@ in fullscreen. Use the mouse, keyboard, or controller D-pad; the screen shows
 the active button prompts. See [Configuration](docs/configuration.md) for what
 `AERO_LAUNCHER` reaches.
 
-The **Graphics** page controls resolution, widescreen display, HUD placement,
-presentation rate, anti-aliasing, window mode and size, and texture paths.
-**Force Full LOD** keeps cars at maximum model detail and removes their distance
-cutoff; the Draw distance setting still controls far clipping. It is off by default.
-Press **Apply** to keep graphics changes. Press **Discard** to cancel them.
+Settings are grouped into six pages: Graphics, Gameplay, Audio, Controls,
+Rumble & Motion, and Mods. Highlight any option to read what it does.
 
-For weaker hardware, choose **Rendering preset > Low power** on Graphics and
-press **Apply**. It uses native resolution, no anti-aliasing, the original
-presentation rate, and standard colour precision. For a further reduction in
-geometry work, turn off **Full course geometry** in Enhancements and set the
-draw distance multiplier to 1.
+**Graphics** starts with the everyday choices: window mode, aspect ratio, frame
+rate, **Graphics quality**, and **Track visibility**. Press **Apply** to keep
+changes or **Discard** to cancel them.
 
-The **Enhancements** page controls draw distance, full-course geometry, and
-separate Player 1 and Player 2 Easy Turbo + Boost Start options. These changes are saved as soon as they are made.
-Full-course geometry is experimental and can cost performance or show visual
-errors. Easy Turbo changes the driving controls; it is off by default.
-With Easy Turbo on, press the R button during a race to start Turbo and use the
-assisted Boost Start.
+- **Graphics quality** is the quickest way to tune the picture. Low suits weaker
+  hardware, Standard is the default, and High adds smoother edges and full detail
+  on distant craft. It reads Custom when your settings match none of them.
+- **Track visibility** sets how far ahead you can see the circuit. Original
+  matches the Nintendo 64, Extended sees further, and Whole circuit draws all of
+  it. Whole circuit is experimental and can cost performance or show visual
+  errors.
+- **Show advanced settings** reveals resolution, supersampling, anti-aliasing,
+  colour precision, distant craft detail, HUD position, and troubleshooting
+  options. You do not need these to play.
 
-The **Cheats** page offers **Infinite Damage** and **Always First Position**
-for Player 1. Changes apply immediately and reset when the application closes.
-Cheats are experimental; see [Cheats](docs/cheats.md) for behavior and limits.
+**Gameplay** has a separate **Easy Turbo** switch for each player. It is off by
+default. With it on, press the R button during a race to start Turbo and use the
+assisted Boost Start. The same page has two cheats for Player 1: **No damage**
+and **Always in first place**. Cheats are experimental and turn off when you
+quit; see [Cheats](docs/cheats.md) for behavior and limits. Gameplay changes
+apply immediately.
 
 The **Audio** page controls the game's master volume and a mute switch. Both
 are saved as soon as they are changed and apply immediately. They change the

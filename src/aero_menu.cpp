@@ -35,7 +35,7 @@ std::string pending_mod_error;
 
 void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) {
     std::lock_guard lock(frontend_mutex);
-    auto& graphics = recompui::config::get_graphics_config();
+    auto& graphics = recompui::config::get_config("graphics");
     const bool samples = device->getCapabilities().sampleLocations;
     graphics.update_option_disabled("msaa_option", !samples);
     if (samples) {
@@ -46,6 +46,7 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA4X), !(counts & plume::RenderSampleCount::Bits::COUNT_4));
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA8X), !(counts & plume::RenderSampleCount::Bits::COUNT_8));
     }
+    refresh_settings();
     init_hook(interface, device);
     ready = true;
 }
@@ -141,7 +142,7 @@ void attach(SDL_Window* value) {
     recompui::config::finalize();
     SDL_DisplayMode display{};
     if (SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &display) == 0)
-        recompui::config::graphics::update_refresh_rate(display.refresh_rate);
+        set_display_refresh_rate(display.refresh_rate);
     RT64::SetRenderHooks(initialize, render, deinitialize);
     AERO_LOG_INFO("menu", "Settings: Escape / F10 / controller Back\n");
 }

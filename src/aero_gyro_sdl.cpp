@@ -217,12 +217,19 @@ void calibrate(int player) {
 }
 
 const char* description(int player) {
-    if (!available(player)) return "No usable motion source. Android device motion is Player 1 only; assign each other player a controller with gyro and accelerometer sensors.";
-    if (!config::gyro_settings(player).enabled) return "Motion source available. Enable gyro steering, then calibrate. Manual steering takes priority.";
+    if (!available(player))
+        return "Steer by tilting the controller like a steering wheel. Needs a controller with motion sensors "
+               "assigned to this player in Controls. On Android, Player 1 can also tilt the phone or tablet.";
+    return "Steer by tilting the controller like a steering wheel. Turn this on, then choose Set centre. "
+           "The stick and buttons still work and take priority.";
+}
+
+const char* status_label(int player) {
+    if (!available(player)) return "No motion sensor found";
     switch (players[player].filter.status()) {
-    case Status::Calibrating: return "Hold still for half a second, with the device or controller raised like a steering wheel. Calibration is in progress.";
-    case Status::Ready: return "Calibrated. Tilt like a steering wheel; return to this resting angle to steer straight. Calibrate again to recenter.";
-    default: return "Calibration required. Hold the device or controller raised like a steering wheel at your comfortable resting angle, then select Calibrate / recenter.";
+    case Status::Calibrating: return "Hold still...";
+    case Status::Ready: return "Ready";
+    default: return "Not set yet";
     }
 }
 

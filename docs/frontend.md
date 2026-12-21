@@ -32,12 +32,11 @@ The shared frontend has these pages:
 
 | Page | Options | Save behavior |
 | --- | --- | --- |
-| Graphics | Resolution, window mode and size, widescreen, HUD placement, presentation rate, manual FPS, anti-aliasing, precision, graphics API, texture dump directory, and Force Full LOD | Apply saves the edited graphics fields. Discard restores the page snapshot. Graphics API, developer tools, and the dump directory take effect after restart. |
-| Enhancements | Draw distance, full-course geometry, and Easy Turbo + Boost Start | Changes become permanent immediately and are written by the port configuration layer. |
-| Cheats | Player 1 Infinite Damage and Always First Position | Immediate, session-only toggles. Reset on application launch; no cheats.json. See [Cheats](cheats.md). |
+| Graphics | Display (window, aspect ratio, frame rate), Graphics quality, and Track visibility. Show advanced settings reveals resolution, supersampling, anti-aliasing, colour precision, distant craft detail, HUD position, and troubleshooting options | Apply saves the edited graphics fields. Discard restores the page snapshot. Graphics API, the developer overlay, and the texture dump folder take effect after restart. |
+| Gameplay | Easy Turbo for each player, and the Player 1 cheats | Immediate. The port saves Easy Turbo in `enhancements.json`; cheats are session-only. See [Cheats](cheats.md). |
+| Audio | Volume and Mute | Immediate; the port saves them in `enhancements.json`. The volume slider is disabled while muted. |
 | Controls | Assign up to two players and edit each player's keyboard or controller profile for driving and menu actions | The frontend saves bindings to `controls.json` when the page closes. |
-| Rumble | Independent overall strength and collision/Turbo enable and strength controls for each player | Changes apply immediately; the port saves them in `enhancements.json`. Global rumble launch gates disable the affected controls without replacing saved preferences. |
-| Audio | Master volume percentage and a mute switch | Changes apply immediately; the port saves them in `enhancements.json`. The volume slider is disabled while muted. AERO_MASTER_VOLUME pins the level for the run. |
+| Rumble & Motion | Rumble strength and tilt steering for each player. Show advanced settings reveals collision and Turbo rumble strength and the tilt dead zone | Immediate; the port saves them in `enhancements.json`. |
 | Mods | Install and manage AeroGauge code packages and RT64 texture packs | The runtime stores package enablement and order in `mods.json`; code mods load at game start, while texture packs can be toggled and reordered during play. |
 
 F11 and Alt+Enter still switch fullscreen. The shared General page is hidden
@@ -45,8 +44,27 @@ because this port does not implement all of its audio, mouse, and gyro services.
 The Controls page provides Assign players and a separate profile editor for
 each player. See [Controllers](controllers.md) for setup and disconnection behavior.
 
-Full-course geometry is experimental. It can cost performance or show visual
-errors. Easy Turbo changes the driving controls and is off by default.
+### Layout rules
+
+Each page shows everyday options first and keeps the rest out of the way:
+
+- Specialist options sit behind **Show advanced settings**. The switch only
+  changes what is visible. It is never saved and never asks for Apply.
+- An option that cannot do anything is hidden: window size in fullscreen, the
+  custom frame rate unless Frame rate is Custom, supersampling at Match window,
+  and the tilt options while tilt steering is off.
+- One option covers one idea. Graphics quality and Track visibility each stand
+  for several stored fields and read **Custom** when the fields match no choice.
+  They write those fields only when the player changes them, so hand-edited
+  values survive. [Configuration](configuration.md#graphics-quality) lists the
+  exact values.
+
+Section headings come from `recompui::config::add_section`, added by patch
+[0072](../patches/README.md). The port creates the Graphics page itself in
+src/ui/aero_frontend_settings.cpp instead of using the shared graphics tab.
+
+Whole circuit is experimental. It can cost performance or show visual errors.
+Easy Turbo changes the driving controls and is off by default.
 Mod loading is experimental. If an enabled package fails at startup, the
 settings overlay opens on Mods with the runtime error so the package can be
 disabled before starting AeroGauge again. A failed package does not retry by
@@ -125,7 +143,7 @@ and the on-screen keyboard on a device are **Unverified**.
 ## Environment overrides
 
 These variables are read-only launch overrides. The matching menu option is
-disabled when one is present:
+disabled when one is present, and its help text names the variable:
 
 - AERO_TEXTURE_DUMP
 - AERO_FULL_TRACK
@@ -142,9 +160,11 @@ the user's JSON file.
 no Graphics control. [Modding](modding.md#legacy-texture-pack-setting) explains
 how to clear it and manage packs in Mods.
 
-AERO_RUMBLE=0 disables the Rumble page's controls for both players;
-AERO_RUMBLE_TURBO=0 disables only their Turbo controls. Other values leave
-the saved strengths and switches active. Neither gate changes stored preferences.
+AERO_FULL_TRACK and AERO_DRAW_DISTANCE_SCALE both lock Track visibility.
+
+AERO_RUMBLE=0 disables the rumble controls for both players;
+AERO_RUMBLE_TURBO=0 disables only Turbo rumble. Other values leave the saved
+strengths active. Neither gate changes stored preferences.
 
 AERO_MASTER_VOLUME pins the Audio page's level for the run and disables its
 slider. The mute switch stays available, because muting is independent of the

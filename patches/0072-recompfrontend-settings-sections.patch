@@ -1,0 +1,190 @@
+diff --git a/recompui/include/recompui/config.h b/recompui/include/recompui/config.h
+index 38b84f5..4318c6e 100644
+--- a/recompui/include/recompui/config.h
++++ b/recompui/include/recompui/config.h
+@@ -130,6 +130,13 @@ namespace recompui {
+         // This loads all of the user's config files from disk.
+         void finalize();
+ 
++        // Starts a titled section at an option on the given config's tab. The section runs until the next
++        // section's first option. Its heading is only shown while at least one of its options is visible.
++        void add_section(const std::string &config_id, const std::string &first_option_id, const std::string &title);
++
++        // Internal use only. Returns nullptr when no section starts at the option.
++        const std::string *get_section_title(const std::string &config_id, const std::string &option_id);
++
+         // Sets a tab with the given ID to be hidden or visible. Can be used for debug tabs, or hidden configs.
+         void set_tab_visible(const std::string &id, bool is_visible);
+ 
+diff --git a/recompui/src/config/ui_config.cpp b/recompui/src/config/ui_config.cpp
+index 1ad8f7b..893a8c3 100644
+--- a/recompui/src/config/ui_config.cpp
++++ b/recompui/src/config/ui_config.cpp
+@@ -16,6 +16,8 @@ struct PendingTab {
+ };
+ static std::vector<PendingTab> pending_tabs;
+ static bool loaded_configs = false;
++// Section titles, keyed by config ID and then by the ID of the option that starts the section.
++static std::unordered_map<std::string, std::unordered_map<std::string, std::string>> section_titles;
+ 
+ namespace recompui {
+     static recompui::TabbedModal *config_modal = nullptr;
+@@ -121,6 +123,19 @@ namespace recompui {
+         loaded_configs = true;
+     }
+ 
++    void config::add_section(const std::string &config_id, const std::string &first_option_id, const std::string &title) {
++        section_titles[config_id][first_option_id] = title;
++    }
++
++    const std::string *config::get_section_title(const std::string &config_id, const std::string &option_id) {
++        auto config_it = section_titles.find(config_id);
++        if (config_it == section_titles.end()) {
++            return nullptr;
++        }
++        auto title_it = config_it->second.find(option_id);
++        return title_it != config_it->second.end() ? &title_it->second : nullptr;
++    }
++
+     void config::set_tab_visible(const std::string &id, bool is_visible) {
+         if (config_modal == nullptr) {
+             for (auto &tab : pending_tabs) {
+diff --git a/recompui/src/config/ui_config_option.cpp b/recompui/src/config/ui_config_option.cpp
+index 90961c2..e17203d 100644
+--- a/recompui/src/config/ui_config_option.cpp
++++ b/recompui/src/config/ui_config_option.cpp
+@@ -141,7 +141,7 @@ ConfigOptionEnum::ConfigOptionEnum(
+     });
+ 
+     details_label = context.create_element<Label>(wrapper, "", theme::Typography::LabelXS);
+-    details_label->set_color(theme::color::Primary);
++    details_label->set_color(theme::color::Text);
+ 
+     auto &enum_opt = config->get_option_config<recomp::config::ConfigOptionEnum>(this->option_index);
+     for (uint32_t i = 0; i < enum_opt.options.size(); i++) {
+@@ -235,7 +235,7 @@ ConfigOptionEnumCycler::ConfigOptionEnumCycler(
+     next_button->add_pressed_callback([this]() { cycle(1); });
+ 
+     details_label = context.create_element<Label>(wrapper, "", theme::Typography::LabelXS);
+-    details_label->set_color(theme::color::Primary);
++    details_label->set_color(theme::color::Text);
+ 
+     update_value();
+     update_enum_details();
+@@ -372,6 +372,7 @@ void ConfigOptionNumber::update_value() {
+ void ConfigOptionNumber::update_disabled() {
+     bool disabled = get_disabled();
+     set_enabled(!disabled);
++    slider->set_opacity(disabled ? 0.5f : 1.0f);
+ };
+ 
+ // ConfigOptionString
+diff --git a/recompui/src/config/ui_config_page_options_menu.cpp b/recompui/src/config/ui_config_page_options_menu.cpp
+index 431768c..a84aa88 100644
+--- a/recompui/src/config/ui_config_page_options_menu.cpp
++++ b/recompui/src/config/ui_config_page_options_menu.cpp
+@@ -1,6 +1,10 @@
+ #include "ui_config_page_options_menu.h"
+ 
++#include <algorithm>
++
+ #include "elements/ui_icon_button.h"
++#include "elements/ui_label.h"
++#include "recompui/config.h"
+ 
+ 
+ namespace recompui {
+@@ -96,9 +100,36 @@ void ConfigPageOptionsMenu::perform_option_render_updates() {
+         }
+     }
+ 
++    if (has_updates) {
++        update_section_headings();
++    }
++
+     config->clear_config_option_updates();
+ }
+ 
++void ConfigPageOptionsMenu::render_section_heading(Element *parent, const std::string &title) {
++    ContextId context = recompui::get_current_context();
++    Label *heading = context.create_element<Label>(parent, title, theme::Typography::LabelSM);
++    heading->set_color(theme::color::Primary);
++    heading->set_text_transform(TextTransform::Uppercase);
++    heading->set_margin_left(12.0f);
++    heading->set_margin_right(12.0f);
++    heading->set_margin_top(sections.empty() ? 4.0f : 16.0f);
++    heading->set_margin_bottom(0.0f);
++    heading->set_padding_bottom(4.0f);
++    heading->set_border_bottom_width(theme::border::width);
++    heading->set_border_bottom_color(theme::color::BorderSoft);
++    sections.push_back({ heading, {} });
++}
++
++void ConfigPageOptionsMenu::update_section_headings() {
++    for (auto &section : sections) {
++        bool any_visible = std::any_of(section.option_indices.begin(), section.option_indices.end(),
++            [this](size_t index) { return !config->is_config_option_hidden(index); });
++        section.heading->set_display(any_visible ? Display::Block : Display::None);
++    }
++}
++
+ void ConfigPageOptionsMenu::process_event(const Event &e) {
+     switch (e.type) {
+     case EventType::Hover: {
+@@ -183,6 +214,7 @@ void ConfigPageOptionsMenu::render_config_options() {
+         body_left_scroll->set_as_navigation_container(NavigationType::Vertical);
+ 
+         config_option_elements.clear();
++        sections.clear();
+         bound_on_option_hover = [this](const std::string &option_id) {
+             this->on_option_hover(option_id);
+         };
+@@ -193,6 +225,14 @@ void ConfigPageOptionsMenu::render_config_options() {
+         for (size_t i = 0; i < schema.options.size(); i++) {
+             auto &config_option = schema.options[i];
+             ConfigOptionElement *element = nullptr;
++            if (is_internal) {
++                if (const std::string *title = config::get_section_title(config->id, config_option.id)) {
++                    render_section_heading(body_left_scroll, *title);
++                }
++            }
++            if (!sections.empty()) {
++                sections.back().option_indices.push_back(i);
++            }
+             switch (config_option.type) {
+                 case recomp::config::ConfigOptionType::Enum: {
+                     // A long row of radio pills overflows the option column, so
+@@ -260,6 +300,7 @@ void ConfigPageOptionsMenu::render_config_options() {
+             element->update_hidden();
+             config_option_elements.push_back(element);
+         }
++        update_section_headings();
+     }
+ }
+ 
+diff --git a/recompui/src/config/ui_config_page_options_menu.h b/recompui/src/config/ui_config_page_options_menu.h
+index 49e05db..5d062c9 100644
+--- a/recompui/src/config/ui_config_page_options_menu.h
++++ b/recompui/src/config/ui_config_page_options_menu.h
+@@ -14,6 +14,12 @@ namespace recompui {
+         bool is_internal = false;
+ 
+         std::vector<ConfigOptionElement*> config_option_elements;
++        // Headings from config::add_section and the options listed under each one.
++        struct Section {
++            Element *heading = nullptr;
++            std::vector<size_t> option_indices;
++        };
++        std::vector<Section> sections;
+         Element *description_container = nullptr;
+         std::string description_option_id = "";
+         Button *apply_button = nullptr;
+@@ -25,6 +31,8 @@ namespace recompui {
+         set_option_value_t bound_set_option_value;
+ 
+         void render_config_options();
++        void render_section_heading(Element *parent, const std::string &title);
++        void update_section_headings();
+         void render_confirmation_footer();
+         void on_option_hover(const std::string &option_id);
+         void on_set_option_value(const std::string &option_id, recomp::config::ConfigValueVariant value);

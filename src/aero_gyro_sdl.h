@@ -10,5 +10,6 @@ float steering(int player);
 void calibrate(int player);
 bool available(int player);
 const char* description(int player);
+const char* status_label(int player);
 void shutdown();
 }

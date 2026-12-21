@@ -238,9 +238,9 @@ reassignment clears the old reservation and rumble. Repeat with keyboard/gamepad
 in both player orders and shared keyboards, restart to check saved bindings
 and required fresh assignment, and check Android P1 touch with a P2 pad.
 
-For Settings > Rumble, set Player 1's overall strength to 0 while Player 2
+For Settings > Rumble & Motion, set Player 1's overall strength to 0 while Player 2
 boosts and collides, then swap their settings. Try overall and event strengths
-at 0, 50, and 100, toggle each event independently, and collide during Turbo.
+at 0, 50, and 100 (0 turns that event off), and collide during Turbo.
 Unplug or reassign a vibrating pad; neither the old pad nor the new assignment
 should retain old feedback. Repeat with a gamepad without a motor and with
 keyboard/touch players to confirm their input still works. Restart to verify
@@ -525,11 +525,11 @@ record the phone model and whether the Vulkan driver is system or imported.
    split-screen with two mapped inputs. Observe both viewports and the divider
    for clipping or cross-view HUD, fog, or geometry leakage. Check the first
    race start in both supported regions before expanding the scene list.
-4. On a representative wide configuration, compare Full-course geometry
-   off/on at constant Draw distance, and Force Full LOD off/on with the same
-   geometry setting. Look for missing or fighting surfaces at zone boundaries,
+4. On a representative wide configuration, compare Track visibility Extended
+   and Whole circuit, and Full detail on distant craft off/on with the same
+   track setting. Look for missing or fighting surfaces at zone boundaries,
    and compare distant car detail. For an original-visibility control also set
-   Draw distance to 1. Leave the enhancement comparison unchecked when the
+   Track visibility to Original. Leave the enhancement comparison unchecked when the
    captured scene did not reach the relevant distance or boundary.
 
 Use one timestamped screenshot or a short clip per checkpoint. For

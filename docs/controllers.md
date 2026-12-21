@@ -105,8 +105,9 @@ its own menu thresholds are calibrated against, with no error and no log line.
 
 ## Optional gyro steering
 
-Open Settings > Motion for each player's default-off Gyro steering, sensitivity,
-dead zone, and Calibrate / recenter action. Android phones and tablets need both
+Open Settings > Rumble & Motion for each player's Tilt steering switch, which is
+off by default. Turning it on reveals Steering centre and Tilt sensitivity. The
+tilt dead zone is under Show advanced settings. Android phones and tablets need both
 a gyroscope and accelerometer exposed by SDL. Player 1 can use the device's
 motion sensors; Player 2 needs an individually assigned controller with its own
 gyro and accelerometer. On desktop, assign a sensor-capable controller in
@@ -121,16 +122,16 @@ gyro steering is enabled the port also checks reporting and activates either
 sensor if needed. Activation failures leave steering neutral. Switching gyro
 steering off preserves sensor reporting shared with the frontend.
 
-1. Enable the player's Gyro steering option.
+1. Turn on the player's Tilt steering option.
 2. Hold the device or controller raised like a steering wheel, at a comfortable
    resting angle. Keep it raised at least 30 degrees above flat.
-3. Select Calibrate / recenter and hold still for half a second. The Gyro
-   steering description reports progress and when calibration is ready.
+3. Select Steering centre > Set centre and hold still for half a second. The text
+   beside the option reads Hold still, then Ready.
 4. Tilt left/right like a steering wheel. Return to the calibrated resting angle
    to steer straight. Sensitivity 1 reaches full steering at 30 degrees from
    neutral, sensitivity 2 at 15 degrees. The default 2-degree dead zone ignores
    small movements; sensitivity ranges from 0.25 to 4 and dead zone from 0 to 5.
-5. Repeat Calibrate / recenter whenever the resting angle needs changing.
+5. Repeat Set centre whenever the resting angle needs changing.
 
 Calibration measures gyro bias and the neutral angle; gravity corrects gradual
 integration drift. Movement during calibration restarts its stationary interval.
@@ -234,10 +235,10 @@ Player 2; AI and replay callbacks are excluded. Feedback is sampled separately
 for each assigned gamepad and cleared on reassignment, disconnection, or leaving
 race gameplay. Keyboard and touch players have no gamepad rumble sink.
 
-Open Settings > Rumble to tune Player 1 and Player 2 independently. Each has
-an overall strength slider plus an enable switch and strength slider for
-collision and Turbo feedback. Percentages run from 0 to 100; all strengths
-default to 100 and both events default on, preserving the existing feedback.
+Open Settings > Rumble & Motion to tune Player 1 and Player 2 independently.
+Each has an overall Rumble slider. Show advanced settings adds a Collision
+rumble and a Turbo rumble slider; 0% turns that event off. Percentages run from
+0 to 100 and all default to 100, preserving the existing feedback.
 Overall strength 0 silences every motor request for that player, including
 the native motor callback. Changes apply immediately and persist in
 enhancements.json, independently of controller assignments and profiles.
