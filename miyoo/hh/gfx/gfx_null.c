@@ -15,6 +15,7 @@ static void n_handle_events(void) {}
 static bool n_start_frame(void) { return true; }
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 extern uint32_t *gfx_soft_get_framebuffer(int *w, int *h);
 extern const uint32_t *gfx_soft_display(const uint32_t *fb, int w, int h);
 extern unsigned int hh_vicount;

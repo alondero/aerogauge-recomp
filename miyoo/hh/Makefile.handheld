@@ -54,7 +54,7 @@ obj = $(BUILD_DIR)/$(subst ../,__/,$(patsubst %.c,%.o,$(patsubst %.S,%.o,$(1))))
 REC_O  := $(foreach f,$(REC_C),$(BUILD_DIR)/rec/$(notdir $(f:.c=.o)))
 PORT_O := $(foreach f,$(HH_C) $(GFX_C) $(AUDIO_C) $(KIT_C) $(HH)/hh_ctx.S,$(BUILD_DIR)/hh/$(subst /,_,$(subst $(HH)/,,$(basename $(f)))).o)
 
-REC_CFLAGS := $(MARCH) -O2 -g0 -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-pie -DNDEBUG -w \
+REC_CFLAGS := -std=gnu11 $(MARCH) -O2 -g0 -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-pie -DNDEBUG -w \
               -I $(HH)/recomp -I $(GEN) -I $(GEN)/funcs $(EXTRA_CFLAGS)
 INCLUDES  := -I $(HH)/include -I $(HH)/include/ultra -I $(HH)/kit/platform -I $(HH) -I $(HH)/gfx -I $(HH)/audio -I $(GEN)
 PORT_CFLAGS := -std=gnu11 $(MARCH) $(OPT) -g -funsigned-char -fno-common -fwrapv -fno-strict-aliasing -fno-pie \
