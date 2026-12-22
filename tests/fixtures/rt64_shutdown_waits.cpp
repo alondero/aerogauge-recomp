@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "delayed_flag.h"
 
@@ -15,13 +16,21 @@ struct SharedResources {
     uint32_t interpolatedFramesIndex = 0;
 };
 
+struct Slot {};
+
 struct PresentQueue {
     struct { SharedResources *sharedResources = nullptr; } ext;
     std::mutex cursorMutex, presentIdMutex;
     std::condition_variable cursorCondition, barrierCondition, presentIdCondition;
     DelayedFlag presentThreadRunning = true;
     uint64_t presentId = 0;
+    std::vector<Slot> presents = std::vector<Slot>(4);
+    int threadCursor = 0, writeCursor = 0, barrierCursor = 1;
     void stop();
+    void advanceToNextPresent();
+    void waitForCursor() {
+        @PRESENT_CURSOR_WAIT@
+    }
     void waitForPresentId(uint64_t waitId);
     bool waitForFrame(FrameCounters &frameCounters, uint32_t targetIndex) {
         bool proceeded = false;
@@ -39,7 +48,17 @@ struct WorkloadQueue {
     std::condition_variable cursorCondition, barrierCondition, idleCondition, workloadIdCondition;
     DelayedFlag threadsRunning = true;
     uint64_t workloadId = 0;
+    std::vector<Slot> workloads = std::vector<Slot>(4);
+    int threadCursor = 0, writeCursor = 0, barrierCursor = 1;
+    bool idleActive = false;
     void stop();
+    void advanceToNextWorkload();
+    void waitForCursor() {
+        @WORKLOAD_CURSOR_WAIT@
+    }
+    void waitForIdleWork() {
+        @IDLE_WAIT@
+    }
     void waitForWorkloadId(uint64_t waitId);
     bool waitForConfiguration() {
         bool proceeded = false;
@@ -146,6 +165,31 @@ int main(int argc, char **argv) {
         blocksUntil("render thread missed its target", wait, true, advance([](FrameCounters &f) { f.presented = 2; }));
         frames.presented = 1;
         blocksUntil("target waiter slept through shutdown", wait, false, stopWorkload);
+    } else if (scenario == "present-cursor") {
+        blocksUntil("present thread missed a new present", [] { present.waitForCursor(); return true; }, true, [] {
+            { const std::scoped_lock lock(present.cursorMutex); present.writeCursor = 1; }
+            present.cursorCondition.notify_all();
+        });
+        present.writeCursor = 0;
+        blocksUntil("present thread slept through shutdown", [] { present.waitForCursor(); return true; }, true, stopPresent);
+    } else if (scenario == "workload-cursor") {
+        blocksUntil("render thread missed a new workload", [] { workload.waitForCursor(); return true; }, true, [] {
+            { const std::scoped_lock lock(workload.cursorMutex); workload.writeCursor = 1; }
+            workload.cursorCondition.notify_all();
+        });
+        workload.writeCursor = 0;
+        blocksUntil("render thread slept through shutdown", [] { workload.waitForCursor(); return true; }, true, stopWorkload);
+    } else if (scenario == "idle") {
+        blocksUntil("idle thread missed its activation", [] { workload.waitForIdleWork(); return true; }, true, [] {
+            { const std::scoped_lock lock(workload.idleMutex); workload.idleActive = true; }
+            workload.idleCondition.notify_all();
+        });
+        workload.idleActive = false;
+        blocksUntil("idle thread slept through shutdown", [] { workload.waitForIdleWork(); return true; }, true, stopWorkload);
+    } else if (scenario == "present-barrier") {
+        blocksUntil("present producer slept through shutdown", [] { present.advanceToNextPresent(); return true; }, true, stopPresent);
+    } else if (scenario == "workload-barrier") {
+        blocksUntil("workload producer slept through shutdown", [] { workload.advanceToNextWorkload(); return true; }, true, stopWorkload);
     } else {
         return 2;
     }

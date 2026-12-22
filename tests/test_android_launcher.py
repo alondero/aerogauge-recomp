@@ -13,10 +13,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.patched_source import method
+
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "android/app/src/main"
 JAVA = APP / "java/io/github/alondero/aerogaugerecomp"
 CODES = {"IMPORT_ROM", "IMPORT_DRIVER", "EXPORT_SAVES", "RESTORE_SAVES", "EXPORT_DIAGNOSTICS"}
+
+
+LAUNCHER_METHODS = (
+    "private boolean hasRom(", "private void addRow(", "private static void showRow(", "private void refresh(",
+    "private void showTouchControls(", "private void work(", "@Override protected void onActivityResult(",
+    "private void importRom(", "private void exportSaves(", "private void restoreSaves(",
+    "private void exportDiagnostics(",
+)
 
 
 def call_arguments(source, name):
@@ -73,16 +83,38 @@ class LauncherSourceTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK not installed")
 class HostJvmTests(unittest.TestCase):
-    def run_java(self, sources, main):
+    def run_java(self, sources, main, *arguments):
         with tempfile.TemporaryDirectory() as out:
-            subprocess.run(["javac", "-d", out, *map(str, sources)], check=True)
-            result = subprocess.run(["java", "-cp", out, "io.github.alondero.aerogaugerecomp." + main],
+            subprocess.run(["javac", "-encoding", "UTF-8", "-d", out, *map(str, sources)], check=True)
+            result = subprocess.run(["java", "-cp", out, "io.github.alondero.aerogaugerecomp." + main, *arguments],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("OK", result.stdout)
 
     def test_each_picker_result_reaches_its_action(self):
         self.run_java([JAVA / "PickerResults.java", ROOT / "tests/android/PickerResultsTest.java"], "PickerResultsTest")
+
+    def test_launcher_acts_on_results_confirms_restore_and_shares_settings(self):
+        launcher, game, controls = (
+            (JAVA / name).read_text(encoding="utf-8")
+            for name in ("LauncherActivity.java", "GameActivity.java", "TouchControls.java"))
+        choice = "touchChoices[i].setOnClickListener("
+        listener = choice + call_arguments(launcher, "touchChoices[i].setOnClickListener")[0] + ");"
+        game_arguments, = call_arguments(game, "new TouchControls")
+        source = (ROOT / "tests/android/LauncherActivityTest.java").read_text(encoding="utf-8")
+        for marker, text in (
+            ("@LAUNCHER_METHODS@", "\n".join(method(launcher, name) for name in LAUNCHER_METHODS)),
+            ("@TOUCH_CHOICE@", listener),
+            ("@TOUCH_METHODS@", method(controls, "void setControllerConnected(")),
+            ("@GAME_TOUCH_ARGUMENTS@", game_arguments),
+        ):
+            source = source.replace(marker, text)
+        with tempfile.TemporaryDirectory(prefix="aero-launcher-") as temporary:
+            test = Path(temporary) / "LauncherActivityTest.java"
+            test.write_text(source, encoding="utf-8")
+            files = Path(temporary) / "files"
+            files.mkdir()
+            self.run_java([JAVA / "PickerResults.java", JAVA / "TouchMode.java", test], "LauncherActivityTest", str(files))
 
     def test_touch_modes(self):
         self.run_java([JAVA / "TouchMode.java", ROOT / "tests/android/TouchModeTest.java"], "TouchModeTest")

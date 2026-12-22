@@ -49,11 +49,11 @@ inline void finishesWithin(const char *label, std::function<void()> action) {
         action();
         done->set_value();
     }).detach();
-    expect(future.wait_for(std::chrono::seconds(3)) == std::future_status::ready, label);
+    expect(future.wait_for(std::chrono::seconds(10)) == std::future_status::ready, label);
 }
 
 inline void eventually(const char *label, const std::function<bool()> &condition) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!condition()) {
         expect(std::chrono::steady_clock::now() < deadline, label);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));

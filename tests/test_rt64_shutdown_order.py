@@ -18,16 +18,26 @@ FIXTURES = ROOT / "tests/fixtures"
 METHODS = (
     ("present", "void PresentQueue::stop("),
     ("present", "void PresentQueue::waitForPresentId("),
+    ("present", "void PresentQueue::advanceToNextPresent("),
     ("workload", "void WorkloadQueue::stop("),
     ("workload", "void WorkloadQueue::waitForWorkloadId("),
+    ("workload", "void WorkloadQueue::advanceToNextWorkload("),
 )
 SCENARIOS = ("present-id", "present-id-reached", "workload-id", "workload-id-reached",
-             "present-frame", "configuration", "same-counters", "target")
+             "present-frame", "configuration", "same-counters", "target",
+             "present-cursor", "workload-cursor", "idle", "present-barrier", "workload-barrier")
 
 
 def frame_waits(body):
     """Each interpolated-frame wait, from taking its lock through its shutdown return."""
     return re.findall(r"std::unique_lock<std::mutex> \w+\([^;]*interpolatedMutex\);.*?return;\s*\}", body, re.S)
+
+
+def condition_wait(body, condition):
+    """A worker loop's wait on one condition, with the lock it takes."""
+    wait, = re.findall(
+        rf"std::unique_lock<std::mutex> \w+\(\w+\);\s*{condition}\.wait\(.*?\n\s*\}}\);", body, re.S)
+    return wait
 
 
 def build(tree, name, source):
@@ -62,6 +72,12 @@ class RT64ShutdownTests(unittest.TestCase):
         for marker, text in (
             ("@PRESENT_FRAME_WAIT@", present), ("@CONFIGURATION_FRAME_WAIT@", configuration),
             ("@SAME_COUNTERS_WAIT@", same), ("@TARGET_WAIT@", target),
+            ("@PRESENT_CURSOR_WAIT@", condition_wait(
+                method(sources["present"], "void PresentQueue::threadLoop("), "cursorCondition")),
+            ("@WORKLOAD_CURSOR_WAIT@", condition_wait(
+                method(sources["workload"], "void WorkloadQueue::renderThreadLoop("), "cursorCondition")),
+            ("@IDLE_WAIT@", condition_wait(
+                method(sources["workload"], "void WorkloadQueue::idleThreadLoop("), "idleCondition")),
             ("@PRODUCTION_METHODS@", "\n".join(method(sources[name], signature) for name, signature in METHODS)),
         ):
             source = source.replace(marker, text.replace("InterpolatedFrameCounters", "FrameCounters"))

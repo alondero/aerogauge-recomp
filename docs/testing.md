@@ -90,8 +90,10 @@ device checks below remain separate from this small automatic host tier.
 
 Run `python -B tests/test_android_build.py` for the release publication rules and
 the packaged asset layout. It runs the workflow's tag check for every
-combination of publication and tag, and requires every step that uses the
-release signing secrets to be limited to publication. Shared patch-series checks
+combination of publication and tag, requires every use of the release signing
+secrets to sit in a publish-only step, requires the dry run to build a debug APK,
+and applies the version pattern and code formula from `build.gradle` to the
+dry-run version. Shared patch-series checks
 are listed above.
 Run `python -B tests/test_shader_endian_swap.py` for the Adreno byte-swap
 regression, also registered as the `shader_endian_swap` CTest entry. It checks
@@ -115,7 +117,12 @@ interrupted imports preserve the installed file. No ROM data is embedded.
 file picker uses a routed request code and that the launcher's theme, logo and
 fonts exist. With a JDK it also
 runs `tests/android/PickerResultsTest.java` and `tests/android/TouchModeTest.java`
-on the host JVM. It does not compile resources; build the APK for that.
+on the host JVM, and compiles the launcher's own result, restore, row and touch
+methods into `tests/android/LauncherActivityTest.java` with stand-in Android
+classes. That run checks that each picked document reaches its action, that saves
+are replaced only after confirmation, that dividers follow their rows, and that
+the game reads the touch setting the launcher writes. It does not compile
+resources or draw the launcher; build the APK for that.
 Run `android/gradlew -p android :app:lintDebug` for Android static checks after
 preparing dependencies. See [Android acceptance checks](android.md#acceptance-checks)
 for the required device workflows; record actual outcomes and untested cases.

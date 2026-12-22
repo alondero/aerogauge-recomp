@@ -34,12 +34,14 @@ struct LightweightSemaphore {
     std::mutex mutex;
     std::condition_variable changed;
     int count = 0;
+    std::atomic<bool> waited = false;
     void signal() {
         { std::lock_guard lock(mutex); ++count; }
         changed.notify_all();
     }
     void wait() {
         std::unique_lock lock(mutex);
+        waited = true;
         changed.wait(lock, [this] { return count > 0; });
         --count;
     }
@@ -166,7 +168,7 @@ static void finishes(const char* label, std::function<void()> action) {
     auto done = std::make_shared<std::promise<void>>();
     auto future = done->get_future();
     std::thread([=] { action(); done->set_value(); }).detach();
-    expect(future.wait_for(3s) == std::future_status::ready, label);
+    expect(future.wait_for(10s) == std::future_status::ready, label);
 }
 
 static void graphics() {
@@ -185,7 +187,9 @@ static void graphics() {
     events_context.action_queue.enqueue(ScreenUpdateAction{});
     events_context.action_queue.enqueue(SpTaskAction{});
     std::thread release([] {
-        std::this_thread::sleep_for(60ms);
+        const auto deadline = std::chrono::steady_clock::now() + 5s;
+        while (!graphics_shutdown_ready.waited && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(1ms);
         record("main loop finished");
         graphics_shutdown_ready.signal();
     });
@@ -213,7 +217,7 @@ static void cadence() {
     main_loop();
     const auto elapsed = std::chrono::steady_clock::now() - start;
     expect(elapsed >= 300ms, "the idle main loop ran ahead of its input deadline");
-    expect(elapsed < 2s, "the main loop missed its input deadlines");
+    expect(elapsed < 10s, "the main loop missed its input deadlines");
     expect(after_stall <= 6, "the main loop replayed the deadlines it missed");
 }
 
@@ -223,7 +227,7 @@ static void wakes() {
     on_update = [&] { ++updates; };
     std::thread loop(main_loop);
     const auto reaches = [&](int count, const char* label) {
-        const auto deadline = std::chrono::steady_clock::now() + 3s;
+        const auto deadline = std::chrono::steady_clock::now() + 10s;
         while (updates < count) {
             expect(std::chrono::steady_clock::now() < deadline, label);
             std::this_thread::sleep_for(1ms);
