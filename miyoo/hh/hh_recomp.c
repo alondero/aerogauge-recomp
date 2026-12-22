@@ -42,6 +42,8 @@ P osViGetCurrentFramebuffer(void);
 P osViGetNextFramebuffer(void);
 void osViSetEvent(P mq, P msg, uint32_t count);
 void osSpTaskStartGo(P task);
+void osSpTaskYield(void);
+uint32_t osSpTaskYielded(P task);
 uint32_t hh_ai_length_game(void);
 int32_t osAiSetFrequency(uint32_t f);
 int32_t osAiSetNextBuffer(P buf, uint32_t len);
@@ -165,8 +167,8 @@ void hle_osViGetNextFramebuffer(uint8_t *rdram, recomp_context *ctx) { RET((uint
 
 void hle_osSpTaskLoad(uint8_t *rdram, recomp_context *ctx) {}
 void hle_osSpTaskStartGo(uint8_t *rdram, recomp_context *ctx) { osSpTaskStartGo(PTR(A0)); }
-void hle_osSpTaskYield(uint8_t *rdram, recomp_context *ctx) {}
-void hle_osSpTaskYielded(uint8_t *rdram, recomp_context *ctx) { RET(0); }
+void hle_osSpTaskYield(uint8_t *rdram, recomp_context *ctx) { osSpTaskYield(); }
+void hle_osSpTaskYielded(uint8_t *rdram, recomp_context *ctx) { RET(osSpTaskYielded(PTR(A0))); }
 void hle_osDpSetNextBuffer(uint8_t *rdram, recomp_context *ctx) { RET(osDpSetNextBuffer(PTR(A0), 0)); }
 
 void hle_osAiGetLength(uint8_t *rdram, recomp_context *ctx) { RET(hh_ai_length_game()); }

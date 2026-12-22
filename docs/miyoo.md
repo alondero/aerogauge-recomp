@@ -1,8 +1,9 @@
 # Miyoo Mini
 
 Status: experimental. The game has run on one Miyoo Mini at 30 frames per
-second, its full rate, with crackling music. The mixer and sound thread have
-been changed since; that fix has not been tried on a device. See
+second, its full rate. The first build's music crackled; the second build's
+deep bass sounded wrong. The cause found for the bass has been fixed, but that
+fix has not been tried on a device. See
 [What has been checked](#what-has-been-checked).
 
 This is a separate build of the stock USA game for the Miyoo Mini family of
@@ -85,6 +86,13 @@ A slow frame is drawn in slices so the sound does not stop. While a frame is
 drawn, only the thread that starts RSP tasks and the thread that queues sound
 run. The runtime recognises them by those calls, not by fixed thread numbers.
 
+The game's scheduler asks for the frame to be set aside (`osSpTaskYield`) when a
+sound task is due and a frame is still being drawn. The runtime does so, runs the
+sound task, and then continues the frame. Without this, any frame that took
+longer than one retrace (16.7 ms) delayed the sound task until the game had
+rebuilt its command list. Blocks of sound were then joined out of step, which
+added a rumble below 60 Hz.
+
 The runtime comes from [miyoo64](https://github.com/mr-finster/miyoo64) (MIT,
 commit `fe82033`) through the
 [Automobili Lamborghini port](https://github.com/alondero/automobililamborghini-recomp).
@@ -148,6 +156,8 @@ settings are in [Configuration](configuration.md).
 | `AERO_INTRES=<pct>` | Render 3D at a percentage of native resolution |
 | `AERO_AUDIO=0` | Disable audio output |
 | `AERO_AUDIOFREE=0` | Leave the sound card thread on the game's CPU core |
+| `AERO_SPYIELD=0` | Make sound tasks wait for the frame being drawn |
+| `AERO_GFXDELAY=<ms>` | Make every frame take at least this long to draw |
 | `AERO_PRIO=0` | Run the game at normal priority |
 | `AERO_WATCH=<hex address>` | Log changes to one word of N64 memory |
 | `AERO_LOGVERBOSE=1` | Log frame and task counts every second |
@@ -157,12 +167,14 @@ settings are in [Configuration](configuration.md).
 `console.log` has one `PERF` line for every 300 frames. `fps 30.0` is full
 speed: the game draws 30 frames per second. `aud dry` counts the times the
 sound buffer ran empty. `cb max` is the longest time in milliseconds between
-two turns of the sound card thread, about 11 when it is on time. `late` counts
-turns over 20 ms.
+two turns of the sound card thread, and `late` counts turns over 20 ms. The
+one device log so far shows about 30 and 200 to 270 in every line, with no
+dropouts reported. `yield` counts the times drawing was interrupted: near 300
+means that most frames took longer than one retrace.
 
 ## What has been checked
 
-Checked on 2026-12-21 with the USA ROM:
+Checked on 2026-12-21 and 2026-12-22 with the USA ROM:
 
 - PC build: boot, logos, title, machine select, the start of a Grand Prix
   qualifying race, steering, collisions, the HUD and the pause menu, using
@@ -176,21 +188,28 @@ Checked on 2026-12-21 with the USA ROM:
 - Audio mixer: compared with the RSPRecomp translation of the game's own audio
   microcode on every audio task of a 4,000-interrupt scripted run. All output
   samples were equal.
+- Sound under slow drawing: PC build runs of 2,000 interrupts with frames held
+  to 0, 15, 20, 28 and 40 ms. The level below 60 Hz stayed within 1 dB. With
+  `AERO_SPYIELD=0` it rose by 14 dB below 30 Hz at 18 and 20 ms.
+- The attract loop's sound against a Mupen64Plus capture: equal loudness, and
+  long stretches equal to within a few units. About 27% of blocks differ, at
+  individual notes; the reason was not established.
 - The game created its EEPROM save, and a second start loaded it.
 - `build_miyoo.sh` passed its gates on the real build.
 
 Reported on 2026-12-22 from a Miyoo Mini (model 283, 1500 MHz), before the
 sound changes: the attract race and the start of a player race held 30.0
 frames per second, with about 20 ms of drawing in each 33 ms frame. The music
-crackled, although the log showed no empty sound buffer.
+crackled, although the log showed no empty sound buffer. With the mixer and
+sound thread changes, the crackling was gone but the deep bass sounded wrong.
 
 Checked without a ROM, by the tests listed in
 [Testing](testing.md#miyoo-mini-checks): the generated recompiler inputs, the
 renderer helpers, and the runtime around a stand-in game.
 
-Not checked: the current sound output on a device; a finished race; saving and reloading records or Controller Pak
-ghosts from the game; save states; the other courses. No comparison with an
-N64 or another emulator was made.
+Not checked: the current sound output on a device; a finished race; saving and
+reloading records or Controller Pak ghosts from the game; save states; the other
+courses. The picture was not compared with an N64 or another emulator.
 
 ## Known limits
 

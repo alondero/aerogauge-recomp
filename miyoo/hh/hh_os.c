@@ -443,10 +443,11 @@ static void hh_set_state(HhThread *f, int state)
  * those are is read from what they do, not from their ids: the one that starts RSP tasks and the one that keeps
  * queueing sound (a few calls first: a boot thread may queue one silent buffer). */
 static OSTask *g_rsp_cur SAVESTATE_EXCLUDE;
+static OSTask *g_rsp_held SAVESTATE_EXCLUDE; /* set aside half drawn for an audio task (osSpTaskYield) */
 #define HH_SOUND_CALLS 8
 static int hh_parked(const HhThread *f)
 {
-    return g_rsp_cur != NULL && f->starts == 0 && f->buffers < HH_SOUND_CALLS;
+    return (g_rsp_cur != NULL || g_rsp_held != NULL) && f->starts == 0 && f->buffers < HH_SOUND_CALLS;
 }
 void hh_os_note_sound(void)
 {
@@ -970,7 +971,7 @@ void hh_os_run(void)
     for (;;) {
         HhThread *f;
         g_turns++;
-        if (hh_frame_boundary && hh_frame_hook != NULL && g_rsp_cur == NULL) { /* not with a frame half drawn */
+        if (hh_frame_boundary && hh_frame_hook != NULL && g_rsp_cur == NULL && g_rsp_held == NULL) { /* not with a frame half drawn */
             hh_frame_boundary = 0;
             g_where = HH_WHERE_CHECK;
             hh_acct(HH_ACCT_SERVICE);
@@ -1250,6 +1251,11 @@ void osSpTaskLoad(OSTask *task) { (void)task; }
 
 void osSpTaskStartGo(OSTask *task)
 {
+    if (task == g_rsp_held && g_rsp_cur == NULL) { /* the frame set aside goes on where it stopped */
+        g_rsp_held = NULL;
+        g_rsp_cur = task;
+        return;
+    }
     if (g_rsp_task != NULL || g_rsp_cur != NULL)
         hh_fatal("RSP task started while another is pending%s", g_rsp_cur != NULL ? " (a graphics task in flight)" : "");
     g_rsp_task = task;
@@ -1262,8 +1268,28 @@ void osSpTaskStartGo(OSTask *task)
     }
 }
 
-void osSpTaskYield(void) {}
-OSYieldResult osSpTaskYielded(OSTask *task) { (void)task; return 0; }
+/* The scheduler asks for this at a retrace that finds an audio task due and a frame still being drawn, then starts the
+ * audio task on the RSP-done event and the frame again after it. Left undone, the audio task waited for the frame: with
+ * frames over one retrace (16.7 ms) the audio thread, which has two command lists, rebuilt one whose task had not run,
+ * and blocks of sound were joined out of step, a rumble under the music. The frame's coroutine stands still already
+ * when a game thread runs, so setting it aside is only bookkeeping. AERO_SPYIELD=0: ignored, as before (tests). */
+void osSpTaskYield(void)
+{
+    static int on SAVESTATE_EXCLUDE = -1;
+    if (on < 0) {
+        const char *e = getenv("AERO_SPYIELD");
+        on = !(e && e[0] == '0');
+    }
+    if (!on || g_rsp_cur == NULL) /* no frame in flight: its done event is already on the way */
+        return;
+    g_rsp_held = g_rsp_cur;
+    g_rsp_cur = NULL;
+    hh_os_post_event(OS_EVENT_SP);
+}
+OSYieldResult osSpTaskYielded(OSTask *task)
+{
+    return task != NULL && task == g_rsp_held ? OS_TASK_YIELDED : 0;
+}
 
 /* ------------------------------------------------------------------------------------ */
 /* libultra: time                                                                       */

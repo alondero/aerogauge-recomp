@@ -29,6 +29,7 @@
 #define FRAME0 0x80200000u
 #define FRAME1 0x80240000u
 #define SCHEDULER 0x80106000u
+#define AUDIO_TASK 0x80103100u
 
 #define MSG_VI 1u
 #define MSG_RCP 2u
@@ -37,7 +38,8 @@
 
 void hh_aero_sched_entry(recomp_context *ctx);
 
-static unsigned sound_buffers, longest_length, vi_messages, drawing, main_ran_while_drawing, sound_while_drawing;
+static unsigned sound_buffers, longest_length, vi_messages, drawing, main_ran_while_drawing, sound_while_drawing,
+    tasks_while_drawing;
 
 static uint32_t rd32(uint32_t a) { return *(volatile uint32_t *)(uintptr_t)a; }
 static void wr32(uint32_t a, uint32_t v) { *(volatile uint32_t *)(uintptr_t)a = v; }
@@ -85,20 +87,38 @@ void BOOT(uint8_t *rdram, recomp_context *ctx) {
 }
 
 void SCHED(uint8_t *rdram, recomp_context *ctx) {
-    unsigned waiting = 0;
+    unsigned waiting = 0, yielding = 0, mixing = 0;
+    wr32(AUDIO_TASK, 2);
     for (;;) {
         const uint32_t message = receive(ctx, SCHED_Q);
         if (message == MSG_VI) {
             vi_messages++;
             call(hle_osSendMesg, ctx, AUDIO_Q, MSG_VI, 0, 0);
+            if (waiting == 2 && !yielding && !mixing) {
+                yielding = 1;
+                call(hle_osSpTaskYield, ctx, 0, 0, 0, 0);
+            }
+        } else if (message == MSG_RCP && mixing) {
+            mixing = 0;
+            tasks_while_drawing++;
+            call(hle_osSpTaskLoad, ctx, TASK, 0, 0, 0);
+            call(hle_osSpTaskStartGo, ctx, TASK, 0, 0, 0);
+        } else if (message == MSG_RCP && yielding && call(hle_osSpTaskYielded, ctx, TASK, 0, 0, 0) == 1) {
+            yielding = 0;
+            mixing = 1;
+            call(hle_osSpTaskLoad, ctx, AUDIO_TASK, 0, 0, 0);
+            call(hle_osSpTaskStartGo, ctx, AUDIO_TASK, 0, 0, 0);
         } else if (message == MSG_TASK) {
             waiting = 2;
             drawing = 1;
             call(hle_osSpTaskLoad, ctx, TASK, 0, 0, 0);
             call(hle_osSpTaskStartGo, ctx, TASK, 0, 0, 0);
-        } else if (message == MSG_RCP && waiting && --waiting == 0) {
-            drawing = 0;
-            call(hle_osSendMesg, ctx, DONE_Q, 1, 0, 0);
+        } else if (message == MSG_RCP && waiting) {
+            yielding = 0;
+            if (--waiting == 0) {
+                drawing = 0;
+                call(hle_osSendMesg, ctx, DONE_Q, 1, 0, 0);
+            }
         }
     }
 }
@@ -263,8 +283,9 @@ void MAIN(uint8_t *rdram, recomp_context *ctx) {
     CHECK("retraces", vi_messages >= FRAMES);
     CHECK("sound_queued", sound_buffers >= FRAMES);
     CHECK("sound_length_within_a_retrace", longest_length <= 22100 / 60 * 4);
-    printf("COUNTS vi %u sound %u sound_while_drawing %u main_ran_while_drawing %u\n", vi_messages, sound_buffers,
-           sound_while_drawing, main_ran_while_drawing);
+    printf("COUNTS vi %u sound %u sound_while_drawing %u main_ran_while_drawing %u"
+           " tasks_while_drawing %u\n", vi_messages, sound_buffers, sound_while_drawing, main_ran_while_drawing,
+           tasks_while_drawing);
     printf("DONE\n");
     fflush(stdout);
     for (;;) receive(ctx, DONE_Q);

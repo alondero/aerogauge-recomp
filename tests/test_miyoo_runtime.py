@@ -123,6 +123,7 @@ class MiyooRuntimeTests(unittest.TestCase):
         self.assertGreater(counts["sound_while_drawing"], 30)
         self.assertGreaterEqual(counts["sound"], counts["vi"] * 9 // 10)
         self.assertEqual(counts["main_ran_while_drawing"], 0)
+        self.assertGreater(counts["tasks_while_drawing"], 30)
 
     def test_debug_file_names_reach_the_settings(self):
         output, _, _ = self.run_game("config", config="exit_at=90\npadscript=1:arn\nAERO_NOPACE=1\nBad-Name=1\n")
