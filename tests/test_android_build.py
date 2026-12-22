@@ -84,7 +84,7 @@ class DryRunVersionTests(unittest.TestCase):
         code = re.search(r"^\s*versionCode (.+)$", gradle, re.MULTILINE).group(1)
         self.assertRegex(code, r"^[\sparts\[\]0-9*+]+$")
         formats = re.findall(r"AERO_VERSION: .*\|\| format\('([^']+)', github\.sha\)", read_workflow())
-        self.assertEqual(len(formats), 3)
+        self.assertEqual(len(formats), 4)
         for template in formats:
             version = template.format("a" * 40)
             with self.subTest(version=version):
