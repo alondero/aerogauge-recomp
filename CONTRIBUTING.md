@@ -35,12 +35,12 @@ entry misinforms every list that reads it.
 
 | Path | Owner | Normal change |
 | --- | --- | --- |
-| src/ | Port maintainers | Hand-written host code and narrow game hooks |
+| src/ | Port maintainers | Hand-written host code and recovered game functions |
 | tests/ | Port maintainers | Host, ROM-backed, and end-to-end regression tests |
 | docs/ | Port maintainers | Stable facts and user or developer guidance |
 | patches/ | Port maintainers | Diffs against pinned dependency commits |
-| scripts/gen_syms_toml.py | Port maintainers and ROM evidence | Generator for the symbol and hook TOML |
-| scripts/japan_rev_a.py | Port maintainers and ROM evidence | Verified Japanese SDK mappings and hook instructions |
+| scripts/gen_syms_toml.py | Port maintainers and ROM evidence | Generator for the symbol and recompiler TOML |
+| scripts/japan_rev_a.py | Port maintainers and ROM evidence | Verified Japanese SDK mappings |
 | scripts/check_comments.py and scripts/comment_baseline.json | Port maintainers | Fingerprint ratchet rejecting new or edited explanatory comments |
 | aerogauge.syms.toml | Generated output | Regenerate and review; do not edit |
 | aerogauge.us.toml | Generated output | Regenerate and review; do not edit |
@@ -58,7 +58,7 @@ entry misinforms every list that reads it.
 | build/ | CMake and Ninja | Never commit |
 
 If generated code is wrong, check the ROM identity, symbol input, stub list,
-hook address, and recompiler input. Change the input, regenerate, and review
+native replacement list, and recompiler input. Change the input, regenerate, and review
 the generated diff. Do not repair generated C or C++ by hand.
 
 ## From ROM evidence to a change
@@ -68,7 +68,7 @@ Use this path:
 ~~~text
 ROM or runtime observation
     -> named function, table, or invariant
-    -> generator input or narrow hook
+    -> generator input or recovered function
     -> focused test or capture
     -> stable reference or subsystem documentation
 ~~~
@@ -102,7 +102,7 @@ Every new guest-memory access must document:
 
 The intended direction is decompiled or readable game code, stable symbols,
 explicit source patches, and a versioned code-mod or asset interface. Do not
-add a general guest-memory API to make one hook convenient.
+add a general guest-memory API to make one feature convenient.
 
 ## Dependency patches
 

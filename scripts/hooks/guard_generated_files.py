@@ -31,7 +31,7 @@ def main():
         print(
             f"BLOCKED: {p.name} is generator output -- hand edits are silently "
             "dropped on the next regen. Edit scripts/gen_syms_toml.py "
-            "(LIBULTRA_NAMES / HOOK_NAMES / PATCH_BLOCKS / INDIRECT_STARTS) "
+            "(LIBULTRA_NAMES / NATIVE_NAMES / NATIVE_REPLACEMENTS / INDIRECT_STARTS) "
             "instead, then run `python scripts/gen_syms_toml.py` and rebuild. "
             "For Japan use --region jp (regional input: scripts/japan_rev_a.py). "
             "See BUILDING.md and CONTRIBUTING.md.",

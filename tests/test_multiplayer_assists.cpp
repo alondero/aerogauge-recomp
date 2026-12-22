@@ -10,9 +10,9 @@
 int aero_japan = 0;
 static bool enabled[2] = {true, true};
 extern "C" int aero_easy_turbo_enabled_for_player(int player) { return enabled[player]; }
-extern "C" void aero_turbo_boost_tick(uint8_t*, recomp_context*);
-extern "C" void aero_haptics_race_tick(uint8_t*, recomp_context*);
-extern "C" void aero_haptics_frame(uint8_t*, recomp_context*);
+extern "C" void aero_turbo_boost_tick(uint8_t*, gpr);
+extern "C" void aero_haptics_race_tick(uint8_t*, gpr);
+extern "C" void aero_haptics_frame(uint8_t*);
 
 static void check_region(int japan) {
     aero_japan = japan;
@@ -29,10 +29,8 @@ static void check_region(int japan) {
     MEM_W(0, step) = 3;
     MEM_B(0x28, settings) = 13;
     for (auto car : cars) MEM_W(0x20, car) = settings;
-    recomp_context ctx{};
     auto tick = [&](int player) {
-        ctx.r16 = cars[player];
-        aero_turbo_boost_tick(rdram, &ctx);
+        aero_turbo_boost_tick(rdram, cars[player]);
     };
     tick(0); tick(1);
     MEM_H(0, pad) = MEM_H(8, pad) = 0x10;
@@ -77,11 +75,10 @@ static void check_region(int japan) {
     configure(true);
     MEM_W(0, (gpr)(int32_t)AERO_ADDR(0x8013FF80u, 0x8013D000u)) = 5;
     MEM_W(0, phase) = 3;
-    ctx.r16 = cars[1];
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, cars[1]);
     assert(sample(1).low == 0x5000 && sample(0).low == 0);
     MEM_W(0x24, cars[0]) = std::bit_cast<int32_t>(3.0f);
-    ctx.r16 = cars[0]; aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, cars[0]);
     assert(sample(0).low == 0xC000 && sample(1).low == 0x5000);
     const auto guest_before = memory;
     const Settings half{.strength = 50};
@@ -93,8 +90,8 @@ static void check_region(int japan) {
     assert(sample(1, off).low == 0 && sample(0).low == 0xC000);
     MEM_B(0x55, cars[0]) = 8;
     MEM_W(0x24, cars[1]) = std::bit_cast<int32_t>(3.0f);
-    ctx.r16 = cars[0]; aero_haptics_race_tick(rdram, &ctx);
-    ctx.r16 = cars[1]; aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, cars[0]);
+    aero_haptics_race_tick(rdram, cars[1]);
     const auto simultaneous = memory;
     const Settings collision_off{.collision_enabled = false};
     const Settings collision_zero{.collision_strength = 0};
@@ -115,10 +112,10 @@ static void check_region(int japan) {
     assert(sample(1, {.strength = -1}).high == 0);
     std::copy(guest_before.begin(), guest_before.end(), memory.begin());
     stop_player(1);
-    ctx.r16 = cars[1]; aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, cars[1]);
     stop_player(0);
     assert(sample(0).low == 0 && sample(1).low == 0x5000);
-    MEM_W(0, phase) = 4; aero_haptics_frame(rdram, &ctx);
+    MEM_W(0, phase) = 4; aero_haptics_frame(rdram);
     assert(sample(0).low == 0 && sample(1).low == 0);
     motor(true, 1);
     assert(sample(1).low == 0xFFFF && sample(0).low == 0);
@@ -130,13 +127,13 @@ static void check_region(int japan) {
     MEM_W(0, phase) = 3;
     MEM_W(0x24, cars[0]) = 0;
     MEM_B(0x55, cars[0]) = 8;
-    ctx.r16 = cars[0]; aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, cars[0]);
     assert(sample(0).low == 0);
     MEM_W(0x24, cars[0]) = std::bit_cast<int32_t>(3.0f);
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, cars[0]);
     assert(sample(0).low == 0xC000);
     configure(false);
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, cars[0]);
     motor(true, 1);
     assert(sample(0).low == 0 && sample(1).high == 0);
     stop();

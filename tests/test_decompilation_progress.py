@@ -28,23 +28,18 @@ class RegistryTests(unittest.TestCase):
                 self.assertTrue((ROOT / entry["documentation"]).is_file())
                 self.assertIn(entry["status"], {"behavioral", "matching"})
 
-    def test_usa_generation_hooks_the_replaced_entries_without_ignoring_or_stubbing(self):
-        config = tomllib.loads((ROOT / "aerogauge.us.toml").read_text(encoding="utf-8"))
-        patches = config["patches"]
-        self.assertEqual(len(patches["ignored"]), len(set(patches["ignored"])))
-        self.assertEqual(len(patches["stubs"]), len(set(patches["stubs"])))
-        ignored = set(patches["ignored"])
-        stubs = set(patches["stubs"])
-        returning_hooks = {
-            hook["func"]
-            for hook in patches.get("hook", [])
-            if "return;" in hook.get("text", "")
-        }
-        for name in replacement_symbol_list(CONFIG):
-            with self.subTest(symbol=name):
-                self.assertIn(name, returning_hooks)
-                self.assertNotIn(name, ignored)
-                self.assertNotIn(name, stubs)
+    def test_both_regions_dispatch_every_replacement_natively_without_hooks(self):
+        registered = sorted(replacement_symbol_list(CONFIG))
+        for name in ("aerogauge.us.toml", "aerogauge.jp.toml"):
+            with self.subTest(config=name):
+                patches = tomllib.loads((ROOT / name).read_text(encoding="utf-8"))["patches"]
+                self.assertNotIn("hook", patches)
+                self.assertNotIn("instruction", patches)
+                self.assertEqual(len(patches["ignored"]), len(set(patches["ignored"])))
+                self.assertEqual(len(patches["stubs"]), len(set(patches["stubs"])))
+                self.assertEqual(patches["aero_native_replacements"], registered)
+                self.assertLessEqual(set(registered), set(patches["ignored"]))
+                self.assertTrue(set(registered).isdisjoint(patches["stubs"]))
 
     def test_invalid_status_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

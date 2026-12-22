@@ -23,7 +23,7 @@ defines commands such as rectangle alignment and scissor control. The
 [texture-pack guide](https://github.com/rt64/rt64/blob/main/TEXTURE-PACKS.md)
 describes the asset replacement boundary.
 
-The port should not reimplement those services in a game hook. Its renderer
+The port should not reimplement those services in game code. Its renderer
 responsibility is to pass the correct window, task, ROM, settings, and
 game-specific evidence to RT64.
 
@@ -62,9 +62,9 @@ far-plane clipping changes what fog can conceal.
 | --- | --- | --- |
 | Normal display-list interpretation and presentation | RT64 | Upstream-supported |
 | Widescreen output and standard aspect settings | RT64 plus port configuration | Upstream-supported capability; port defaults are project policy |
-| Rectangle alignment and wide scissor commands | RT64 extended GBI plus the HUD hook | Upstream command support; AeroGauge classification is project-specific |
+| Rectangle alignment and wide scissor commands | RT64 extended GBI plus the HUD seam | Upstream command support; AeroGauge classification is project-specific |
 | Texture packs and dumps | RT64, configured by the port | Upstream-supported path; the port's file settings are local |
-| Full-course geometry registration | aero_full_track.cpp | AeroGauge-specific transitional hook |
+| Full-course geometry registration | aero_full_track.cpp | AeroGauge-specific transitional bridge |
 | Racer-shadow depth comparison | aero_shadow_depth.cpp, called from rt64_renderer.cpp | AeroGauge-specific task display-list correction |
 | Widescreen HUD retagging and needle matrix shift | aero_hud_widescreen.c | AeroGauge-specific display-list rewrite |
 | Draw-distance replacement | aero_draw_distance.cpp | AeroGauge-specific native replacement |
@@ -197,7 +197,7 @@ checks RT64's live register input during startup and after entering a race.
 
 ### HUD display lists
 
-The widescreen HUD hook checks the live effective HUD aspect once per frame.
+The widescreen HUD pass checks the live effective HUD aspect once per frame.
 At 4:3, including Original HUD placement on a wider output, it leaves the
 display list and needle matrix untouched. That avoids the scan, scratch copy,
 rewrite and extra extended-GBI commands when the HUD anchors do not move.
@@ -209,14 +209,14 @@ The display-list cursor is passed through a guest-memory holder, and the
 display list alternates between two buffers. Port code must use the holder and
 must not assume that an absolute display-list address stays stable.
 
-The widescreen HUD hook scans the emitted commands. It classifies rectangle
+The widescreen HUD pass scans the emitted commands. It classifies rectangle
 coordinates in the original 320-pixel space, then adds RT64 rectangle-alignment
 and scissor commands around left- and right-anchored groups. It also identifies
 the speedometer needle by its display-list marker and shifts the related
 matrix. At 4:3 output, the adjustment is a no-op.
 
 These rules are specific to this ROM and its current display-list layout. The
-classification and matrix math have host tests. A change to the HUD hook must
+classification and matrix math have host tests. A change to the HUD pass must
 keep the ROM evidence, the guest-memory cursor rules, and the test together.
 
 ### Full-screen overscan
@@ -249,14 +249,14 @@ enhancement is enabled by default and needs no RT64 patch or aspect setting.
 `AERO_SCENE_OVERSCAN=0` is the investigation kill switch and restores the
 stock rectangles.
 
-The `scene_scissor` regression test extracts the hooked generated entry and
-recreates the unhooked ROM translation as a reference. It calls both through
+The `scene_scissor` regression test compares the recovered function with the
+reference translation of the original ROM body. It calls both through
 the original guest ABI, compares persistent memory and ordered
 `osVirtualToPhysical` calls, and covers full-screen, split-screen,
 custom-crop, clamped, wrapping, and deterministic bit-pattern descriptors.
 ROM-derived output stays in the build directory.
 
-### HUD hook contract
+### HUD pass contract
 
 The current HUD pass uses the original 320-pixel coordinate space. A rectangle
 with a right edge at or below 100 pixels pins left. A rectangle with a left
@@ -279,17 +279,26 @@ avoids moving the fade, ticker, READY banner, or other transitional rectangles.
 The speedometer needle is not a rectangle. The pass identifies its static
 display-list target at 0x800995C0 and shifts its model-view matrix instead.
 
-The main 2D dispatcher is function 0x80022408. It calls handlers indirectly
-and some handlers mix left and right elements, so the port brackets the whole
-dispatcher rather than guessing an element-specific call boundary. The cursor
+The main 2D dispatcher at 0x80022408 is recovered in
+[aero_hud_layers.c](../../src/aero_hud_layers.c). It calls handlers indirectly
+and some handlers mix left and right elements: 0x80018EA0 draws the
+temperature on the right and the speed on the left in one call. The dispatcher
+therefore marks its whole command range for the pass rather than guessing an
+element-specific call boundary. The cursor
 holder is guest address 0x8016C508; its pointed-to display-list buffer changes
 between frames. Port code must read and update the holder with N64Recomp
 memory helpers.
 
-Race announcements, intro banners, and championship result pages use separate
-ROM-disassembled ranges. Their hooks preserve the game's stack-local cursor
-and keep each centred message together. The exact ranges and generated hook
-text are maintained in [the symbol generator](../../scripts/gen_syms_toml.py).
+Race announcements, intro banners, and championship result pages are recovered
+in [aero_race_messages.c](../../src/aero_race_messages.c) and
+[aero_race_intro.c](../../src/aero_race_intro.c). Each message records its
+display-list range so that the pass keeps it together. The recording never
+inserts commands while the function still owns its local cursor. In the
+lap-time handler only the two announcement tails are recorded, because the
+panel itself pins with the rest of the HUD. The championship range covers the
+per-round pages and the points table together with their background and
+scissor; the race scene stays active during that replay, so classifying its
+rows by coordinate would split them.
 Do not move a range or add a new renderer command without a matching
 display-list test or capture.
 

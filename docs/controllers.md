@@ -219,17 +219,17 @@ translated game code.
 The block index is a block number, not a byte address. The ROM protects ID
 blocks 1 through 6 unless the call's force argument is 1. The host keeps the
 previous image when an atomic file replacement fails. The complete routing
-boundary is in the [ROM reference](reference/rom.md#rom-hook-boundaries).
+boundary is in the [ROM reference](reference/rom.md#native-entry-points).
 
 ## Rumble
 
 The port turns selected game events into SDL gamepad vibration. The current
 events are collision damage and active Turbo for each player's assigned gamepad.
-The hook does not write guest state. Pulse lengths are host feedback settings,
+The haptics code does not write guest state. Pulse lengths are host feedback settings,
 not new game mechanics.
 
 The ROM's unused motor-test routine is not the source of current race rumble.
-The haptics hook observes the collision-damage value at 0x80058AD8 and the
+The car update passes the haptics seam the collision-damage value at 0x80058AD8 and the
 turbo timer on each local car. The car's input callback identifies Player 1 or
 Player 2; AI and replay callbacks are excluded. Feedback is sampled separately
 for each assigned gamepad and cleared on reassignment, disconnection, or leaving

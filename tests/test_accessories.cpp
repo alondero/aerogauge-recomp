@@ -13,8 +13,8 @@ extern "C" {
 void aero_pak_read(uint8_t*, recomp_context*);
 void aero_pak_write(uint8_t*, recomp_context*);
 void aero_pak_status(uint8_t*, recomp_context*);
-void aero_haptics_race_tick(uint8_t*, recomp_context*);
-void aero_haptics_frame(uint8_t*, recomp_context*);
+void aero_haptics_race_tick(uint8_t*, gpr);
+void aero_haptics_frame(uint8_t*);
 }
 
 int main() {
@@ -86,26 +86,25 @@ int main() {
     using namespace aero::haptics;
     configure(true);
     const gpr car = (gpr)(int32_t)0x80002000;
-    ctx.r16 = car;
     MEM_W(0, (gpr)(int32_t)0x8013FF80) = 5;
     MEM_W(0, (gpr)(int32_t)0x8013FF88) = 3;
     MEM_W(4, car) = (int32_t)0x8005C750;
     MEM_B(0x55, car) = 8;
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, car);
     assert(sample().low == 0x5000);
     MEM_W(0x24, car) = std::bit_cast<int32_t>(3.0f);
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, car);
     assert(sample().low == 0xC000);
     std::this_thread::sleep_for(std::chrono::milliseconds(170));
     assert(sample().low == 0);
     MEM_W(4, car) = (int32_t)0x8005C878;
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, car);
     assert(sample().low == 0);
     assert(sample(1).low == 0xC000);
     MEM_W(4, car) = (int32_t)0x8005C750;
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, car);
     MEM_W(0, (gpr)(int32_t)0x8013FF88) = 4;
-    aero_haptics_frame(rdram, &ctx);
+    aero_haptics_frame(rdram);
     assert(sample().low == 0);
     motor(true);
     assert(sample().low == 0xFFFF);
@@ -117,7 +116,7 @@ int main() {
     configure(true, false);
     MEM_W(0, (gpr)(int32_t)0x8013FF88) = 3;
     MEM_W(0x24, car) = 0;
-    aero_haptics_race_tick(rdram, &ctx);
+    aero_haptics_race_tick(rdram, car);
     assert(sample().low == 0);
     std::filesystem::remove_all(directory);
 }

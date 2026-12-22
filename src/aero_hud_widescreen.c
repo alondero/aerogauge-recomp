@@ -3,6 +3,7 @@
 #include "aero_region.h"
 #include "rt64_extended_gbi.h"
 #include "aero_hud_widescreen.h"
+#include "aero_port_seams.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -253,8 +254,7 @@ static void aero_ws_retag_rects(uint8_t* rdram, gpr start, gpr end) {
 }
 
 
-void aero_ws_hud_scan_begin(uint8_t* rdram, recomp_context* ctx) {
-    (void)ctx;
+void aero_ws_hud_scan_begin(uint8_t* rdram) {
     s_message_count = 0;
     s_message_open = 0;
     s_message_overflow = 0;
@@ -307,8 +307,7 @@ static void aero_ws_trace(uint8_t* rdram, gpr start, gpr end) {
             minulx == 4096 ? -1 : minulx / 4, maxlrx < 0 ? -1 : maxlrx / 4);
 }
 
-void aero_ws_hud_frame_end(uint8_t* rdram, recomp_context* ctx) {
-    (void)ctx;
+void aero_ws_hud_frame_end(uint8_t* rdram) {
     if (!s_hud_scan_open) {
         return;
     }

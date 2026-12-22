@@ -7,7 +7,6 @@
 
 #ifdef AERO_JAPAN_SUPPORT
 int aero_japan = 1;
-#define func_800227E4 jp_func_80023238
 #define rom_func_800227E4 rom_jp_func_80023238
 #define CURSOR_HOLDER 0x80169508u
 #define BACKGROUND_COLOR 0x8019ADFCu
@@ -16,7 +15,7 @@ int aero_japan = 1;
 #define BACKGROUND_COLOR 0x8019DDFCu
 #endif
 
-recomp_func_t func_800227E4, rom_func_800227E4;
+recomp_func_t aero_build_scene_viewport, rom_func_800227E4;
 
 #define GUEST(value) ((gpr)(int32_t)(value))
 
@@ -160,7 +159,7 @@ static void compare_result(const Result* actual, const Result* expected) {
 
 static void compare_stock(const Fixture* fixture) {
     Result expected = run(rom_func_800227E4, fixture);
-    Result actual = run(func_800227E4, fixture);
+    Result actual = run(aero_build_scene_viewport, fixture);
     compare_result(&actual, &expected);
     assert(expected.call_count == (fixture->clear ? 1u : 0u));
     assert((uint32_t)(expected.cursor_after - expected.cursor_before) ==
@@ -213,7 +212,7 @@ static void enhanced_parity(void) {
     for (int clear = 0; clear < 2; ++clear) {
         Fixture fixture = full;
         fixture.clear = clear;
-        Result actual = run(func_800227E4, &fixture);
+        Result actual = run(aero_build_scene_viewport, &fixture);
         assert_inputs_unmodified(&actual);
         assert(actual.words[0] == 0xed000000u);
         assert(actual.words[1] == 0x005003c0u);

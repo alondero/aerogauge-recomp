@@ -1,4 +1,5 @@
 #include "aero_cheats.h"
+#include "aero_port_seams.h"
 #include "aero_region.h"
 #include "recomp.h"
 #include <algorithm>
@@ -9,13 +10,11 @@
 
 #undef NDEBUG
 #include <cassert>
+#include <cmath>
 
 int aero_japan = 0;
-extern "C" void test_rom_damage(uint8_t*, recomp_context*);
-extern "C" void aero_cheat_damage(uint8_t*, recomp_context*);
-extern "C" void aero_cheat_standings(uint8_t*, recomp_context*);
-extern "C" void func_8001CF48(uint8_t*, recomp_context*);
-extern "C" void jp_func_8001D720(uint8_t*, recomp_context*);
+extern "C" void aero_update_car(uint8_t*, recomp_context*);
+extern "C" void aero_update_standings(uint8_t*, recomp_context*);
 
 static std::vector<uint8_t> ram(8 * 1024 * 1024);
 static uint8_t* rdram = ram.data();
@@ -28,12 +27,26 @@ static gpr table() { return addr(AERO_ADDR(0x8016C478u, 0x80169478u)); }
 static gpr gates() { return addr(AERO_ADDR(0x8016C470u, 0x80169470u)); }
 static unsigned projections;
 
-static void project(recomp_context* ctx) {
+static unsigned haptics_ticks;
+
+extern "C" void aero_haptics_race_tick(uint8_t*, gpr) { ++haptics_ticks; }
+
+static void project(uint8_t*, recomp_context* ctx) {
     ++projections;
     ctx->f0.fl = -float((static_cast<uint32_t>(ctx->r4) - static_cast<uint32_t>(cars())) / stride());
 }
-extern "C" void func_8001D598(uint8_t*, recomp_context* ctx) { project(ctx); }
-extern "C" void jp_func_8001DDB0(uint8_t*, recomp_context* ctx) { project(ctx); }
+static void square_root(uint8_t*, recomp_context* ctx) { ctx->f0.fl = std::sqrt(ctx->f12.fl); }
+static void front_contact(uint8_t*, recomp_context* ctx) { ctx->r2 = 1; }
+static void unrelated_callee(uint8_t*, recomp_context* ctx) { ctx->r2 = 0; }
+
+extern "C" recomp_func_t* get_function(int32_t address) {
+    switch (static_cast<uint32_t>(address)) {
+        case 0x8001D598u: case 0x8001DDB0u: return project;
+        case 0x8006ADF0u: case 0x8006B880u: return square_root;
+        case 0x8005EAF0u: case 0x8005F300u: return front_contact;
+        default: return unrelated_callee;
+    }
+}
 
 static void reset(unsigned count = 10) {
     std::fill(ram.begin(), ram.end(), 0);
@@ -48,21 +61,32 @@ static void reset(unsigned count = 10) {
 static void standings() {
     recomp_context ctx{};
     ctx.r29 = addr(0x807FF000u);
-#ifdef TEST_JP_ROM
-    jp_func_8001D720(rdram, &ctx);
-#else
-    func_8001CF48(rdram, &ctx);
-#endif
+    aero_update_standings(rdram, &ctx);
+}
+static void put_vector(gpr base, uint32_t offset, float x, float y, float z) {
+    MEM_W(offset, base) = std::bit_cast<uint32_t>(x);
+    MEM_W(offset + 4, base) = std::bit_cast<uint32_t>(y);
+    MEM_W(offset + 8, base) = std::bit_cast<uint32_t>(z);
 }
 static void damage(unsigned slot, float collision, float accumulated) {
     const gpr settings = addr(0x80600000u);
+    const gpr waypoints = addr(0x80610000u);
     MEM_W(0x20, car(slot)) = settings;
+    MEM_W(0x44, car(slot)) = MEM_W(0x48, car(slot)) = waypoints;
     MEM_W(0x0C, settings) = std::bit_cast<uint32_t>(50.0f);
-    MEM_W(0x24, car(slot)) = std::bit_cast<uint32_t>(collision);
+    MEM_W(0x7C, car(slot)) = std::bit_cast<uint32_t>(collision == 0.0f ? 10.0f : collision * 10.0f);
     MEM_W(0x28, car(slot)) = std::bit_cast<uint32_t>(accumulated);
+    put_vector(car(slot), 0x14C, 0.0f, 1.0f, 0.0f);
+    put_vector(car(slot), 0x158, 0.0f, 0.0f, 1.0f);
+    put_vector(car(slot), 0x278, 0.0f, 0.0f, 1.0f);
     recomp_context ctx{};
-    ctx.r16 = car(slot);
-    test_rom_damage(rdram, &ctx);
+    ctx.r4 = addr(0x80620000u);
+    ctx.r5 = car(slot);
+    ctx.r29 = addr(0x807FF000u);
+    const unsigned ticks = haptics_ticks;
+    aero_update_car(rdram, &ctx);
+    assert(haptics_ticks == ticks + 1);
+    assert(MEM_W(0x24, car(slot)) == std::bit_cast<uint32_t>(collision));
 }
 
 int main() {
@@ -80,11 +104,10 @@ int main() {
     assert((MEM_BU(0x35, cars()) & 2) != 0);
     reset();
     aero::cheats::set_enabled(Cheat::InfiniteDamage, true);
-    for (float collision : {0.0f, 10.0f, 500.0f}) {
+    for (float collision : {0.0f, 10.0f, 20.0f}) {
         damage(0, collision, 45);
         assert(MEM_W(0x28, cars()) == 0 && MEM_W(0x2C, cars()) == 0);
         assert((MEM_BU(0x35, cars()) & 2) == 0);
-        assert(MEM_W(0x24, cars()) == std::bit_cast<uint32_t>(collision));
     }
     MEM_B(0x35, cars()) = 2;
     damage(0, 10, 45);
@@ -99,20 +122,12 @@ int main() {
     damage(0, 10, 0);
     assert(MEM_W(0x28, cars()) == std::bit_cast<uint32_t>(10.0f));
     aero::cheats::set_enabled(Cheat::InfiniteDamage, true);
-    recomp_context ctx{};
-    ctx.r16 = static_cast<uint32_t>(cars());
-    ctx.f12.fl = 5;
-    aero_cheat_damage(rdram, &ctx);
-    assert(ctx.f12.u32l == 0);
+    assert(aero_cheat_damage(rdram, static_cast<uint32_t>(cars()), 5.0f) == 0.0f);
     const auto unchanged = ram;
     for (uint32_t invalid : {0u, 0x80000001u, 0x807FFFD4u, 0xA013FFB0u}) {
-        ctx.r16 = invalid;
-        ctx.f12.fl = 7;
-        aero_cheat_damage(rdram, &ctx);
-        assert(ctx.f12.fl == 7 && ram == unchanged);
+        assert(aero_cheat_damage(rdram, invalid, 7.0f) == 7.0f && ram == unchanged);
     }
-    aero_cheat_damage(nullptr, &ctx);
-    aero_cheat_damage(rdram, nullptr);
+    assert(aero_cheat_damage(nullptr, cars(), 7.0f) == 7.0f);
 
     for (unsigned count = 1; count <= 10; ++count) {
         reset(count);
@@ -145,13 +160,13 @@ int main() {
                              static_cast<uint32_t>(car(2)) + 1u}) {
         MEM_W(0, table()) = invalid;
         const auto before = ram;
-        aero_cheat_standings(rdram, nullptr);
+        aero_cheat_standings(rdram);
         assert(ram == before);
     }
     for (unsigned invalid_count : {0u, 11u, 255u}) {
         MEM_B(9, race()) = invalid_count;
         const auto before = ram;
-        aero_cheat_standings(rdram, nullptr);
+        aero_cheat_standings(rdram);
         assert(ram == before);
     }
     reset();
@@ -159,8 +174,8 @@ int main() {
     standings();
     const auto demo = ram;
     aero::cheats::set_enabled(Cheat::AlwaysFirstPosition, true);
-    aero_cheat_standings(rdram, nullptr);
+    aero_cheat_standings(rdram);
     assert(ram == demo);
-    aero_cheat_standings(nullptr, nullptr);
+    aero_cheat_standings(nullptr);
     std::puts("PASS: ROM damage and standings, toggles, P1 isolation and bounds");
 }

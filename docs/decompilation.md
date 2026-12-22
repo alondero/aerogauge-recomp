@@ -69,7 +69,7 @@ well enough to measure honestly.
    calls against the original body. The oracle must not reuse the production
    reconstruction as its own evidence.
 4. **Preserve original entry behavior.** Entry addresses, indirect callers,
-   mod-hook regeneration, byte order, field widths, units, timing, and failure
+   mod-replacement regeneration, byte order, field widths, units, timing, and failure
    behavior remain compatibility requirements.
 5. **Separate retail behavior from enhancements.** A behavior-preserving core
    comes first. Port settings and enhancements enter through explicit,
@@ -171,14 +171,16 @@ assets, regional overlays, or native runtime integration are complete.
    byte-matched preservation check exists; reserve `matching` for that stronger
    state.
 4. Implement the complete replacement in `src/` using the N64Recomp memory
-   helpers for guest RDRAM. Wire its entry hook in `scripts/gen_syms_toml.py`
-   (USA) and, once proven for Japan Rev A, `scripts/japan_rev_a.py`. Keep
-   original entry symbols available for indirect callers and `aero_mod_guards`.
-   Keep host settings and diagnostics behind narrow value-returning queries.
-5. Build an independent ROM oracle under `tests/` (following the pattern of
-   `tests/extract_car_lod_test.py`, `tests/extract_scene_scissor_test.py`, and
-   `tests/extract_race_intro_test.py`) that compares persistent memory and
-   ordered calls against the original body.
+   helpers for guest RDRAM. Add one row to `NATIVE_REPLACEMENTS` in
+   `scripts/gen_syms_toml.py` with the USA entry, the Japan Rev A entry, and the
+   native name, then regenerate both regions. Prove both regions before adding
+   the row. Port behavior enters through a function declared in
+   `src/aero_port_seams.h`, never through an instruction hook.
+5. Add the function to an independent ROM oracle. Most functions belong in
+   `tests/test_rom_equivalence.c`, which compares persistent memory, ordered
+   calls, and arguments against the original body for both regions. The
+   focused `car_lod`, `scene_scissor`, and `race_intro` tests follow the same
+   rule with their own fixtures.
 6. Run the focused CTest target first, then the normal build and scenario
    checks when the change can affect them.
 7. Regenerate and review the progress report:
@@ -215,18 +217,57 @@ The current complete behavioral replacements are:
   `func_8000D97C` (banner draw), and
   `func_800191FC` (overlay dispatcher). Verified by `race_intro` and
   `race_intro_jp` and noted in [testing](testing.md).
+- **scene-driver** ([aero_scene_frame.c](../src/aero_scene_frame.c)):
+  `func_80015C8C` (per-frame scene driver).
+- **hud-layers** ([aero_hud_layers.c](../src/aero_hud_layers.c)):
+  `func_80022408` (2D layer and object dispatcher).
+- **race-messages** ([aero_race_messages.c](../src/aero_race_messages.c)):
+  `func_8001AB94` (announcement sprite), `func_8001AC64` (wrong way),
+  `func_80019508` (race outcome), `func_8001A020` (lap times), and
+  `func_8001C030` (championship results).
+- **vehicle-input** ([aero_vehicle_input.c](../src/aero_vehicle_input.c)):
+  `func_8005C750` and `func_8005C878` (Player 1 and Player 2 input callbacks).
+- **car-update** ([aero_car_update.c](../src/aero_car_update.c)):
+  `func_80058114` (per-car race update).
+- **standings** ([aero_standings.c](../src/aero_standings.c)):
+  `func_8001CF48` (race order and rank changes).
+- **rcp-schedule** ([aero_rcp_schedule.c](../src/aero_rcp_schedule.c)):
+  `func_80065240` (libultra `__scSchedule`).
+
+The last seven units are verified by `rom_equivalence_us` and
+`rom_equivalence_jp`.
 
 These are behavioral source reconstructions, not byte-matched preservation.
-They are dispatched through entry hooks rather than `ignored` so original
-entry symbols remain present for indirect callers and `aero_mod_guards`.
+
+### Dispatch without hooks
+
+Neither generated configuration contains a `[[patches.hook]]` or
+`[[patches.instruction]]` entry, and `tests/test_decompilation_progress.py`
+fails if one returns. Each replacement is a named symbol instead:
+
+1. `NATIVE_REPLACEMENTS` gives the entry its source name in the symbol table.
+   The recompiler then emits direct calls to that name.
+2. The same names go into `[patches] ignored`, so no generated body exists to
+   compete with the source, and into `aero_native_replacements`.
+3. `scripts/gen_mod_patch_guards.py` turns that second list into an
+   address-to-function table. `src/aero_register_overlays.h` merges it into the
+   section function table, so indirect callers reach the source function by its
+   ROM address. It also marks each entry as protected from mod replacement.
+
+The oracle tests need the original bodies that the shipped build no longer
+contains. `tests/generate_rom_reference.py` translates the ROM a second time
+with original names and no replacements into `build/rom_reference_us` and
+`build/rom_reference_jp`. That output is a test input only and is never linked
+into the port.
 
 Other port code in `src/` is intentionally **not** counted in the replacement
 percentage:
 
-- **Partial or frame hooks** such as `aero_hud_widescreen.c`,
+- **Port seams** such as `aero_hud_widescreen.c`,
   `aero_turbo_boost.c`, `aero_warp.c`, `aero_savestate.c`,
   `aero_cheats_runtime.cpp`, `aero_haptics.cpp`, and `aero_audio_sched.c`
-  observe or augment game code without owning the full original function.
+  are enhancements. Recovered functions call them at the points listed in the
+  [ROM reference](reference/rom.md#port-seams).
 - **Ignored or native runtime entries** (`aero_pak_status`, `aero_pak_read`,
   `aero_pak_write`, `guPerspectiveF`, `aeroRegisterTrackSections`,
   `aeroRegisterZoneObjects`) are reported separately as ignored/native rather
@@ -236,11 +277,12 @@ percentage:
   [architecture](architecture.md#guest-memory-writes-are-transitional) and
   remain targets for cleaner ownership.
 
-High-value future candidates are clusters where fragile hooks share one owner:
-the 2D HUD and message dispatcher (`func_80022408` and announcement emitters),
-vehicle input callbacks and boost/turbo handling (`func_8005C750`,
-`func_8005C878`), course section/object registration, and race-launch state
-ownership. Fixed-address runtime plumbing should not be migrated merely to
+High-value future candidates are the callees that the recovered functions
+still reach by address: the car update helpers and track probes, the HUD object
+handlers, the semantic input mapper at `0x8005C9E4`, course section/object
+registration, and race-launch state ownership. Recovering those lets the
+source functions call each other by name and share recovered structures.
+Fixed-address runtime plumbing should not be migrated merely to
 raise the percentage; it needs a scheduler, threading, or host-service design
 instead.
 

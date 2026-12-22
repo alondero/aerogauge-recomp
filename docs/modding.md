@@ -95,8 +95,8 @@ can change.
 The runtime supports function hooks and replacements. CMake aligns translated
 function entries and reserves room for runtime replacement jumps. The build
 also derives regional guard lists from `aerogauge.us.toml` and
-`aerogauge.jp.toml`: functions with port-injected
-hooks, stubs, instruction patches, or an explicit guard are registered as base
+`aerogauge.jp.toml`: functions with native
+replacements, stubs, instruction patches, or an explicit guard are registered as base
 patches so ordinary mod replacements cannot silently discard port behavior.
 
 This integration does not expose a general game-data API. Track Lab files and

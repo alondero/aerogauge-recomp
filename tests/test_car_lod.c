@@ -8,9 +8,6 @@
 
 #ifdef AERO_JAPAN_SUPPORT
 int aero_japan = 1;
-#define func_80007538 jp_func_80007980
-#define func_8005A034 jp_func_8005A38C
-#define func_8005A2D4 jp_func_8005A660
 #define rom_func_80007538 rom_jp_func_80007980
 #define rom_func_8005A034 rom_jp_func_8005A38C
 #define rom_func_8005A2D4 rom_jp_func_8005A660
@@ -23,7 +20,7 @@ int aero_japan = 1;
 #define RENDER_OFFSET(x) (x)
 #endif
 
-recomp_func_t func_80007538, func_8005A034, func_8005A2D4;
+recomp_func_t aero_update_car_visibility, aero_rebuild_car_model, aero_update_car_animation;
 recomp_func_t rom_func_80007538, rom_func_8005A034, rom_func_8005A2D4;
 static int enabled;
 int aero_force_full_lod_enabled(void) { return enabled; }
@@ -90,7 +87,7 @@ static void setup(void) {
 }
 static void visibility(float distance, float x, int visible, int low) {
     putf(car, RENDER_OFFSET(0x4D0), x); putf(car, RENDER_OFFSET(0x4D8), distance);
-    call(func_80007538, camera);
+    call(aero_update_car_visibility, camera);
     assert((MEM_W(0x1B8, camera) != 0) == visible);
 #ifndef AERO_JAPAN_SUPPORT
     assert((MEM_W(0x1E0, camera) != 0) == visible);
@@ -101,7 +98,7 @@ static void visibility(float distance, float x, int visible, int low) {
     if (visible) assert((MEM_BU(0, car) & 1) == low);
 }
 static void model(int low) {
-    call(func_8005A034, car);
+    call(aero_rebuild_car_model, car);
     const unsigned part = MEM_BU(9, car) * 3;
     for (unsigned i = 0; i < 3; ++i)
         assert(MEM_W(RENDER_OFFSET(0x544) + i * 0xB8, car) ==
@@ -110,7 +107,7 @@ static void model(int low) {
     assert(MEM_W(RENDER_OFFSET(0x4B0), car) == MEM_W(MEM_BU(9, car) * 24,
                addr(low ? 0x8008F910 : 0x8008F820)));
     MEM_W(RENDER_OFFSET(0x4A8), car) = 99;
-    call(func_8005A034, car);
+    call(aero_rebuild_car_model, car);
     assert(MEM_W(RENDER_OFFSET(0x4A8), car) == 99);
 }
 
@@ -153,7 +150,7 @@ static void stock_parity(void) {
         MEM_B(0, addr(0x8013FF90)) = mode;
         for (unsigned i = 0; i < sizeof(distances) / sizeof(distances[0]); ++i) {
             putf(car, RENDER_OFFSET(0x4D8), distances[i]);
-            compare_with_rom(func_80007538, rom_func_80007538, camera);
+            compare_with_rom(aero_update_car_visibility, rom_func_80007538, camera);
         }
     }
     const uint8_t craft_parts[][2] = {
@@ -179,8 +176,8 @@ static void stock_parity(void) {
                 MEM_BU(0, car) = distant;
                 if (craft < 10) {
                     MEM_BU(1, car) = 0xA5;
-                    compare_with_rom(func_8005A034, rom_func_8005A034, car);
-                    compare_with_rom(func_8005A034, rom_func_8005A034, car);
+                    compare_with_rom(aero_rebuild_car_model, rom_func_8005A034, car);
+                    compare_with_rom(aero_rebuild_car_model, rom_func_8005A034, car);
                 }
                 for (int sign = -1; sign <= 1; ++sign) {
                     putf(car, 0x5C, 19.25f * sign);
@@ -188,7 +185,7 @@ static void stock_parity(void) {
                     for (unsigned node = 0; node < 4; ++node) {
                         MEM_W(RENDER_OFFSET(0x5AC) + node * 0xB8, car) = 0x12345678;
                     }
-                    compare_with_rom(func_8005A2D4, rom_func_8005A2D4, car);
+                    compare_with_rom(aero_update_car_animation, rom_func_8005A2D4, car);
                 }
             }
         }
@@ -227,23 +224,23 @@ int main(void) {
     }
     MEM_BU(9, car) = 1;
     putf(car, 0x5C, -20); putf(car, 0x64, -20);
-    enabled = 1; model(0); call(func_8005A2D4, car);
+    enabled = 1; model(0); call(aero_update_car_animation, car);
     const int32_t forced_transform = MEM_W(RENDER_OFFSET(0x59C), car);
-    enabled = 0; model(1); call(func_8005A2D4, car);
+    enabled = 0; model(1); call(aero_update_car_animation, car);
     assert(MEM_W(RENDER_OFFSET(0x59C), car) != forced_transform);
     MEM_B(0, addr(0x8013FF90)) = 4;
     MEM_BU(0, car) &= ~1u;
-    model(0); call(func_8005A2D4, car);
+    model(0); call(aero_update_car_animation, car);
     assert(MEM_W(RENDER_OFFSET(0x59C), car) == forced_transform);
 
     enabled = 1;
     MEM_BU(0, car) = 1; MEM_BU(1, car) = 0;
-    call(func_8005A034, addr(0x1000));
-    call(func_8005A034, addr(0x807FFFFC));
-    call(func_8005A034, car + 1);
-    MEM_BU(9, car) = 10; call(func_8005A034, car);
+    call(aero_rebuild_car_model, addr(0x1000));
+    call(aero_rebuild_car_model, addr(0x807FFFFC));
+    call(aero_rebuild_car_model, car + 1);
+    MEM_BU(9, car) = 10; call(aero_rebuild_car_model, car);
     MEM_BU(9, car) = 1; MEM_BU(2, addr(0x80098618)) = 31;
-    call(func_8005A034, car);
+    call(aero_rebuild_car_model, car);
     assert(MEM_BU(0, car) == 1 && MEM_BU(1, car) == 0);
 
     setup();
@@ -251,7 +248,7 @@ int main(void) {
     MEM_BU((CAR_STRIDE + 11), car) = 1;
     MEM_W(4, addr(0x8016C450)) = 11;
     putf(car, RENDER_OFFSET(0x4D8), 100); putf(car + CAR_STRIDE, RENDER_OFFSET(0x4D8), 1000);
-    call(func_80007538, camera);
+    call(aero_update_car_visibility, camera);
     assert(MEM_W(0x1B8, camera) == (int32_t)(car + RENDER_OFFSET(0x498)));
     assert(MEM_W(0x1BC, camera) == (int32_t)(car + CAR_STRIDE + RENDER_OFFSET(0x498)));
     assert(!(MEM_BU(CAR_STRIDE, car) & 5));

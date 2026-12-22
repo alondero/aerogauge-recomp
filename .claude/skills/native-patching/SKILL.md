@@ -1,6 +1,6 @@
 ---
 name: native-patching
-description: Make a surgical change to the recompiled game — route a function natively, hook/bracket a game function, stub a recompiler error, or patch a submodule (RT64/N64ModernRuntime). Use whenever a fix or enhancement must touch recompilation config, add a native replacement in src/, or change lib/ submodule code.
+description: Make a surgical change to the recompiled game — route a function natively, recover a game function, stub a recompiler error, or patch a submodule (RT64/N64ModernRuntime). Use whenever a fix or enhancement must touch recompilation config, add a native replacement in src/, or change lib/ submodule code.
 ---
 
 # Surgical patching of the recompilation
@@ -17,10 +17,10 @@ For libultra functions only. Add `vram: "osName"` to `LIBULTRA_NAMES` in
 are the authoritative identification record). N64Recomp then renames call sites
 `<name>_recomp` and the runtime provides it.
 
-## Mechanism 2 — HOOK_NAMES (replace a GAME function with a native)
+## Mechanism 2 — NATIVE_NAMES (replace a GAME function with a native)
 
 For enhancements that swap a whole function body (e.g. `aero_draw_distance.cpp`
-replacing guPerspectiveF). Add to `HOOK_NAMES` in `gen_syms_toml.py` → emitted
+replacing guPerspectiveF). Add to `NATIVE_NAMES` in `gen_syms_toml.py` → emitted
 as `[patches] ignored`. N64Recomp skips the body but does NOT rename call
 sites, so `src/` must export the bare name, `extern "C"`, with signature
 `void name(uint8_t* rdram, recomp_context* ctx)`.
@@ -30,20 +30,28 @@ sites, so `src/` must export the bare name, `extern "C"`, with signature
 of the gpr; return in `ctx->r4`-equivalent v0 (`ctx->r2`). Implicit-decl
 warnings in the generated C are expected and harmless.
 
-## Mechanism 3 — PATCH_BLOCKS ([[patches.hook]] brackets around a game function)
+## Mechanism 3 — NATIVE_REPLACEMENTS (recover a whole game function)
 
-For observing/augmenting without replacing (e.g. the HUD widescreen retag pass
-brackets `func_80022408`). Add the `[[patches.hook]]` toml text to
-`PATCH_BLOCKS` in `gen_syms_toml.py` — **never edit aerogauge.us.toml directly;
-it is generator output and hand edits are silently dropped on regen** (a hook
-also enforces this). `func = "func_X"`, `text = "native_name"`, at entry or a
-`before_vram` epilogue site.
+For observing or augmenting game code. **There are no instruction hooks in
+either region, and a test fails if one is added.** Recover the complete owning
+function instead:
 
-Hook-native conventions proven here: read the DL cursor via the holder pointer
-in `ctx->r4` (AeroGauge has no global cursor; see `docs/reference/rom.md`); gate on
-scene/phase globals, never on frame counts; give every behavioral hook an
-`AERO_*` env kill-switch; read game state INSIDE the hook (offline RDRAM dumps
-race the next frame's rebuild).
+1. Write the behaviour-preserving function in `src/` with the N64Recomp memory
+   helpers (`src/aero_guest.h` has the regional address and call helpers).
+2. Call port behaviour from it through a function declared in
+   `src/aero_port_seams.h`.
+3. Add `(us_entry, jp_entry, "native_name")` to `NATIVE_REPLACEMENTS` in
+   `gen_syms_toml.py` and regenerate both regions. Never edit the TOMLs; hand
+   edits are dropped on regeneration.
+4. Add a case to `tests/test_rom_equivalence.c`, which runs it against the
+   original body from `build/rom_reference_{us,jp}`.
+5. Add its `[[replacement]]` entry to `decompilation.toml` and rebuild the
+   progress report. See `docs/decompilation.md`.
+
+Seam conventions: read the DL cursor via the holder pointer (AeroGauge has no
+global cursor; see `docs/reference/rom.md`); gate on scene/phase globals, never
+on frame counts; give every behavioural seam an `AERO_*` env kill-switch; read
+game state INSIDE the seam (offline RDRAM dumps race the next frame's rebuild).
 
 ## Mechanism 4 — patches/*.patch (submodule fixes: RT64, N64ModernRuntime)
 
@@ -75,7 +83,7 @@ python scripts/gen_syms_toml.py     # regenerates aerogauge.{syms,us}.toml (UTF-
 # cmake --build build --target aerogauge_modern)
 ```
 
-Otherwise the hooks silently don't land. Also: write tomls as UTF-8 — cp1252
+Otherwise the change silently doesn't land. Also: write tomls as UTF-8 — cp1252
 em-dashes break N64Recomp's toml parser.
 
 Every mechanism ends with: host test where the logic is pure (see `tests/`,

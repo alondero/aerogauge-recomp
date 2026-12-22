@@ -52,31 +52,31 @@ ROM identity is checked before translation: USA SHA-256
 Japan Rev A SHA-256
 `1abff752862450bbfd3cfbb75b1c217daa57f524bee65f14ae436519a615368a`.
 All addresses below are KSEG0 guest addresses. MEM helpers handle the N64 byte
-order in the runtime's word-swapped 8 MiB RDRAM. Only game-thread hooks access
+order in the runtime's word-swapped 8 MiB RDRAM. Only game-thread code accesses
 guest memory; UI callbacks publish independent relaxed atomic booleans.
 These booleans publish no other data, need no SDL action, and perform no I/O.
 
 | Contract | USA | Japan Rev A |
 | --- | --- | --- |
-| Vehicle damage updater | `func_80058114` | `jp_func_80058308` |
-| Damage hook, after f12 loads collision damage and before the zero test | `0x80058ADC` | `0x80058D30` |
-| Standings updater | `func_8001CF48` | `jp_func_8001D720` |
-| Standings hook, after sorting and before rank publication | `0x8001D120` | `0x8001D900` |
+| Vehicle damage updater, recovered as `aero_update_car` | `0x80058114` | `0x80058308` |
+| Damage seam, after collision damage is loaded and before the zero test | `0x80058ADC` | `0x80058D30` |
+| Standings updater, recovered as `aero_update_standings` | `0x8001CF48` | `0x8001D720` |
+| Standings seam, after sorting and before rank publication | `0x8001D120` | `0x8001D900` |
 | Race structure; racer count is unsigned byte at +9 | `0x8013FC88` | `0x8013CD08` |
 | First vehicle; subsequent records use the listed stride | `0x8013FFB0`, stride `0x20A0` | `0x8013D030`, stride `0x2094` |
 | Sorted standings table | `0x8016C478` | `0x80169478` |
 
-Damage protection checks s0's aligned RDRAM bounds through `+0x2C` and the
-32-bit input callback at `+4`, using aero_player.h to accept only P1. It clears
-the collision value in f12 and two guest binary32 words: accumulated damage in
+Damage protection checks the vehicle's aligned RDRAM bounds through `+0x2C` and the
+32-bit input callback at `+4`, using aero_player.h to accept only P1. It returns
+a zero collision value and clears two guest binary32 words: accumulated damage in
 craft units at `+0x28` and percentage at `+0x2C`. The ROM's zero branch then
 skips accumulation and its destruction threshold. Existing destruction flags
 are retained. The collision word at `+0x24`, physics, and haptic observation
-remain intact; haptics run before the protection hook.
+remain intact; haptics run before damage protection.
 
 The race owns up to ten standings entries of 12 bytes each: a 32-bit vehicle
 pointer, lap/sector sorting keys, and a binary32 projected-distance key. The
-hook validates the complete vehicle permutation and the racer count before
+standings seam validates the complete vehicle permutation and the racer count before
 any write, then rotates P1's entire entry to the front. The ROM assigns unique
 one-based byte ranks at vehicle `+8`, then copies them into each racer's
 `0x54`-byte race record at `race + slot*0x54 + 0x58`. Laps, sorting keys, timers,
@@ -91,10 +91,10 @@ callback at vehicle `+4`. This supports result propagation beyond the HUD,
 although the tests below stop at standings publication rather than executing
 the result handler or a complete race.
 
-The source replacements for these transitional bridges would be named vehicle
-damage and standings-publication functions once those routines are decompiled.
-Hook inputs live in scripts/gen_syms_toml.py and scripts/japan_rev_a.py;
-generated TOMLs and translated code must be regenerated, never hand-edited.
+Both updaters are complete source functions, in
+[aero_car_update.c](../src/aero_car_update.c) and
+[aero_standings.c](../src/aero_standings.c). They call the cheat seams directly;
+no instruction hook is involved.
 
 ## Verification
 
@@ -104,14 +104,14 @@ Build `test_cheats_us`, `test_cheats_jp`, and `test_frontend_settings`, then run
 ctest --test-dir build -R "^(cheats_us|cheats_jp|frontend_settings|frontend_settings_jp)$" --output-on-failure
 ~~~
 
-The cheat tests extract the original damage block and complete standings
-updater from freshly generated code, retaining the injected hooks. Only the
-track-space distance projection is stubbed. Tests cover normal damage and
+The cheat tests run the shipped car update and standings functions with the
+production cheat code. Guest callees, including the track-space distance
+projection, are stubbed. `rom_equivalence_us` and `rom_equivalence_jp`
+separately prove both functions against the original ROM bodies. Tests cover normal damage and
 destruction thresholds, repair, zero/lethal collisions, enable/disable, P2/AI
 isolation, pointer validation, every racer count from one to ten, the real ROM
 sort and rank publication, full entry preservation, opponent ordering, normal
-ranking after disable, and demo/replay exclusion. Extraction fails if hooks
-are missing or the standings call boundary changes. Frontend tests cover
+ranking after disable, and demo/replay exclusion. Frontend tests cover
 immediate toggles, external refresh, initial defaults despite a stale
 cheats.json, and absence of configuration writes.
 

@@ -1,4 +1,4 @@
-"""Extract both the live car LOD entries and their underlying ROM bodies."""
+"""Extract the ROM car LOD bodies and the routines they call."""
 import re
 import sys
 from pathlib import Path
@@ -12,26 +12,19 @@ for path in source.glob("*.c"):
         functions[match[1]] = match[0]
 roots = (["jp_func_80007980", "jp_func_8005A38C", "jp_func_8005A660"] if japanese
          else ["func_80007538", "func_8005A034", "func_8005A2D4"])
-natives = ["aero_update_car_visibility", "aero_rebuild_car_model", "aero_update_car_animation"]
-references = []
-for name, native in zip(roots, natives):
-    signature, body = functions[name].split("{", 1)
-    hook = f"extern void {native}(uint8_t*, recomp_context*); {native}(rdram, ctx); return;"
-    prologue = body.split("    // 0x", 1)[0]
-    if hook not in prologue or body.count(hook) != 1:
-        raise SystemExit(f"Missing car LOD entry replacement for {name}; regenerate RecompiledFuncs")
-    references.append(signature.replace(name, "rom_" + name) + "{" + body.replace(hook, "", 1))
+root_pattern = re.compile(r"\b(" + "|".join(roots) + r")\b")
+references = [root_pattern.sub(r"rom_\1", functions[name]) for name in roots]
 
-pending = roots.copy()
+pending = [callee for name in roots for callee in re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name])]
 seen = set()
 while pending:
     name = pending.pop()
-    if name in seen:
+    if name in seen or name in roots:
         continue
     seen.add(name)
-    if name not in natives:
-        pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name]))
+    pending.extend(re.findall(r"\b(\w+)\(rdram, ctx\);", functions[name]))
+declared = sorted(seen | {"rom_" + name for name in roots})
 destination.write_text('#include "recomp.h"\n' +
-    "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in sorted(seen)) + "\n" +
-    "\n".join(functions[name] for name in sorted(seen - set(natives))) + "\n" +
+    "\n".join(f"void {name}(uint8_t*, recomp_context*);" for name in declared) + "\n" +
+    "\n".join(functions[name] for name in sorted(seen)) + "\n" +
     "\n".join(references), encoding="utf-8")

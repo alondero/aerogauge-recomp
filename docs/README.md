@@ -28,7 +28,7 @@ Developers need clear build steps, evidence, and ownership.
 - [Modding](modding.md) explains installing packages and the experimental
   code-mod and texture-pack support.
 - [Cheats](cheats.md) covers the session-only damage and standings toggles,
-  their ROM hooks, and verification limits.
+  their ROM entry points, and verification limits.
 - [Controllers and accessories](controllers.md) explains input, Controller
   Pak storage, and rumble.
 

@@ -112,192 +112,27 @@ NATIVE_NAMES = {
     0x80007310: "aeroRegisterZoneObjects",
 }
 
-ENTRY_REPLACEMENTS = (
+NATIVE_REPLACEMENTS = (
     (0x80007538, 0x80007980, "aero_update_car_visibility"),
+    (0x8000D708, 0x8000DDA0, "aero_intro_draw_ticker"),
+    (0x8000D97C, 0x8000E144, "aero_intro_draw_banner"),
+    (0x80015C8C, 0x800165FC, "aero_run_scene_frame"),
+    (0x800191FC, 0x80019C94, "aero_intro_draw_overlays"),
+    (0x80019508, 0x80019FB4, "aero_draw_race_outcome"),
+    (0x8001A020, 0x8001AA6C, "aero_draw_lap_times"),
+    (0x8001AB94, 0x8001B628, "aero_draw_race_message"),
+    (0x8001AC64, 0x8001B6FC, "aero_draw_wrong_way"),
+    (0x8001C030, 0x8001C7C0, "aero_draw_championship_results"),
+    (0x8001CF48, 0x8001D720, "aero_update_standings"),
+    (0x80022408, 0x80022E38, "aero_draw_hud_layers"),
+    (0x800227E4, 0x80023238, "aero_build_scene_viewport"),
+    (0x80058114, 0x80058308, "aero_update_car"),
     (0x8005A034, 0x8005A38C, "aero_rebuild_car_model"),
     (0x8005A2D4, 0x8005A660, "aero_update_car_animation"),
-    (0x800227E4, 0x80023238, "aero_build_scene_viewport"),
+    (0x8005C750, 0x8005CCD0, "aero_player1_vehicle_input"),
+    (0x8005C878, 0x8005CDF4, "aero_player2_vehicle_input"),
+    (0x80065240, 0x80065BE8, "aero_schedule_rcp_tasks"),
 )
-
-PATCH_BLOCKS = """
-# Developer warp menu hook (src/aero_warp.c; see docs/reference/runtime.md). Hooked at the entry of the top-level
-# per-frame scene driver func_80015C8C (called every frame from the main game thread's
-# loop func_800658FC): it copies the scene request 0x8013FF84 into the current scene
-# 0x8013FF80 and jump-tables (0x800969C0, 10 scenes) to the active scene's runner. The
-# entry hook lets a pending warp perform the menu's own race-launch stores (race-param
-# block 0x8013FF90 + RACE confirm side effects) before this frame's request is consumed.
-# (NOT func_80015FD0 — that is merely the RACE scene's runner, case 5 of the table, so a
-# hook there goes silent in every other scene.)
-[[patches.hook]]
-func = "func_80015C8C"
-before_vram = 0x80015C8C
-text = "extern void aero_warp_tick(uint8_t*, recomp_context*); aero_warp_tick(rdram, ctx);"
-
-# Developer save-state hook (src/aero_savestate.c; see docs/reference/runtime.md). Same per-frame scene driver as
-# the warp (it runs every frame in every scene), one instruction past the warp hook:
-# N64Recomp rejects two hooks on the exact same vram, and 0x80015C90 is still the
-# frame-boundary entry. Snapshots/restores rdram[0..8MiB) on an F7/F8 or AERO_STATE_LOAD
-# request; native in src/aero_savestate.c.
-[[patches.hook]]
-func = "func_80015C8C"
-before_vram = 0x80015C90
-text = "extern void aero_savestate_tick(uint8_t*, recomp_context*); aero_savestate_tick(rdram, ctx);"
-
-# Widescreen 1P-HUD pinning (src/aero_hud_widescreen.c; see docs/reference/renderer.md). AeroGauge's HUD has no
-# static per-element draw calls to bracket: the 2D dispatcher func_80022408 walks object
-# lists and calls per-object handlers indirectly, and those handlers mix LEFT and RIGHT
-# elements inside a single call (func_80018EA0 draws TEMP right + GLPS left), so no call
-# boundary separates them. The whole dispatcher is bracketed instead: the entry hook
-# latches the DL write cursor (holder 0x8016C508); the epilogue hook (before_vram
-# 0x80022680, after every child handler has appended, before the register restores)
-# post-processes the emitted range --
-#   1. re-emits it with RT64 rect-align + wide-scissor brackets around runs of texrects,
-#      each rect classified LEFT/RIGHT/centred by its own coordinates (race scene only);
-#   2. shifts the speedo needle's G_MTX translate.x (matrix-rotated geometry that a
-#      rect-align cannot carry), pinpointed by its G_DL -> static mesh 0x800995C0.
-# Scaled/tagged so the whole pass is a no-op at 4:3 / hr_option Original.
-[[patches.hook]]
-func = "func_80022408"
-before_vram = 0x80022408
-text = "extern void aero_ws_hud_scan_begin(uint8_t*, recomp_context*); aero_ws_hud_scan_begin(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_80022408"
-before_vram = 0x80022680
-text = "extern void aero_ws_hud_frame_end(uint8_t*, recomp_context*); aero_ws_hud_frame_end(rdram, ctx);"
-
-# Recovered race-intro drawing in src/aero_race_intro.c. Keep the
-# original entry symbols in the overlay table, including the indirect callback.
-[[patches.hook]]
-func = "func_8000D708"
-text = "extern void aero_intro_draw_ticker(uint8_t*, recomp_context*); aero_intro_draw_ticker(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "func_8000D97C"
-text = "extern void aero_intro_draw_banner(uint8_t*, recomp_context*); aero_intro_draw_banner(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "func_800191FC"
-text = "extern void aero_intro_draw_overlays(uint8_t*, recomp_context*); aero_intro_draw_overlays(rdram, ctx); return;"
-
-# Championship replay results (modes 9/10, func_800191FC -> func_8001C030).
-# One range covers every per-round page (8001C29C) and the final points table
-# (8001C758), including their background/scissor. The race scene/phase gate
-# remains active during this replay, so coordinate classification splits rows.
-# ROM: entry dereferences a0; local cursor is sp+0x58, committed at 8001C24C.
-[[patches.hook]]
-func = "func_8001C030"
-before_vram = 0x8001C030
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_8001C030"
-before_vram = 0x8001C250
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x58, ctx->r29));"
-
-# Central race announcements. Capture their original DL ranges, without inserting
-# commands while the ROM still owns stack-local cursors. End hooks run after the
-# final cursor store and before register restores (ROM-disassembled).
-[[patches.hook]]
-func = "func_8001AB94"
-before_vram = 0x8001AB94
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_8001AB94"
-before_vram = 0x8001AC54
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x3C, ctx->r29));"
-
-# WRONG WAY text and arrow sprite.
-[[patches.hook]]
-func = "func_8001AC64"
-before_vram = 0x8001AC64
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_8001AC64"
-before_vram = 0x8001ADB0
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x3C, ctx->r29));"
-
-# TIME OVER / GAME OVER / RETIRE / TIME UP.
-[[patches.hook]]
-func = "func_80019508"
-before_vram = 0x80019508
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_80019508"
-before_vram = 0x8001961C
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x24, ctx->r29));"
-
-# Only the announcement tails of the mixed timer handler: FINAL LAP / N LAPS
-# LEFT, and time-trial lap ordinal + time. All early exits converge at A724.
-[[patches.hook]]
-func = "func_8001A020"
-before_vram = 0x8001A390
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0x94, ctx->r29));"
-
-[[patches.hook]]
-func = "func_8001A020"
-before_vram = 0x8001A5A0
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0x94, ctx->r29));"
-
-[[patches.hook]]
-func = "func_8001A020"
-before_vram = 0x8001A724
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x94, ctx->r29));"
-
-# Accelerator-only Boost Start + button-operated race Turbo (src/aero_turbo_boost.c).
-# Hooked in both local vehicle-input callbacks immediately after func_8005C9E4
-# maps the configured physical buttons/stick into semantic car controls at +0x40.
-# Boost Start reads those semantic controls; race Turbo reads the raw N64 R button
-# from the respective pad block, so the drift action is never consumed. This preserves
-# custom bindings; the ROM retains boost physics and heat handling.
-# Disabled by default; persisted in enhancements.json or overridden by AERO_EASY_TURBO=1.
-[[patches.hook]]
-func = "func_8005C750"
-before_vram = 0x8005C7A8
-text = "extern void aero_turbo_boost_tick(uint8_t*, recomp_context*); aero_turbo_boost_tick(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_8005C878"
-before_vram = 0x8005C8D0
-text = "extern void aero_turbo_boost_tick(uint8_t*, recomp_context*); aero_turbo_boost_tick(rdram, ctx);"
-
-# Port haptics observe the ROM's collision damage, after every branch has stored
-# car+0x24, immediately before it is accumulated into damage at 0x80058B00.
-[[patches.hook]]
-func = "func_80058114"
-before_vram = 0x80058AD8
-text = "extern void aero_haptics_race_tick(uint8_t*, recomp_context*); aero_haptics_race_tick(rdram, ctx);"
-
-# Cheats run on the game thread, after collision haptics and after sorting the
-# complete standings table but before the ROM assigns unique vehicle ranks.
-[[patches.hook]]
-func = "func_80058114"
-before_vram = 0x80058ADC
-text = "extern void aero_cheat_damage(uint8_t*, recomp_context*); aero_cheat_damage(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_8001CF48"
-before_vram = 0x8001D120
-text = "extern void aero_cheat_standings(uint8_t*, recomp_context*); aero_cheat_standings(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_80015C8C"
-text = "extern void aero_haptics_frame(uint8_t*, recomp_context*); aero_haptics_frame(rdram, ctx);"
-
-# Scheduler audio-backlog recovery (src/aero_audio_sched.c). func_80065240 is the
-# stock libultra __scSchedule: it reads doAudio at OSSched+0x280 (0x8006525C), takes
-# the audio list head at +0x264 (0x8006526C) and clears doAudio (0x800652A8);
-# __scAppendList func_800650D8 sets doAudio at 0x8006510C. The entry hook restarts a
-# queued audio task that the stock one-start-per-append rule would strand.
-[[patches.hook]]
-func = "func_80065240"
-before_vram = 0x80065240
-text = "extern void aero_audio_sched_schedule(uint8_t*, recomp_context*); aero_audio_sched_schedule(rdram, ctx);"
-
-"""
 
 BOOT_EXTRA = [0x80000400, 0x80000450, 0x800653F0]
 
@@ -322,7 +157,7 @@ INDIRECT_STARTS = [
 
 def main():
     global ROM_FILE, OUT_SYMS, OUT_CFG, CODE_ROM_END, FORCE_STUB
-    global LIBULTRA_NAMES, NATIVE_NAMES, BOOT_EXTRA, INDIRECT_STARTS, PATCH_BLOCKS
+    global LIBULTRA_NAMES, NATIVE_NAMES, BOOT_EXTRA, INDIRECT_STARTS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--region", choices=("us", "jp"), default="us")
     parser.add_argument("--rom", type=Path)
@@ -339,7 +174,8 @@ def main():
         NATIVE_NAMES = profile.NATIVE_NAMES
         BOOT_EXTRA = profile.BOOT_EXTRA
         INDIRECT_STARTS = profile.INDIRECT_STARTS
-        PATCH_BLOCKS = profile.PATCH_BLOCKS
+    replacements = {(jp if japanese else us): name for us, jp, name in NATIVE_REPLACEMENTS}
+    NATIVE_NAMES = NATIVE_NAMES | replacements
     if args.rom:
         ROM_FILE = args.rom
     if not ROM_FILE.exists():
@@ -355,10 +191,6 @@ def main():
                 else "2cc529109b11b00289d87f693a40591ef260d1dc7c1129113966ba6ddb1be4a5")
     if hashlib.sha256(rom).hexdigest() != expected:
         sys.exit(f"ROM does not match the supported {args.region} revision")
-    if japanese:
-        for _, address, instruction, _ in profile.HOOKS:
-            if address is not None and struct.unpack_from(">I", rom, vram_to_rom(address))[0] != instruction:
-                sys.exit(f"Japanese hook instruction mismatch at {address:#x}")
     normalized_path = REPO / ("AeroGauge (Japan) (Rev A).z64" if japanese else "AeroGauge (USA).z64")
     if not normalized_path.exists() or normalized_path.read_bytes() != rom:
         normalized_path.write_bytes(rom)
@@ -419,6 +251,9 @@ def main():
             if line:
                 force.add(line)
     known = {n for n, _, _ in funcs}
+    missing_replacements = sorted(set(replacements.values()) - known)
+    if missing_replacements:
+        raise SystemExit(f"native replacements are not {args.region} function starts: {missing_replacements}")
     unknown_force = force - known
     if unknown_force:
         raise SystemExit(f"{FORCE_STUB.name}: names not in the {args.region} function map: {sorted(unknown_force)}")
@@ -461,22 +296,17 @@ def main():
         for n in sorted(n for n in NATIVE_NAMES.values() if n in known):
             f.write(f'    "{n}",\n')
         f.write("]\n")
-        f.write("\n# Whole-function native replacements. See src/aero_car_lod.c and src/aero_scene_scissor.c.\n")
-        for us_entry, jp_entry, native in ENTRY_REPLACEMENTS:
-            entry = jp_entry if japanese else us_entry
-            name = f'{"jp_" if japanese else ""}func_{entry:08X}'
-            f.write("\n[[patches.hook]]\n")
-            f.write(f'func = "{name}"\n')
-            f.write(f"before_vram = 0x{entry:08X}\n")
-            f.write(f'text = "extern void {native}(uint8_t*, recomp_context*); {native}(rdram, ctx); return;"\n')
-        f.write(PATCH_BLOCKS.rstrip() + "\n")
+        f.write("aero_native_replacements = [\n")
+        for n in sorted(replacements.values()):
+            f.write(f'    "{n}",\n')
+        f.write("]\n")
 
     n_auto = len(auto_stubs & known)
     named = sorted(n for n in LIBULTRA_NAMES.values() if n in known)
     missing_named = sorted((set(LIBULTRA_NAMES.values()) | set(NATIVE_NAMES.values())) - known)
     if missing_named:
         print(f"WARNING: LIBULTRA_NAMES/NATIVE_NAMES vram not a derived function start: {missing_named}")
-    print(f"hook-named (toml ignored): {sorted(n for n in NATIVE_NAMES.values() if n in known)}")
+    print(f"native-named (toml ignored): {sorted(n for n in NATIVE_NAMES.values() if n in known)}")
     print(f"functions: {len(funcs)}  (jal+prologue-derived)")
     print(f"libultra-named: {len(named)}  {named}")
     print(f"stubs: {len(stubs)}  (auto CP0/branch-out: {n_auto}, {FORCE_STUB.name}: {len(force & known)})")

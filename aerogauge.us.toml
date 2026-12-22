@@ -31,207 +31,48 @@ stubs = [
 ignored = [
     "aeroRegisterTrackSections",
     "aeroRegisterZoneObjects",
+    "aero_build_scene_viewport",
+    "aero_draw_championship_results",
+    "aero_draw_hud_layers",
+    "aero_draw_lap_times",
+    "aero_draw_race_message",
+    "aero_draw_race_outcome",
+    "aero_draw_wrong_way",
+    "aero_intro_draw_banner",
+    "aero_intro_draw_overlays",
+    "aero_intro_draw_ticker",
     "aero_pak_read",
     "aero_pak_status",
     "aero_pak_write",
+    "aero_player1_vehicle_input",
+    "aero_player2_vehicle_input",
+    "aero_rebuild_car_model",
+    "aero_run_scene_frame",
+    "aero_schedule_rcp_tasks",
+    "aero_update_car",
+    "aero_update_car_animation",
+    "aero_update_car_visibility",
+    "aero_update_standings",
     "guPerspectiveF",
 ]
-
-# Whole-function native replacements. See src/aero_car_lod.c and src/aero_scene_scissor.c.
-
-[[patches.hook]]
-func = "func_80007538"
-before_vram = 0x80007538
-text = "extern void aero_update_car_visibility(uint8_t*, recomp_context*); aero_update_car_visibility(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "func_8005A034"
-before_vram = 0x8005A034
-text = "extern void aero_rebuild_car_model(uint8_t*, recomp_context*); aero_rebuild_car_model(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "func_8005A2D4"
-before_vram = 0x8005A2D4
-text = "extern void aero_update_car_animation(uint8_t*, recomp_context*); aero_update_car_animation(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "func_800227E4"
-before_vram = 0x800227E4
-text = "extern void aero_build_scene_viewport(uint8_t*, recomp_context*); aero_build_scene_viewport(rdram, ctx); return;"
-
-# Developer warp menu hook (src/aero_warp.c; see docs/reference/runtime.md). Hooked at the entry of the top-level
-# per-frame scene driver func_80015C8C (called every frame from the main game thread's
-# loop func_800658FC): it copies the scene request 0x8013FF84 into the current scene
-# 0x8013FF80 and jump-tables (0x800969C0, 10 scenes) to the active scene's runner. The
-# entry hook lets a pending warp perform the menu's own race-launch stores (race-param
-# block 0x8013FF90 + RACE confirm side effects) before this frame's request is consumed.
-# (NOT func_80015FD0 — that is merely the RACE scene's runner, case 5 of the table, so a
-# hook there goes silent in every other scene.)
-[[patches.hook]]
-func = "func_80015C8C"
-before_vram = 0x80015C8C
-text = "extern void aero_warp_tick(uint8_t*, recomp_context*); aero_warp_tick(rdram, ctx);"
-
-# Developer save-state hook (src/aero_savestate.c; see docs/reference/runtime.md). Same per-frame scene driver as
-# the warp (it runs every frame in every scene), one instruction past the warp hook:
-# N64Recomp rejects two hooks on the exact same vram, and 0x80015C90 is still the
-# frame-boundary entry. Snapshots/restores rdram[0..8MiB) on an F7/F8 or AERO_STATE_LOAD
-# request; native in src/aero_savestate.c.
-[[patches.hook]]
-func = "func_80015C8C"
-before_vram = 0x80015C90
-text = "extern void aero_savestate_tick(uint8_t*, recomp_context*); aero_savestate_tick(rdram, ctx);"
-
-# Widescreen 1P-HUD pinning (src/aero_hud_widescreen.c; see docs/reference/renderer.md). AeroGauge's HUD has no
-# static per-element draw calls to bracket: the 2D dispatcher func_80022408 walks object
-# lists and calls per-object handlers indirectly, and those handlers mix LEFT and RIGHT
-# elements inside a single call (func_80018EA0 draws TEMP right + GLPS left), so no call
-# boundary separates them. The whole dispatcher is bracketed instead: the entry hook
-# latches the DL write cursor (holder 0x8016C508); the epilogue hook (before_vram
-# 0x80022680, after every child handler has appended, before the register restores)
-# post-processes the emitted range --
-#   1. re-emits it with RT64 rect-align + wide-scissor brackets around runs of texrects,
-#      each rect classified LEFT/RIGHT/centred by its own coordinates (race scene only);
-#   2. shifts the speedo needle's G_MTX translate.x (matrix-rotated geometry that a
-#      rect-align cannot carry), pinpointed by its G_DL -> static mesh 0x800995C0.
-# Scaled/tagged so the whole pass is a no-op at 4:3 / hr_option Original.
-[[patches.hook]]
-func = "func_80022408"
-before_vram = 0x80022408
-text = "extern void aero_ws_hud_scan_begin(uint8_t*, recomp_context*); aero_ws_hud_scan_begin(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_80022408"
-before_vram = 0x80022680
-text = "extern void aero_ws_hud_frame_end(uint8_t*, recomp_context*); aero_ws_hud_frame_end(rdram, ctx);"
-
-# Recovered race-intro drawing in src/aero_race_intro.c. Keep the
-# original entry symbols in the overlay table, including the indirect callback.
-[[patches.hook]]
-func = "func_8000D708"
-text = "extern void aero_intro_draw_ticker(uint8_t*, recomp_context*); aero_intro_draw_ticker(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "func_8000D97C"
-text = "extern void aero_intro_draw_banner(uint8_t*, recomp_context*); aero_intro_draw_banner(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "func_800191FC"
-text = "extern void aero_intro_draw_overlays(uint8_t*, recomp_context*); aero_intro_draw_overlays(rdram, ctx); return;"
-
-# Championship replay results (modes 9/10, func_800191FC -> func_8001C030).
-# One range covers every per-round page (8001C29C) and the final points table
-# (8001C758), including their background/scissor. The race scene/phase gate
-# remains active during this replay, so coordinate classification splits rows.
-# ROM: entry dereferences a0; local cursor is sp+0x58, committed at 8001C24C.
-[[patches.hook]]
-func = "func_8001C030"
-before_vram = 0x8001C030
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_8001C030"
-before_vram = 0x8001C250
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x58, ctx->r29));"
-
-# Central race announcements. Capture their original DL ranges, without inserting
-# commands while the ROM still owns stack-local cursors. End hooks run after the
-# final cursor store and before register restores (ROM-disassembled).
-[[patches.hook]]
-func = "func_8001AB94"
-before_vram = 0x8001AB94
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_8001AB94"
-before_vram = 0x8001AC54
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x3C, ctx->r29));"
-
-# WRONG WAY text and arrow sprite.
-[[patches.hook]]
-func = "func_8001AC64"
-before_vram = 0x8001AC64
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_8001AC64"
-before_vram = 0x8001ADB0
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x3C, ctx->r29));"
-
-# TIME OVER / GAME OVER / RETIRE / TIME UP.
-[[patches.hook]]
-func = "func_80019508"
-before_vram = 0x80019508
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-[[patches.hook]]
-func = "func_80019508"
-before_vram = 0x8001961C
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x24, ctx->r29));"
-
-# Only the announcement tails of the mixed timer handler: FINAL LAP / N LAPS
-# LEFT, and time-trial lap ordinal + time. All early exits converge at A724.
-[[patches.hook]]
-func = "func_8001A020"
-before_vram = 0x8001A390
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0x94, ctx->r29));"
-
-[[patches.hook]]
-func = "func_8001A020"
-before_vram = 0x8001A5A0
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0x94, ctx->r29));"
-
-[[patches.hook]]
-func = "func_8001A020"
-before_vram = 0x8001A724
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x94, ctx->r29));"
-
-# Accelerator-only Boost Start + button-operated race Turbo (src/aero_turbo_boost.c).
-# Hooked in both local vehicle-input callbacks immediately after func_8005C9E4
-# maps the configured physical buttons/stick into semantic car controls at +0x40.
-# Boost Start reads those semantic controls; race Turbo reads the raw N64 R button
-# from the respective pad block, so the drift action is never consumed. This preserves
-# custom bindings; the ROM retains boost physics and heat handling.
-# Disabled by default; persisted in enhancements.json or overridden by AERO_EASY_TURBO=1.
-[[patches.hook]]
-func = "func_8005C750"
-before_vram = 0x8005C7A8
-text = "extern void aero_turbo_boost_tick(uint8_t*, recomp_context*); aero_turbo_boost_tick(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_8005C878"
-before_vram = 0x8005C8D0
-text = "extern void aero_turbo_boost_tick(uint8_t*, recomp_context*); aero_turbo_boost_tick(rdram, ctx);"
-
-# Port haptics observe the ROM's collision damage, after every branch has stored
-# car+0x24, immediately before it is accumulated into damage at 0x80058B00.
-[[patches.hook]]
-func = "func_80058114"
-before_vram = 0x80058AD8
-text = "extern void aero_haptics_race_tick(uint8_t*, recomp_context*); aero_haptics_race_tick(rdram, ctx);"
-
-# Cheats run on the game thread, after collision haptics and after sorting the
-# complete standings table but before the ROM assigns unique vehicle ranks.
-[[patches.hook]]
-func = "func_80058114"
-before_vram = 0x80058ADC
-text = "extern void aero_cheat_damage(uint8_t*, recomp_context*); aero_cheat_damage(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_8001CF48"
-before_vram = 0x8001D120
-text = "extern void aero_cheat_standings(uint8_t*, recomp_context*); aero_cheat_standings(rdram, ctx);"
-
-[[patches.hook]]
-func = "func_80015C8C"
-text = "extern void aero_haptics_frame(uint8_t*, recomp_context*); aero_haptics_frame(rdram, ctx);"
-
-# Scheduler audio-backlog recovery (src/aero_audio_sched.c). func_80065240 is the
-# stock libultra __scSchedule: it reads doAudio at OSSched+0x280 (0x8006525C), takes
-# the audio list head at +0x264 (0x8006526C) and clears doAudio (0x800652A8);
-# __scAppendList func_800650D8 sets doAudio at 0x8006510C. The entry hook restarts a
-# queued audio task that the stock one-start-per-append rule would strand.
-[[patches.hook]]
-func = "func_80065240"
-before_vram = 0x80065240
-text = "extern void aero_audio_sched_schedule(uint8_t*, recomp_context*); aero_audio_sched_schedule(rdram, ctx);"
+aero_native_replacements = [
+    "aero_build_scene_viewport",
+    "aero_draw_championship_results",
+    "aero_draw_hud_layers",
+    "aero_draw_lap_times",
+    "aero_draw_race_message",
+    "aero_draw_race_outcome",
+    "aero_draw_wrong_way",
+    "aero_intro_draw_banner",
+    "aero_intro_draw_overlays",
+    "aero_intro_draw_ticker",
+    "aero_player1_vehicle_input",
+    "aero_player2_vehicle_input",
+    "aero_rebuild_car_model",
+    "aero_run_scene_frame",
+    "aero_schedule_rcp_tasks",
+    "aero_update_car",
+    "aero_update_car_animation",
+    "aero_update_car_visibility",
+    "aero_update_standings",
+]

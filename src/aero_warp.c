@@ -6,6 +6,7 @@
 #include "recomp.h"
 #include "aero_region.h"
 #include "aero_log.h"
+#include "aero_port_seams.h"
 
 
 #define SCENE_CUR   AERO_ADDR(0x8013FF80u, 0x8013D000u)

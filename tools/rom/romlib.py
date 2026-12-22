@@ -75,7 +75,7 @@ def lookup(funcs, name_or_addr):
     if s in by_name:
         return by_name[s]
     try:
-        addr = int(s, 16)
+        addr = int(s.removeprefix("func_"), 16)
     except ValueError:
         sys.exit(f"unknown function name and not a hex address: {s}")
     if addr < VRAM_BASE:

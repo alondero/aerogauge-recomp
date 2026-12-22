@@ -223,7 +223,7 @@ unexported. The renderer ownership boundary is described in the
 | `build/` | CMake and Ninja | No |
 
 Edit `scripts/gen_syms_toml.py` when changing the automatic symbol scan, stubs,
-or hook blocks. Do not edit the two generated TOML files, `RecompiledFuncs/`, or
+or native replacements. Do not edit the two generated TOML files, `RecompiledFuncs/`, or
 `src/aspMain.cpp` by hand. The runtime and generated-code boundary is
 described in
 [Architecture](docs/architecture.md).

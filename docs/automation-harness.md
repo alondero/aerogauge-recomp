@@ -114,5 +114,5 @@ diagnostics, but values must be strings.
 - Playback replaces input at the port boundary. Unlike the Automobili
   Lamborghini harness, it does not yet verify the final value in guest memory
   after the game's own input dispatch.
-- The warp report proves that the warp hook consumed a request and which target
+- The warp report proves that the warp seam consumed a request and which target
   it wrote. It does not prove race completion or vehicle motion.

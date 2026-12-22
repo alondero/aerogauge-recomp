@@ -277,12 +277,26 @@ the port hands to the device.
 When Japanese generated code is present, `car_lod_jp`, `scene_scissor_jp`, and
 `controller_pak_rom_filesystem_jp` run the corresponding Japanese routines with
 the same behavioral assertions as USA. `race_intro` and `race_intro_jp` compare
-the recovered entry points with unhooked ROM translations, checking the
+the recovered entry points with the original ROM bodies, checking the
 display list and state at 4:3 and the expanded rectangles at wider aspects.
 No game bytes are embedded in these tests.
 `mod_guards` and `mod_guards_jp` check that each generated regional guard list
-protects injected hooks while leaving ordinary functions available to mods,
-and that patch metadata remains valid after overlay registration.
+protects native replacements while leaving ordinary functions available to
+mods, and that patch metadata remains valid after overlay registration.
+
+`rom_equivalence_us` and `rom_equivalence_jp` run twelve recovered functions and
+their original ROM bodies on the same randomized guest memory. They compare
+persistent memory, ordered calls with their arguments and stack state,
+callee-saved registers, and the order of the port seams. The stub callees also
+change memory, so a value cached across a call is caught. The original bodies
+come from a second translation in `build/rom_reference_us` and
+`build/rom_reference_jp`, described in
+[dispatch without hooks](decompilation.md#dispatch-without-hooks). Pass a ROM
+path and a case name to run one function:
+
+~~~bash
+./build/test_rom_equivalence_us "AeroGauge (USA).z64" aero_update_car
+~~~
 `frontend_settings_jp` runs the settings adapter with the Japanese region and
 checks that initial Mods settings use its code-package compatibility ID.
 
@@ -345,9 +359,9 @@ The current CMake file registers these tests:
 | --- | --- | --- |
 | audio_playback_buffering | Host | SDL2 test libraries; no ROM |
 | audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, one gain per buffer under concurrent changes, an oversize request dropped without being read, and the virtual drain while muted |
-| audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery hook; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
+| audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery seam; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
 | draw_distance | Host | N64Recomp headers; no ROM. Calls the shipped `guPerspectiveF` replacement with synthetic RDRAM: the original frustum, an extended and an unlimited far plane, unchanged fog normalization, and degenerate planes |
-| warp_gating | Host | N64Recomp headers; no ROM. Calls the shipped warp hook with synthetic RDRAM and a stand-in course loader |
+| warp_gating | Host | N64Recomp headers; no ROM. Calls the shipped warp seam with synthetic RDRAM and a stand-in course loader |
 | aspect_overscan and viewproj_decompose | Host | RT64 headers and math sources from the initialized submodule; no ROM or graphics device |
 | shader_endian_swap | Dependency shader contract | Python 3, patched RT64 submodule and its bundled dxc; no ROM or graphics device |
 | controller_accessories | Host | No ROM |
@@ -391,7 +405,8 @@ The current CMake file registers these tests:
 | controller_db_sdl | Host | Real SDL2 virtual joystick; checks startup mapping load, `platform:` tag requirement, and override precedence |
 | dev_warp_chord | Host | No ROM or SDL; the developer warp chord requires both modifiers, selects one track per press, and re-arms after a release |
 | controller_pak_rom_filesystem | ROM-backed | Generated functions and the accepted ROM |
-| scene_scissor | ROM-backed | Recovered scene viewport builder compared with the unhooked generated ROM reference |
+| scene_scissor | ROM-backed | Recovered scene viewport builder compared with the original ROM body |
+| rom_equivalence_us / rom_equivalence_jp | ROM-backed | Recovered scene, HUD, message, input, car, standings and scheduler functions compared with the original ROM bodies; needs the matching ROM |
 | car_lod | ROM-backed | Recovered car visibility, model and animation compared with the accepted ROM |
 | vi_special_features | End to end | Python 3, ROM, executable, and a working RT64 graphics device |
 | rom_startup_e2e | ROM-backed | Python 3, executable and the USA ROM in the repository root when CMake configures; also uses the Japanese ROM in a dual-region build |
@@ -764,8 +779,8 @@ selection followed by Quit, executable-directory fallback, and
 working-directory precedence; native dialogs and runtime calls are fixtures in
 these tests.
 
-`cheats_us` and `cheats_jp` execute extracted damage arithmetic and complete
-standings updates with production hooks. `frontend_settings` and its Japanese
+`cheats_us` and `cheats_jp` execute the shipped car update and standings
+functions with the production cheat code. `frontend_settings` and its Japanese
 variant cover immediate toggles and session-only storage. See
 [Cheats](cheats.md#verification) for the contracts and interactive checks.
 
@@ -803,7 +818,7 @@ Useful longer checks are already wrapped by CTest or the scripts in tests:
 - test_savestate_hotkey.ps1 checks the real SDL F7 path on an interactive
   Windows desktop.
 - test_haptics_e2e.ps1 uses gdb to confirm collision and Turbo reach the
-  haptic hook.
+  haptic seam.
 - test_turbo_boost_e2e.ps1 checks enabled and disabled real-ROM input paths.
 - test_audio_intro.ps1 runs the intro and attract sequence with a real audio
   device.
@@ -830,7 +845,7 @@ own test files, but keep a failure log path in their error message.
 Choose the smallest test that can fail for the bug:
 
 - pure math or classification: add a host test;
-- a guest-memory contract: use synthetic RDRAM and a focused hook test;
+- a guest-memory contract: use synthetic RDRAM and a focused seam test;
 - a ROM function or display-list boundary: add a ROM-backed test and record
   the exact ROM identity;
 - a renderer or audio device interaction: add a bounded end-to-end test with
