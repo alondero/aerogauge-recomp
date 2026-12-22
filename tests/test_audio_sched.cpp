@@ -8,7 +8,7 @@
 #undef NDEBUG
 #include <assert.h>
 
-extern "C" void aero_audio_sched_schedule(uint8_t* rdram, recomp_context* ctx);
+extern "C" void aero_audio_sched_schedule(uint8_t* rdram, gpr scheduler);
 extern "C" void aero_audio_sched_reset_for_test(int enabled);
 
 #define RDRAM_SIZE (8u * 1024u * 1024u)
@@ -26,10 +26,7 @@ static void w32(uint32_t a, uint32_t v) { *(uint32_t*)(rdram + off(a)) = v; }
 static uint32_t r32(uint32_t a) { return *(uint32_t*)(rdram + off(a)); }
 
 static void hook(uint32_t sc) {
-    recomp_context ctx;
-    memset(&ctx, 0, sizeof(ctx));
-    ctx.r4 = (gpr)(int32_t)sc;
-    aero_audio_sched_schedule(rdram, &ctx);
+    aero_audio_sched_schedule(rdram, (gpr)(int32_t)sc);
 }
 
 static void append_audio(uint32_t task) {

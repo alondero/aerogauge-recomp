@@ -57,12 +57,12 @@ static void check_position_group(void) {
             MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
             MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR) = 5;
             MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 3;
-            aero_ws_hud_scan_begin(ram, NULL);
+            aero_ws_hud_scan_begin(ram);
             for (unsigned i = 0; i < 4; ++i) {
                 rect(&cur, layout[i][0], layout[i][1], layout[i][2]);
             }
             MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-            aero_ws_hud_frame_end(ram, NULL);
+            aero_ws_hud_frame_end(ram);
             gpr end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
             int wide = test_aspect > 4.0f / 3.0f;
             assert(end == cur + (wide ? 80 : 0));
@@ -99,7 +99,7 @@ int main(void) {
     const gpr start = (gpr)(int32_t)0x80200000u;
     gpr cur = start;
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = (int32_t)start;
-    aero_ws_hud_scan_begin(ram, NULL);
+    aero_ws_hud_scan_begin(ram);
     aero_ws_message_begin(ram, cur);
     for (int i = 0; i < 9; i++) rect(&cur, 116 + 14 * i, 131, 14);
     aero_ws_message_end(ram, cur);
@@ -110,7 +110,7 @@ int main(void) {
 
     cur = start;
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-    aero_ws_hud_scan_begin(ram, NULL);
+    aero_ws_hud_scan_begin(ram);
     rect(&cur, 247, 172, 53);
     int messages = 0;
     const int origins[] = {116, 106, 124, 132, 84};
@@ -138,18 +138,18 @@ int main(void) {
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
     MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR) = 5;
     MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 3;
-    aero_ws_hud_frame_end(ram, NULL);
+    aero_ws_hud_frame_end(ram);
     end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
     assert(end == cur + 2 * 80);
     check_origins(start, end, messages);
 
     cur = start;
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-    aero_ws_hud_scan_begin(ram, NULL);
+    aero_ws_hud_scan_begin(ram);
     aero_ws_message_end(ram, cur);
     rect(&cur, 200, 112, 14);
     MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-    aero_ws_hud_frame_end(ram, NULL);
+    aero_ws_hud_frame_end(ram);
     assert((gpr)MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) == cur + 80);
     assert(s_message_count == 0);
 
@@ -157,7 +157,7 @@ int main(void) {
         cur = start;
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
         MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 7;
-        aero_ws_hud_scan_begin(ram, NULL);
+        aero_ws_hud_scan_begin(ram);
         rect(&cur, 247, 172, 53);
         aero_ws_message_begin(ram, cur);
         emit_at(ram, &cur, 0xED040080u, 0x004BC33Cu);
@@ -172,7 +172,7 @@ int main(void) {
         aero_ws_message_end(ram, cur);
         rect(&cur, 20, 194, 44);
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-        aero_ws_hud_frame_end(ram, NULL);
+        aero_ws_hud_frame_end(ram);
         end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
         check_origins(start, end, messages);
         assert(end == cur + 2 * 80);
@@ -181,14 +181,14 @@ int main(void) {
     for (int overflow = 0; overflow < 2; overflow++) {
         cur = start;
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-        aero_ws_hud_scan_begin(ram, NULL);
+        aero_ws_hud_scan_begin(ram);
         for (int i = 0; i < (overflow ? AERO_WS_MAX_MESSAGES + 1 : 1); i++) {
             aero_ws_message_begin(ram, cur);
             rect(&cur, 200, 112, 14);
             if (overflow) aero_ws_message_end(ram, cur);
         }
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-        aero_ws_hud_frame_end(ram, NULL);
+        aero_ws_hud_frame_end(ram);
         assert((gpr)MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) == cur);
     }
     const gpr matrix = (gpr)(int32_t)0x80210000u;
@@ -198,14 +198,14 @@ int main(void) {
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
         MEM_H(24, matrix) = 0;
         MEM_HU(56, matrix) = 0;
-        aero_ws_hud_scan_begin(ram, NULL);
+        aero_ws_hud_scan_begin(ram);
         emit_at(ram, &cur, 0x01000040u, (uint32_t)matrix);
         emit_at(ram, &cur, 0x06000000u, AERO_NEEDLE_MESH_ADDR);
         rect(&cur, 247, 172, 53);
         MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
         uint8_t before[40];
         memcpy(before, ram + ((uint32_t)start & 0x1FFFFFFFu), sizeof(before));
-        aero_ws_hud_frame_end(ram, NULL);
+        aero_ws_hud_frame_end(ram);
         end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
         if (wide) {
             assert(end == cur + 80);

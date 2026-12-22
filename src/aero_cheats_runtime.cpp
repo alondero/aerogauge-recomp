@@ -1,18 +1,19 @@
 #include "aero_cheats.h"
 #include "aero_player.h"
+#include "aero_port_seams.h"
 
-extern "C" void aero_cheat_damage(uint8_t* rdram, recomp_context* ctx) {
-    if (!rdram || !ctx || !aero::cheats::enabled(aero::cheats::Cheat::InfiniteDamage)) return;
-    const uint32_t address = static_cast<uint32_t>(ctx->r16);
-    if (address < 0x80000000u || address > 0x807FFFD0u || (address & 3u)) return;
-    const gpr car = static_cast<int32_t>(address);
-    if (aero_car_player(rdram, car) != 0) return;
-    ctx->f12.u32l = 0;
+extern "C" float aero_cheat_damage(uint8_t* rdram, gpr car, float collision) {
+    if (!rdram || !aero::cheats::enabled(aero::cheats::Cheat::InfiniteDamage)) return collision;
+    const uint32_t address = static_cast<uint32_t>(car);
+    if (address < 0x80000000u || address > 0x807FFFD0u || (address & 3u)) return collision;
+    car = static_cast<int32_t>(address);
+    if (aero_car_player(rdram, car) != 0) return collision;
     MEM_W(0x28, car) = 0;
     MEM_W(0x2C, car) = 0;
+    return 0.0f;
 }
 
-extern "C" void aero_cheat_standings(uint8_t* rdram, recomp_context*) {
+extern "C" void aero_cheat_standings(uint8_t* rdram) {
     if (!rdram || !aero::cheats::enabled(aero::cheats::Cheat::AlwaysFirstPosition)) return;
     const gpr race = static_cast<int32_t>(AERO_ADDR(0x8013FC88u, 0x8013CD08u));
     const gpr cars = static_cast<int32_t>(AERO_ADDR(0x8013FFB0u, 0x8013D030u));

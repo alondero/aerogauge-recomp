@@ -396,7 +396,7 @@ extra output unless the row says otherwise.
 
 | Variable | Scope and accepted form | Default and precedence | Read timing | Side effect and owner | Example |
 | --- | --- | --- | --- | --- | --- |
-| AERO_WARP | Developer run; track or track:craft | Unset means no warp | First game tick that can consume it | Requests a race scene through the guest hook; src/aero_warp.c | AERO_WARP=3:2 ./build/aerogauge_modern |
+| AERO_WARP | Developer run; track or track:craft | Unset means no warp | First game tick that can consume it | Requests a race scene through the scene driver; src/aero_warp.c | AERO_WARP=3:2 ./build/aerogauge_modern |
 | AERO_WARP_AT | Headless test; vi:track[:craft] | Unset means no scheduled warp | First VI callback | Publishes one warp request at the selected VI; src/main.cpp | AERO_WARP_AT=300:3:2 ./build/aerogauge_modern |
 | AERO_STATE_FILE | Developer run; file path | Unset uses aero_savestate.astate in the working directory | When F7 or F8 is used | Selects the interactive save-state slot; src/aero_savestate.c | AERO_STATE_FILE=tmp/slot.astate ./build/aerogauge_modern |
 | AERO_STATE_SAVE | Headless test; file path | Unset means no automatic save | First save-state tick, then target scene | Writes one settled RDRAM snapshot; src/aero_savestate.c | AERO_STATE_SAVE=tmp/race.astate ./build/aerogauge_modern |
@@ -438,7 +438,7 @@ renderer; use them only with a saved investigation command.
 
 | Variable | Scope and accepted form | Default and precedence | Read timing | Side effect and owner | Example |
 | --- | --- | --- | --- | --- | --- |
-| AERO_WS_RETAG | Renderer investigation; 0 disables, another value enables | Enabled when unset | First HUD hook | Re-emits HUD rectangles with RT64 alignment commands; src/aero_hud_widescreen.c | AERO_WS_RETAG=0 ./build/aerogauge_modern |
+| AERO_WS_RETAG | Renderer investigation; 0 disables, another value enables | Enabled when unset | First HUD pass | Re-emits HUD rectangles with RT64 alignment commands; src/aero_hud_widescreen.c | AERO_WS_RETAG=0 ./build/aerogauge_modern |
 | AERO_WS_TRACE | Renderer investigation; 1 or 2 | Unset means off | First HUD trace call | Logs HUD gates and rectangle classes; src/aero_hud_widescreen.c | AERO_WS_TRACE=2 ./build/aerogauge_modern |
 | AERO_WS_NEEDLE_DX | Renderer investigation; number | Unset uses 53.333 pixels | Each shifted HUD frame | Changes the speedometer needle translation; src/aero_hud_widescreen.c | AERO_WS_NEEDLE_DX=53.333 ./build/aerogauge_modern |
 | AERO_WS_INTRO | Renderer investigation; 0 disables, another value enables | Enabled when unset | Each ticker or fade draw | Adds the widescreen intro rectangle path; src/aero_race_intro.c | AERO_WS_INTRO=0 ./build/aerogauge_modern |

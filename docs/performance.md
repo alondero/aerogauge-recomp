@@ -40,7 +40,7 @@ These are workload reductions, not measured frame-rate or power improvements;
 full-course submission, shader compilation and other fixed costs still apply.
 Original presentation follows detected guest rate, normally 30 Hz in a race.
 
-The HUD regression executes the actual frame-end hook against synthetic guest
+The HUD regression executes the actual frame-end pass against synthetic guest
 memory. It verifies byte-for-byte unchanged 4:3 commands and needle matrix,
 then changes the effective aspect and checks that pinning resumes. Existing
 central-message and overflow checks continue to exercise the widescreen path.

@@ -12,8 +12,7 @@ break aero_turbo_boost_tick
 commands
   silent
   set $rdram = $rcx
-  set $ctx = $rdx
-  set $car = *(unsigned long long*)($ctx + 128)
+  set $car = $rdx
   set $phase = *(unsigned int*)($rdram + (0xFFFFFFFF8013FF88 - 0xFFFFFFFF80000000))
   set $flags = *(unsigned int*)($rdram + (($car + 0x34) - 0xFFFFFFFF80000000))
   set $timer = *(unsigned char*)($rdram + ((($car + 0x55) ^ 3) - 0xFFFFFFFF80000000))

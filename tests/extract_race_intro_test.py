@@ -1,4 +1,4 @@
-"""Extract the current translation and an unhooked race-intro reference."""
+"""Extract the ROM race-intro bodies and their shared drawing helpers."""
 import re
 import sys
 from pathlib import Path
@@ -36,16 +36,7 @@ if missing := names - bodies.keys():
     raise SystemExit(f"Missing race intro functions {sorted(missing)}")
 
 entry_pattern = re.compile(r"\b(" + "|".join(entry_names) + r")\b")
-hook = re.compile(r"^ +extern void aero_intro_draw_\w+\([^\n]+\n", re.M)
-reference = []
-for name in entry_names:
-    original, removed = hook.subn("", bodies[name])
-    if removed != 1:
-        raise SystemExit(f"Expected exactly one native entry adapter in {name}")
-    reference.append(entry_pattern.sub(r"reference_\1", original))
-for name in names - set(entry_names):
-    if hook.search(bodies[name]):
-        raise SystemExit(f"Unexpected intro hook in shared routine {name}")
+reference = [entry_pattern.sub(r"reference_\1", bodies.pop(name)) for name in entry_names]
 
 output.write_text('#include "recomp.h"\n'
                   + (source / "funcs.h").read_text(encoding="utf-8")

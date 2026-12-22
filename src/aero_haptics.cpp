@@ -2,6 +2,7 @@
 #include "recomp.h"
 #include "aero_region.h"
 #include "aero_player.h"
+#include "aero_port_seams.h"
 #include <array>
 #include <algorithm>
 
@@ -69,15 +70,15 @@ aero::haptics::Motors aero::haptics::sample(int player, Settings settings) {
     return {};
 }
 
-extern "C" void aero_haptics_frame(uint8_t* rdram, recomp_context*) {
+extern "C" void aero_haptics_frame(uint8_t* rdram) {
     if (!enabled.load(std::memory_order_relaxed) || !racing(rdram)) aero::haptics::stop();
 }
 
-extern "C" void aero_haptics_race_tick(uint8_t* rdram, recomp_context* ctx) {
+extern "C" void aero_haptics_race_tick(uint8_t* rdram, gpr car) {
     if (!enabled.load(std::memory_order_relaxed) || !racing(rdram)) return;
-    const auto address = static_cast<uint32_t>(ctx->r16);
+    const auto address = static_cast<uint32_t>(car);
     if (address < 0x80000000u || address > 0x807FFF80u || (address & 3u) != 0) return;
-    const gpr car = static_cast<int32_t>(address);
+    car = static_cast<int32_t>(address);
     const int player = aero_car_player(rdram, car);
     if (player < 0) return;
     auto& state = feedback[player];

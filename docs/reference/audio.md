@@ -82,7 +82,8 @@ result is stale or misplaced 32-to-160-sample chunks in the AI buffers:
 audible crackling for the rest of the session. Whether a session lands in
 that state depends on boot timing.
 
-src/aero_audio_sched.c hooks the entry of `__scSchedule`. When an audio task
+`__scSchedule` is recovered in src/aero_rcp_schedule.c and calls
+src/aero_audio_sched.c on entry. When an audio task
 is queued and doAudio is clear, it sets doAudio, so the backlog drains on the
 next RSP completion and the task latency returns to one retrace. That state
 is unreachable on console, so console-timed sessions are unchanged.

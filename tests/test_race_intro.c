@@ -13,15 +13,14 @@ int aero_japan;
 
 #define ADDRESS(value) ((gpr)(int32_t)(value))
 #define ADDRESS_PAIR(us, jp) ADDRESS(AERO_ADDR(us, jp))
-#define FUNCTION_PAIR(us, jp) AERO_BRANCH(func_##us, jp_func_##jp)
 #define REFERENCE_PAIR(us, jp) AERO_BRANCH(reference_func_##us, reference_jp_func_##jp)
 #define DECLARE_ENTRY(us, jp) \
-    extern recomp_func_t func_##us, jp_func_##jp; \
     extern recomp_func_t reference_func_##us, reference_jp_func_##jp
 
 DECLARE_ENTRY(8000D708, 8000DDA0);
 DECLARE_ENTRY(8000D97C, 8000E144);
 DECLARE_ENTRY(800191FC, 80019C94);
+extern recomp_func_t aero_intro_draw_ticker, aero_intro_draw_banner, aero_intro_draw_overlays;
 
 _Alignas(8) static uint8_t ram[8 * 1024 * 1024];
 static uint8_t* rdram = ram;
@@ -81,6 +80,8 @@ OVERLAY_STUB(func_80019B90, 2)
 OVERLAY_STUB(func_8001C030, 3)
 OVERLAY_STUB(func_8000F990, 4)
 OVERLAY_STUB(func_80019508, 5)
+OVERLAY_STUB(aero_draw_championship_results, 3)
+OVERLAY_STUB(aero_draw_race_outcome, 5)
 OVERLAY_STUB(jp_func_8001A3D8, 1)
 OVERLAY_STUB(jp_func_8001A5D0, 2)
 OVERLAY_STUB(jp_func_8001C7C0, 3)
@@ -285,7 +286,7 @@ static size_t convert_rect(Result* expected, const Result* stock, size_t i,
 
 static void compare_wide_ticker(Fixture f, float aspect) {
     Result stock = run(REFERENCE_PAIR(8000D708, 8000DDA0), f, 0, 4.0f / 3);
-    Result native = run(FUNCTION_PAIR(8000D708, 8000DDA0), f, 0, aspect);
+    Result native = run(aero_intro_draw_ticker, f, 0, aspect);
     compare_state(&native, &stock);
 
     float extra = fminf(120 * aspect - 160, (INT16_MAX - 1280) / 4.0f);
@@ -320,7 +321,7 @@ static void compare_wide_ticker(Fixture f, float aspect) {
 static void compare_wide_fades(float aspect) {
     Fixture f = {.mode = 5, .fade_out = 30, .fade_in = 0, .scene = 5};
     Result stock = run(REFERENCE_PAIR(800191FC, 80019C94), f, state, 4.0f / 3);
-    Result native = run(FUNCTION_PAIR(800191FC, 80019C94), f, state, aspect);
+    Result native = run(aero_intro_draw_overlays, f, state, aspect);
     compare_state(&native, &stock);
 
     Result expected = {0};
@@ -360,7 +361,7 @@ int main(int argc, char** argv) {
     const float original = 4.0f / 3;
     Fixture banner = {.scene = 5};
     Result expected = run(REFERENCE_PAIR(8000D97C, 8000E144), banner, 384, original);
-    Result actual = run(FUNCTION_PAIR(8000D97C, 8000E144), banner, 384, original);
+    Result actual = run(aero_intro_draw_banner, banner, 384, original);
     compare_lists(&actual, &expected);
 
     const Fixture fixtures[] = {
@@ -380,21 +381,21 @@ int main(int argc, char** argv) {
         Fixture f = fixtures[i];
         replay_status = i % 2;
         expected = run(REFERENCE_PAIR(800191FC, 80019C94), f, state, original);
-        actual = run(FUNCTION_PAIR(800191FC, 80019C94), f, state, original);
+        actual = run(aero_intro_draw_overlays, f, state, original);
         compare_state(&actual, &expected);
         compare_lists(&actual, &expected);
         if (f.scene != 5) {
-            actual = run(FUNCTION_PAIR(800191FC, 80019C94), f, state, 16.0f / 9);
+            actual = run(aero_intro_draw_overlays, f, state, 16.0f / 9);
             compare_lists(&actual, &expected);
         }
     }
 
     Fixture disabled = {.mode = 4, .phase = 2, .spacing = 10, .scene = 5};
     expected = run(REFERENCE_PAIR(800191FC, 80019C94), disabled, state, original);
-    actual = run(FUNCTION_PAIR(800191FC, 80019C94), disabled, state, NAN);
+    actual = run(aero_intro_draw_overlays, disabled, state, NAN);
     compare_lists(&actual, &expected);
     set_intro_enabled(false);
-    actual = run(FUNCTION_PAIR(800191FC, 80019C94), disabled, state, 16.0f / 9);
+    actual = run(aero_intro_draw_overlays, disabled, state, 16.0f / 9);
     compare_lists(&actual, &expected);
     set_intro_enabled(true);
 

@@ -8,6 +8,7 @@
 #include "recomp.h"
 #include "aero_region.h"
 #include "aero_log.h"
+#include "aero_port_seams.h"
 
 extern void ultramodern_relink_thread_contexts(uint8_t* rdram);
 
@@ -146,9 +147,7 @@ void aero_savestate_request_load(void) {
             slot_path());
 }
 
-void aero_savestate_tick(uint8_t* rdram, recomp_context* ctx) {
-    (void)ctx;
-
+void aero_savestate_tick(uint8_t* rdram) {
     static int env_checked;
     static const char* env_load;
     static int load_at_scene;

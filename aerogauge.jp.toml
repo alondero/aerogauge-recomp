@@ -30,175 +30,48 @@ stubs = [
 ignored = [
     "aeroRegisterTrackSections",
     "aeroRegisterZoneObjects",
+    "aero_build_scene_viewport",
+    "aero_draw_championship_results",
+    "aero_draw_hud_layers",
+    "aero_draw_lap_times",
+    "aero_draw_race_message",
+    "aero_draw_race_outcome",
+    "aero_draw_wrong_way",
+    "aero_intro_draw_banner",
+    "aero_intro_draw_overlays",
+    "aero_intro_draw_ticker",
     "aero_pak_read",
     "aero_pak_status",
     "aero_pak_write",
+    "aero_player1_vehicle_input",
+    "aero_player2_vehicle_input",
+    "aero_rebuild_car_model",
+    "aero_run_scene_frame",
+    "aero_schedule_rcp_tasks",
+    "aero_update_car",
+    "aero_update_car_animation",
+    "aero_update_car_visibility",
+    "aero_update_standings",
     "guPerspectiveF",
 ]
-
-# Whole-function native replacements. See src/aero_car_lod.c and src/aero_scene_scissor.c.
-
-[[patches.hook]]
-func = "jp_func_80007980"
-before_vram = 0x80007980
-text = "extern void aero_update_car_visibility(uint8_t*, recomp_context*); aero_update_car_visibility(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "jp_func_8005A38C"
-before_vram = 0x8005A38C
-text = "extern void aero_rebuild_car_model(uint8_t*, recomp_context*); aero_rebuild_car_model(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "jp_func_8005A660"
-before_vram = 0x8005A660
-text = "extern void aero_update_car_animation(uint8_t*, recomp_context*); aero_update_car_animation(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "jp_func_80023238"
-before_vram = 0x80023238
-text = "extern void aero_build_scene_viewport(uint8_t*, recomp_context*); aero_build_scene_viewport(rdram, ctx); return;"
-
-[[patches.hook]]
-func = "jp_func_800165FC"
-before_vram = 0x800165FC
-text = "extern void aero_warp_tick(uint8_t*, recomp_context*); aero_warp_tick(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_800165FC"
-before_vram = 0x80016600
-text = "extern void aero_savestate_tick(uint8_t*, recomp_context*); aero_savestate_tick(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_80022E38"
-before_vram = 0x80022E38
-text = "extern void aero_ws_hud_scan_begin(uint8_t*, recomp_context*); aero_ws_hud_scan_begin(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_80022E38"
-before_vram = 0x800230C8
-text = "extern void aero_ws_hud_frame_end(uint8_t*, recomp_context*); aero_ws_hud_frame_end(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_8000DDA0"
-text = "extern void aero_intro_draw_ticker(uint8_t*, recomp_context*); aero_intro_draw_ticker(rdram, ctx); return;"
-
-
-[[patches.hook]]
-func = "jp_func_8000E144"
-text = "extern void aero_intro_draw_banner(uint8_t*, recomp_context*); aero_intro_draw_banner(rdram, ctx); return;"
-
-
-[[patches.hook]]
-func = "jp_func_80019C94"
-text = "extern void aero_intro_draw_overlays(uint8_t*, recomp_context*); aero_intro_draw_overlays(rdram, ctx); return;"
-
-
-[[patches.hook]]
-func = "jp_func_8001C7C0"
-before_vram = 0x8001C7C0
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-
-[[patches.hook]]
-func = "jp_func_8001C7C0"
-before_vram = 0x8001C9E8
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x58, ctx->r29));"
-
-
-[[patches.hook]]
-func = "jp_func_8001B628"
-before_vram = 0x8001B628
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-
-[[patches.hook]]
-func = "jp_func_8001B628"
-before_vram = 0x8001B6EC
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x3C, ctx->r29));"
-
-
-[[patches.hook]]
-func = "jp_func_8001B6FC"
-before_vram = 0x8001B6FC
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-
-[[patches.hook]]
-func = "jp_func_8001B6FC"
-before_vram = 0x8001B848
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x3C, ctx->r29));"
-
-
-[[patches.hook]]
-func = "jp_func_80019FB4"
-before_vram = 0x80019FB4
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0, ctx->r4));"
-
-
-[[patches.hook]]
-func = "jp_func_80019FB4"
-before_vram = 0x8001A094
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x24, ctx->r29));"
-
-
-[[patches.hook]]
-func = "jp_func_8001AA6C"
-before_vram = 0x8001ADE4
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0x94, ctx->r29));"
-
-
-[[patches.hook]]
-func = "jp_func_8001AA6C"
-before_vram = 0x8001B000
-text = "extern void aero_ws_message_begin(uint8_t*, gpr); aero_ws_message_begin(rdram, MEM_W(0x94, ctx->r29));"
-
-
-[[patches.hook]]
-func = "jp_func_8001AA6C"
-before_vram = 0x8001B190
-text = "extern void aero_ws_message_end(uint8_t*, gpr); aero_ws_message_end(rdram, MEM_W(0x94, ctx->r29));"
-
-
-[[patches.hook]]
-func = "jp_func_8005CCD0"
-before_vram = 0x8005CD28
-text = "extern void aero_turbo_boost_tick(uint8_t*, recomp_context*); aero_turbo_boost_tick(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_8005CDF4"
-before_vram = 0x8005CE4C
-text = "extern void aero_turbo_boost_tick(uint8_t*, recomp_context*); aero_turbo_boost_tick(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_80058308"
-before_vram = 0x80058D2C
-text = "extern void aero_haptics_race_tick(uint8_t*, recomp_context*); aero_haptics_race_tick(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_80058308"
-before_vram = 0x80058D30
-text = "extern void aero_cheat_damage(uint8_t*, recomp_context*); aero_cheat_damage(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_8001D720"
-before_vram = 0x8001D900
-text = "extern void aero_cheat_standings(uint8_t*, recomp_context*); aero_cheat_standings(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_800165FC"
-text = "extern void aero_haptics_frame(uint8_t*, recomp_context*); aero_haptics_frame(rdram, ctx);"
-
-
-[[patches.hook]]
-func = "jp_func_80065BE8"
-before_vram = 0x80065BE8
-text = "extern void aero_audio_sched_schedule(uint8_t*, recomp_context*); aero_audio_sched_schedule(rdram, ctx);"
+aero_native_replacements = [
+    "aero_build_scene_viewport",
+    "aero_draw_championship_results",
+    "aero_draw_hud_layers",
+    "aero_draw_lap_times",
+    "aero_draw_race_message",
+    "aero_draw_race_outcome",
+    "aero_draw_wrong_way",
+    "aero_intro_draw_banner",
+    "aero_intro_draw_overlays",
+    "aero_intro_draw_ticker",
+    "aero_player1_vehicle_input",
+    "aero_player2_vehicle_input",
+    "aero_rebuild_car_model",
+    "aero_run_scene_frame",
+    "aero_schedule_rcp_tasks",
+    "aero_update_car",
+    "aero_update_car_animation",
+    "aero_update_car_visibility",
+    "aero_update_standings",
+]

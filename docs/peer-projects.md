@@ -46,7 +46,7 @@ based on public project documentation. It is not a record of hands-on testing.
 - The shared settings screen is present on the Windows, Linux, and Android
   build paths (with Android hiding desktop-only controls), including two-player
   assignment, editable binding profiles, per-player rumble and gyro steering.
-- The port still carries ROM-specific guest-memory hooks and a local RT64
+- The port still carries ROM-specific guest-memory bridges and a local RT64
   patch stack. These are transitional maintenance boundaries, not a private
   renderer fork or a stable code-mod interface.
 - The experimental mod manager handles regional code packages and RT64 texture

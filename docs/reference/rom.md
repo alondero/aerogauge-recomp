@@ -85,10 +85,7 @@ entries occur at ROM 0x2D32F4 and 0x2D347C in Rev A. Node layout and registratio
 helpers retain their calling contract, with regional function addresses.
 
 Rev A's intro ticker uses `230 - min(2 * frame, 500)`, while USA uses
-`max(230 - 3 * frame, -500)`. Its origin is in a0 at 0x8000DDEC, and its final
-cursor store uses t5 at 0x8000E130. The drawing hooks adapt those registers
-without changing the Japanese timing. Hook instruction words are checked
-during generation; generated C is never edited.
+`max(230 - 3 * frame, -500)`. The recovered ticker keeps the Japanese timing.
 
 EEPROM, Controller Pak, imported-ROM cache, and default developer save-state
 paths are separate per region. The v2 save-state header uses the previously
@@ -157,7 +154,7 @@ recovery when it does not.
 
 ## Scene and frame words
 
-These words are used by current hooks and probes. They are meaningful only
+These words are used by recovered functions, port seams, and probes. They are meaningful only
 for the accepted image and its current memory layout.
 
 | Address | Meaning used by the port |
@@ -188,7 +185,7 @@ The race parameter block at 0x8013FF90 has these fields used by the port:
 
 The scene driver copies the requested scene into the current scene before it
 runs the scene handler. Race setup must therefore publish the race parameters
-and request the scene through the game's own transition path. A port hook must
+and request the scene through the game's own transition path. A port seam must
 not jump directly into a race runner while its loader is still active.
 
 ## Game data used by the port
@@ -235,7 +232,7 @@ warp.
 
 The menu scene normally invokes the record/ghost loader at USA `0x80036C54`
 (Japan Rev A `0x80037838`) through the sound director. Because a warp skips
-the menu scene, the hook invokes that same loader once after the race and
+the menu scene, the warp seam invokes that same loader once after the race and
 group stores are in place. The loader copies the course's default-record row
 and performs the replay-blob DMA only when the resolved blob ID is nonzero.
 Race music does not depend on this preload; it is posted by the race scene's
@@ -245,30 +242,72 @@ These addresses and stores are ROM-versioned evidence, not a generalized
 scene API. The warp host test exercises the gating and store order against
 synthetic RDRAM in both regional layouts.
 
-## ROM hook boundaries
+## Native entry points
 
-These are the entry points currently replaced or bracketed by port code. They
-belong to the accepted USA image above. They are evidence for this port, not a
-portable API for another ROM.
+These are the ROM functions currently replaced by port source. They are
+evidence for this port, not a portable API for another ROM. The generated
+configuration contains no instruction hooks; see
+[dispatch without hooks](../decompilation.md#dispatch-without-hooks).
 
-| ROM address | Current use | Port owner |
+| USA | Japan Rev A | Function | Port owner |
+| --- | --- | --- | --- |
+| 0x80007538 | 0x80007980 | Car visibility and detail selection | aero_car_lod.c |
+| 0x8000D708 | 0x8000DDA0 | Race-intro ticker | aero_race_intro.c |
+| 0x8000D97C | 0x8000E144 | Race-intro banner | aero_race_intro.c |
+| 0x80015C8C | 0x800165FC | Per-frame scene driver | aero_scene_frame.c |
+| 0x800191FC | 0x80019C94 | Race-intro and results overlay dispatcher | aero_race_intro.c |
+| 0x80019508 | 0x80019FB4 | TIME OVER, GAME OVER, RETIRE, and TIME UP | aero_race_messages.c |
+| 0x8001A020 | 0x8001AA6C | Lap-time panel and lap announcements | aero_race_messages.c |
+| 0x8001AB94 | 0x8001B628 | Race announcement sprite | aero_race_messages.c |
+| 0x8001AC64 | 0x8001B6FC | WRONG WAY text and arrow | aero_race_messages.c |
+| 0x8001C030 | 0x8001C7C0 | Championship per-round pages and points table | aero_race_messages.c |
+| 0x8001CF48 | 0x8001D720 | Race order and rank changes | aero_standings.c |
+| 0x80022408 | 0x80022E38 | Main 2D display-list dispatcher | aero_hud_layers.c |
+| 0x800227E4 | 0x80023238 | Scene viewport, scissor, and background builder | aero_scene_scissor.c |
+| 0x80058114 | 0x80058308 | Per-car race update | aero_car_update.c |
+| 0x8005A034 | 0x8005A38C | Car model rebuild | aero_car_lod.c |
+| 0x8005A2D4 | 0x8005A660 | Car part animation | aero_car_lod.c |
+| 0x8005C750 | 0x8005CCD0 | Player 1 vehicle-input callback | aero_vehicle_input.c |
+| 0x8005C878 | 0x8005CDF4 | Player 2 vehicle-input callback | aero_vehicle_input.c |
+| 0x80065240 | 0x80065BE8 | libultra `__scSchedule` | aero_rcp_schedule.c |
+| 0x8006BA60 | 0x8006C820 | guPerspectiveF, called by the projection sites | Draw-distance replacement |
+| 0x80007150 | 0x8000757C | Course section registrar using the three-zone visibility row | Full-track section path |
+| 0x80007310 | 0x80007758 | Course object registrar using the current course table | Full-track object path |
+| 0x800742F0 | 0x8006C234 | Controller Pak status query | aero_pak.cpp |
+| 0x80075290 | 0x80075260 | 32-byte Controller Pak block read | aero_pak.cpp |
+| 0x80077260 | 0x80077FE0 | 32-byte Controller Pak block write | aero_pak.cpp |
+
+`NATIVE_REPLACEMENTS`, `NATIVE_NAMES`, and `LIBULTRA_NAMES` in
+scripts/gen_syms_toml.py record these routes. A route is not complete until its
+guest-memory assumptions, thread boundary, failure behavior, and focused test
+are recorded.
+
+### Port seams
+
+Recovered functions call port behavior at the points below. The calls are
+declared in [aero_port_seams.h](../../src/aero_port_seams.h) and all run on the
+thread that owns the calling function. The order in the table is the call order
+and is asserted by `rom_equivalence_us` and `rom_equivalence_jp`.
+
+| Function | Point | Seam |
 | --- | --- | --- |
-| 0x80022408 | Main 2D display-list dispatcher | Widescreen HUD hook |
-| 0x800227E4 | Scene viewport, scissor, and background builder (Japan Rev A: 0x80023238) | aero_scene_scissor.c whole-function recovery |
-| 0x8006BA60 | guPerspectiveF, called by the projection sites | Draw-distance replacement |
-| 0x80007150 | Course section registrar using the three-zone visibility row | Full-track section path |
-| 0x80007310 | Course object registrar using the current course table | Full-track object path |
-| 0x800742F0 | Controller Pak status query | aero_pak.cpp |
-| 0x80075290 | 32-byte Controller Pak block read | aero_pak.cpp |
-| 0x80077260 | 32-byte Controller Pak block write | aero_pak.cpp |
-| 0x8005C7A8 | Post-map seam in the Player 1 vehicle-input callback | Easy Turbo and Boost Start |
-| 0x8005C8D0 | Post-map seam in the Player 2 vehicle-input callback (Japan Rev A: 0x8005CE4C) | Easy Turbo and Boost Start |
-| 0x80058AD8 | Collision-damage value before the ROM accumulates it | Haptics observer |
+| Scene driver | Entry, before the requested scene is consumed | Haptics frame, then developer warp, then developer save state |
+| 2D dispatcher | Entry, and after every handler has appended commands | Widescreen HUD scan begin and frame end |
+| Announcement, wrong way, outcome, results | Entry, and after the final cursor store | Message range begin and end |
+| Lap times | Start of each announcement tail (final lap or laps left; time-trial lap time), and the common exit | Message range begin and end |
+| Vehicle input | After the semantic mapper at 0x8005C9E4 has run | Easy Turbo and Boost Start |
+| Car update | After the collision damage is stored at car+0x24, before accumulation | Haptics, then damage protection |
+| Standings | After sorting, before unique ranks are assigned | Standings protection |
+| `__scSchedule` | Entry | Audio backlog recovery |
 
-The generated symbol input records these routes in
-scripts/gen_syms_toml.py. A route is not complete until its guest-memory
-assumptions, thread boundary, failure behavior, and focused test are recorded
-with the owning code.
+The scene driver at 0x80015C8C runs every frame in every scene and dispatches
+through the ten-entry table at 0x800969C0. The function at 0x80015FD0 is only
+the race runner, case 5 of that table, so a frame seam there would go silent in
+other scenes.
+
+The vehicle-input seam reads the semantic controls at car+0x40, which keeps
+custom bindings working. Race Turbo reads the raw R button from the player's
+own pad block so the drift action is never consumed.
 
 ## Course and display-list facts
 
@@ -313,7 +352,7 @@ see [the renderer reference](renderer.md#overlapping-chinatown-roads).
 Keep their exact display-list addresses in
 [the policy header](../../src/aero_full_track_policy.h) and its
 [host test](../../tests/test_full_track_policy.cpp), rather than copying the
-exceptions into unrelated hooks.
+exceptions into unrelated code.
 
 The 2D HUD code uses quarter-pixel display-list coordinates. Its current
 classification bounds are recorded in the
@@ -392,12 +431,12 @@ publishes the atomic setting, persisted as `force_full_lod` in graphics.json
 
 The `car_lod` and `car_lod_jp` tests compare guest car and camera records
 against the ROM bodies and exercise the setting with live entry dispatch.
-Both regions protect all three entries from mod regeneration. The tests use
+Both regions protect all three entries from mod replacement. The tests use
 synthetic records. Visual acceptance and performance require in-game checks.
 
 ## How to use an address
 
-Before adding a hook or native replacement:
+Before adding a native replacement or port seam:
 
 1. identify the ROM version and hash;
 2. show the bytes or live-memory observation that gives the address meaning;

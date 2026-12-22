@@ -8,7 +8,7 @@
 #undef NDEBUG
 #include <assert.h>
 
-extern "C" void aero_turbo_boost_tick(uint8_t* rdram, recomp_context* ctx);
+extern "C" void aero_turbo_boost_tick(uint8_t* rdram, gpr car);
 static int g_enabled = 1;
 static int g_enabled_p2 = 1;
 extern "C" int aero_easy_turbo_enabled_for_player(int player) { return player == 0 ? g_enabled : g_enabled_p2; }
@@ -54,9 +54,7 @@ static void reset_guest(uint32_t phase, uint32_t step, uint8_t controls, int tur
 }
 
 static void tick_with_car(gpr car) {
-    recomp_context ctx = {};
-    ctx.r16 = car;
-    aero_turbo_boost_tick(rdram, &ctx);
+    aero_turbo_boost_tick(rdram, car);
 }
 
 static void tick(void) {
@@ -67,14 +65,10 @@ int main(void) {
     rdram = (uint8_t*)malloc(RDRAM_SIZE);
     assert(rdram != nullptr);
 
-    recomp_context guard_ctx = {};
-    guard_ctx.r16 = (gpr)(int32_t)CAR;
-    aero_turbo_boost_tick(nullptr, &guard_ctx);
-    aero_turbo_boost_tick(rdram, nullptr);
+    aero_turbo_boost_tick(nullptr, (gpr)(int32_t)CAR);
     const gpr invalid_cars[] = { 0, 0x7FFFFFFFu, 0x80800000u };
     for (gpr invalid_car : invalid_cars) {
-        guard_ctx.r16 = invalid_car;
-        aero_turbo_boost_tick(rdram, &guard_ctx);
+        aero_turbo_boost_tick(rdram, invalid_car);
     }
 
     reset_guest(3, 3, 0, 0);

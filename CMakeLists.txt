@@ -158,6 +158,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_savestate.c
         src/aero_turbo_boost.c
         src/aero_audio_sched.c
+        src/aero_scene_frame.c
+        src/aero_hud_layers.c
+        src/aero_race_messages.c
+        src/aero_vehicle_input.c
+        src/aero_car_update.c
+        src/aero_standings.c
+        src/aero_rcp_schedule.c
         src/aero_replay.cpp
         src/aero_replay_runtime.cpp
         src/aero_harness_report.cpp
@@ -222,7 +229,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         -fms-extensions
         -ggdb
     )
-    set_source_files_properties(src/aero_car_lod.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+    set_source_files_properties(src/aero_car_lod.c src/aero_car_update.c src/aero_standings.c
+        PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
         target_compile_options(aerogauge_modern PRIVATE -march=nehalem)
     endif()
@@ -400,11 +408,63 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                     --exe $<TARGET_FILE:aerogauge_modern>
                     --repo ${CMAKE_CURRENT_SOURCE_DIR})
         set_tests_properties(vi_special_features PROPERTIES TIMEOUT 100)
+        function(aero_add_rom_reference region sources)
+            set(directory "${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region}")
+            add_custom_command(OUTPUT "${directory}/stamp"
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/generate_rom_reference.py
+                        $<TARGET_FILE:N64RecompCLI>
+                        ${CMAKE_CURRENT_SOURCE_DIR}/aerogauge.${region}.toml ${directory}
+                DEPENDS N64RecompCLI tests/generate_rom_reference.py aerogauge.${region}.toml ${ARGN}
+                VERBATIM)
+            add_custom_target(rom_reference_${region} DEPENDS "${directory}/stamp")
+            set(${sources} "${directory}/funcs" PARENT_SCOPE)
+        endfunction()
+        aero_add_rom_reference(us ROM_REFERENCE_us aerogauge.syms.toml)
+        if(TARGET RecompiledFuncsJP)
+            aero_add_rom_reference(jp ROM_REFERENCE_jp aerogauge.jp.syms.toml)
+        endif()
+        set(ROM_FUNCTIONS_us 80015C8C 80022408 8001C030 8001AB94 8001AC64 80019508
+            8001A020 8005C750 8005C878 80058114 8001CF48 80065240)
+        set(ROM_FUNCTIONS_jp 800165FC 80022E38 8001C7C0 8001B628 8001B6FC 80019FB4
+            8001AA6C 8005CCD0 8005CDF4 80058308 8001D720 80065BE8)
+        set(ROM_FILE_us "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64")
+        set(ROM_FILE_jp "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (Japan) (Rev A).z64")
+        foreach(region IN ITEMS us jp)
+            if(NOT TARGET rom_reference_${region})
+                continue()
+            endif()
+            set(rom_functions "${CMAKE_CURRENT_BINARY_DIR}/rom_equivalence_${region}_funcs.c")
+            add_custom_command(OUTPUT ${rom_functions}
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_rom_functions.py
+                        ${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region} ${rom_functions}
+                        ${ROM_FUNCTIONS_${region}}
+                DEPENDS tests/extract_rom_functions.py rom_reference_${region}
+                        "${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region}/stamp"
+                VERBATIM)
+            set_source_files_properties(${rom_functions} PROPERTIES
+                COMPILE_OPTIONS "-w;-ffp-contract=off" COMPILE_DEFINITIONS NDEBUG)
+            add_executable(test_rom_equivalence_${region} tests/test_rom_equivalence.c
+                src/aero_scene_frame.c src/aero_hud_layers.c src/aero_race_messages.c
+                src/aero_vehicle_input.c src/aero_car_update.c src/aero_standings.c
+                src/aero_rcp_schedule.c ${rom_functions})
+            target_include_directories(test_rom_equivalence_${region} PRIVATE src ${N64MR}/N64Recomp/include)
+            target_compile_definitions(test_rom_equivalence_${region} PRIVATE AERO_JAPAN_SUPPORT)
+            if(region STREQUAL "jp")
+                target_compile_definitions(test_rom_equivalence_${region} PRIVATE TEST_JP_ROM)
+            endif()
+            target_compile_options(test_rom_equivalence_${region} PRIVATE -fno-strict-aliasing)
+            if(NOT WIN32)
+                target_link_libraries(test_rom_equivalence_${region} PRIVATE m)
+            endif()
+            aero_add_rom_test(rom_equivalence_${region}
+                COMMAND test_rom_equivalence_${region} ${ROM_FILE_${region}})
+            set_tests_properties(rom_equivalence_${region} PROPERTIES TIMEOUT 120)
+        endforeach()
         set(SCISSOR_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/scene_scissor_test_funcs.c)
         add_custom_command(OUTPUT ${SCISSOR_TEST_FUNCS}
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_scene_scissor_test.py
-                    ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs ${SCISSOR_TEST_FUNCS}
-            DEPENDS tests/extract_scene_scissor_test.py ${FUNC_C_SOURCES}
+                    ${ROM_REFERENCE_us} ${SCISSOR_TEST_FUNCS}
+            DEPENDS tests/extract_scene_scissor_test.py rom_reference_us ${ROM_REFERENCE_us}/../stamp
             VERBATIM)
         add_executable(test_scene_scissor tests/test_scene_scissor.c
             src/aero_scene_scissor.c ${SCISSOR_TEST_FUNCS})
@@ -417,8 +477,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         set(CAR_LOD_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/car_lod_test_funcs.c)
         add_custom_command(OUTPUT ${CAR_LOD_TEST_FUNCS}
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_car_lod_test.py
-                    ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs ${CAR_LOD_TEST_FUNCS}
-            DEPENDS tests/extract_car_lod_test.py ${FUNC_C_SOURCES}
+                    ${ROM_REFERENCE_us} ${CAR_LOD_TEST_FUNCS}
+            DEPENDS tests/extract_car_lod_test.py rom_reference_us ${ROM_REFERENCE_us}/../stamp
             VERBATIM)
         add_executable(test_car_lod tests/test_car_lod.c src/aero_car_lod.c ${CAR_LOD_TEST_FUNCS})
         target_include_directories(test_car_lod PRIVATE ${N64MR}/N64Recomp/include)
@@ -471,8 +531,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 set(jp_test_funcs "${CMAKE_CURRENT_BINARY_DIR}/${boundary}_jp_test_funcs.c")
                 add_custom_command(OUTPUT ${jp_test_funcs}
                     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_${boundary}_test.py
-                            ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncsJP ${jp_test_funcs} jp
-                    DEPENDS tests/extract_${boundary}_test.py ${JP_FUNC_SOURCES}
+                            ${ROM_REFERENCE_jp} ${jp_test_funcs} jp
+                    DEPENDS tests/extract_${boundary}_test.py rom_reference_jp ${ROM_REFERENCE_jp}/../stamp
                     VERBATIM)
                 add_executable(test_${boundary}_jp tests/test_${boundary}.c
                     src/aero_${boundary}.c ${jp_test_funcs})
@@ -520,17 +580,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 if(NOT TARGET RecompiledFuncsJP)
                     continue()
                 endif()
-                set(intro_source "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncsJP")
-                set(intro_dependencies ${JP_FUNC_SOURCES})
-            else()
-                set(intro_source "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs")
-                set(intro_dependencies ${FUNC_C_SOURCES})
             endif()
+            set(intro_source ${ROM_REFERENCE_${region}})
             set(intro_funcs_${region} "${CMAKE_CURRENT_BINARY_DIR}/race_intro_${region}_funcs.c")
             add_custom_command(OUTPUT ${intro_funcs_${region}}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_race_intro_test.py
                         ${intro_source} ${intro_funcs_${region}} ${region}
-                DEPENDS tests/extract_race_intro_test.py ${intro_dependencies} ${intro_source}/funcs.h
+                DEPENDS tests/extract_race_intro_test.py rom_reference_${region} ${intro_source}/../stamp
                 VERBATIM)
         endforeach()
         add_executable(test_race_intro tests/test_race_intro.c src/aero_race_intro.c ${intro_funcs_us})
@@ -608,19 +664,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 if(NOT TARGET RecompiledFuncsJP)
                     continue()
                 endif()
-                set(CHEAT_INPUT_DIR RecompiledFuncsJP)
-                set(CHEAT_INPUT_SOURCES ${JP_FUNC_SOURCES})
-            else()
-                set(CHEAT_INPUT_DIR RecompiledFuncs)
-                set(CHEAT_INPUT_SOURCES ${FUNC_C_SOURCES})
             endif()
-            set(CHEAT_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/cheat_test_${region}.c)
-            add_custom_command(OUTPUT ${CHEAT_TEST_FUNCS}
-                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_cheat_test.py
-                    ${CMAKE_CURRENT_SOURCE_DIR}/${CHEAT_INPUT_DIR} ${CHEAT_TEST_FUNCS} ${region}
-                DEPENDS tests/extract_cheat_test.py ${CHEAT_INPUT_SOURCES} VERBATIM)
             add_executable(test_cheats_${region} tests/test_cheats.cpp
-                src/aero_cheats.cpp src/aero_cheats_runtime.cpp ${CHEAT_TEST_FUNCS})
+                src/aero_cheats.cpp src/aero_cheats_runtime.cpp
+                src/aero_car_update.c src/aero_standings.c)
             target_include_directories(test_cheats_${region} PRIVATE src ${N64MR}/N64Recomp/include)
             target_compile_definitions(test_cheats_${region} PRIVATE AERO_JAPAN_SUPPORT)
             if(region STREQUAL "jp")

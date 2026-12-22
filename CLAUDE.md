@@ -24,21 +24,24 @@ For the workflow, read [CONTRIBUTING.md](CONTRIBUTING.md) and the
   Do not edit either output by hand.
 - The same generator with `--region jp` uses scripts/japan_rev_a.py to generate
   aerogauge.jp.syms.toml and aerogauge.jp.toml. Do not edit these outputs.
-- Region selection occurs before game threads start. Native hooks use verified
+- Region selection occurs before game threads start. Recovered functions use verified
   regional addresses; Japanese car records and ticker registers differ from USA.
 - aspMain.us.toml is the hand-maintained RSPRecomp input.
 - force_stub.txt (USA) and force_stub.jp.txt (Japan Rev A) are hand-maintained
   translation fallback lists. Entries must match that region's function map;
   unknown names fail generation rather than silently dropping a fallback.
-- src/ contains hand-written port code and narrow game hooks.
+- src/ contains hand-written port code and recovered game functions. The
+  generated configs contain no instruction hooks; do not add one. Recover the
+  owning function, add it to NATIVE_REPLACEMENTS, and call port behavior through
+  src/aero_port_seams.h.
 - patches/ contains diffs against pinned dependency commits.
 
 ## Runtime rules
 
 - Guest code uses N64Recomp memory helpers for guest RDRAM. Keep address,
   width, byte order, units, owner, timing, and failure behavior explicit.
-- SDL calls belong on the SDL main thread. Translated game functions and port
-  hooks run on their documented game boundary. RT64 owns display-list work on
+- SDL calls belong on the SDL main thread. Translated and recovered game
+  functions run on their documented game boundary. RT64 owns display-list work on
   its graphics path.
 - Direct guest-memory writes used by full-course geometry, the widescreen HUD,
   and save-state loading are fragile transitional bridges. Do not use them as

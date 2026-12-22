@@ -23,10 +23,10 @@ DECLARE_PAIR(8001F790, 80020048);
 DECLARE_PAIR(8001F998, 8002025C);
 DECLARE_PAIR(800199A0, 8001A3D8);
 DECLARE_PAIR(80019B90, 8001A5D0);
-DECLARE_PAIR(8001C030, 8001C7C0);
 DECLARE_PAIR(80009488, 80009A0C);
 DECLARE_PAIR(8000F990, 8000FE60);
-DECLARE_PAIR(80019508, 80019FB4);
+extern recomp_func_t aero_draw_championship_results;
+extern recomp_func_t aero_draw_race_outcome;
 extern recomp_func_t func_8000D670;
 extern recomp_func_t func_8006BA04;
 
@@ -369,7 +369,7 @@ static void draw_intro_overlays(IntroDraw* draw, gpr state) {
     if (flags & 0x1000) {
         mode = MEM_B(0, race);
         if (mode == 9 || mode == 10) {
-            draw_guest(draw, INTRO_CALLEE(8001C030, 8001C7C0), 0, 0);
+            draw_guest(draw, aero_draw_championship_results, 0, 0);
         } else if (mode == 7 && !call_guest(draw, INTRO_CALLEE(80009488, 80009A0C), 0, 0, 0, 0, 0)) {
             draw_guest(draw, INTRO_CALLEE(8000F990, 8000FE60), 0, 0);
         }
@@ -391,7 +391,7 @@ static void draw_intro_overlays(IntroDraw* draw, gpr state) {
     }
 
     if (MEM_W(8, scene) == 6) {
-        draw_guest(draw, INTRO_CALLEE(80019508, 80019FB4), 0, 0);
+        draw_guest(draw, aero_draw_race_outcome, 0, 0);
     }
 }
 

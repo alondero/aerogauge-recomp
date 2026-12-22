@@ -1,0 +1,27 @@
+#ifndef AERO_PORT_SEAMS_H
+#define AERO_PORT_SEAMS_H
+
+#include "recomp.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void aero_haptics_frame(uint8_t* rdram);
+void aero_warp_tick(uint8_t* rdram, recomp_context* ctx);
+void aero_savestate_tick(uint8_t* rdram);
+void aero_turbo_boost_tick(uint8_t* rdram, gpr car);
+void aero_haptics_race_tick(uint8_t* rdram, gpr car);
+float aero_cheat_damage(uint8_t* rdram, gpr car, float collision);
+void aero_cheat_standings(uint8_t* rdram);
+void aero_audio_sched_schedule(uint8_t* rdram, gpr scheduler);
+void aero_ws_hud_scan_begin(uint8_t* rdram);
+void aero_ws_hud_frame_end(uint8_t* rdram);
+void aero_ws_message_begin(uint8_t* rdram, gpr cursor);
+void aero_ws_message_end(uint8_t* rdram, gpr cursor);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

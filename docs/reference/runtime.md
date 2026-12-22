@@ -41,7 +41,7 @@ a silent no-op.
 ## Memory model
 
 The runtime exposes the guest's low 8 MiB of RDRAM to translated code and
-port hooks. N64 virtual addresses are not host pointers. Port code uses
+recovered game functions. N64 virtual addresses are not host pointers. Port code uses
 N64Recomp helpers such as MEM_B, MEM_HU, and MEM_W so that KSEG address
 masking and the N64 byte order are handled consistently.
 
@@ -60,7 +60,7 @@ The current ownership model is:
 | Owner | Responsibility |
 | --- | --- |
 | SDL/main thread | Window events, RecompFrontend input-state updates, window changes, and rumble requests |
-| Game thread(s) | Translated game functions and game-boundary port hooks |
+| Game thread(s) | Translated and recovered game functions, with their port seams |
 | VI timing callback | Video timing observations, framebuffer events, and bounded test exit |
 | Graphics thread | Receives graphics tasks and invokes the renderer context |
 | Audio path | Runs the generated audio task and queues PCM |
@@ -71,7 +71,7 @@ The main thread updates RecompFrontend's input state. Game code reads the
 profile mapping through the runtime callback. SDL calls should remain on the
 SDL thread unless the runtime explicitly documents otherwise.
 
-The current save-state hook runs on the game thread at a frame boundary. It
+The current save-state seam runs on the game thread at a frame boundary. It
 copies guest RDRAM but cannot copy native register files, C stacks, or work
 already in progress on another thread. This is why the feature is a
 debugging aid rather than a general save system. A live renderer can still
@@ -167,7 +167,7 @@ frame. Keep the complete stderr output and record which boundary failed.
 
 First ask whether the need is:
 
-- a ROM-specific hook in the port;
+- a recovered game function or port seam in this repository;
 - a general runtime behavior that should be proposed upstream;
 - a test-only seam; or
 - a missing future mod interface.

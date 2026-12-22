@@ -47,7 +47,7 @@ and caused a 1Hz gameplay hitch; event-driven one-time logs only.
 - **Never put a gdb `condition` on a hardware watchpoint** (wedges the
   inferior) — filter inside the command block.
 - **Count hits with `ignore N <big>` + `info breakpoints`**, not printf loops.
-- Read game state INSIDE the hook/breakpoint — offline RDRAM dumps race the
+- Read game state INSIDE the seam/breakpoint — offline RDRAM dumps race the
   next frame's rebuild (matrices read as zeros).
 
 ## Screenshots (windowed verification)
