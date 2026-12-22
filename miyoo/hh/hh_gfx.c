@@ -356,10 +356,13 @@ static void hh_perf_frame(uint32_t render_us)
         /* the minimum frame step in force here (hh_plat.c: minstep=1 in the missions, 2 on the title stage) and
          * the mean step of the window's frames (retraces a frame: 2.00 under the cap, 1.00 to 2.00 with minstep 1) */
         const int ms_now = 1;
+        extern void hh_audio_cb_stats(uint32_t *max_us, uint32_t *late);
+        uint32_t cb_max, cb_late;
+        hh_audio_cb_stats(&cb_max, &cb_late);
         port_log_always("PERF stage %d 3d %dx%d | fps %.1f iv %.1f max %.1f | render %.1f max %.1f | r3d %.1f r2d %.1f "
                         "tex %.1f clr %.1f pres %.1f gfx %.1f | sleep %.1f | tris %u kpx %.1f | aud dry %u over %u drop %u fill %u yield %u"
                         " | wk %s batch %.1f split %.1f kpx %.1f jobs %.1f sleeps %.2f | cpu %d MHz uncap %s aud %.1f"
-                        " | minstep %d step %.2f\n",
+                        " | minstep %d step %.2f | cb max %.1f late %u\n", /* the card's thread: hh_audio_sdl.c */
                         (int)hh_bk_map(), w, h, iv > 0.0f ? 1000.0f / iv : 0.0f, iv, sPerfMaxIntervalUs / 1000.0f,
                         sPerfRenderUs / n / 1000.0f, sPerfMaxRenderUs / 1000.0f, sPerfBuckets[PROF_R3D] / n / 1000.0f,
                         sPerfBuckets[PROF_R2D] / n / 1000.0f, sPerfBuckets[PROF_TEX] / n / 1000.0f,
@@ -370,7 +373,7 @@ static void hh_perf_frame(uint32_t render_us)
                         (unsigned)hh_audio_fill_ms(), (unsigned)(hh_rsp_yields - sPerfYields),
                         miyoo_worker_ready() ? "on" : "off", wk_batch / n, wk_split / n, wk_kpx / n, wk_jobs / n, wk_sleeps / n,
                         miyoo_clock_mhz(), hh_uncap() ? "on" : "off", sPerfBuckets[PROF_AUDIO] / n / 1000.0f,
-                        ms_now, sPerfSteps / n);
+                        ms_now, sPerfSteps / n, cb_max / 1000.0f, (unsigned)cb_late);
 #else
         port_log_always("PERF stage %d 3d %dx%d | fps %.1f iv %.1f max %.1f | render %.1f max %.1f | r3d %.1f r2d %.1f "
                         "tex %.1f clr %.1f pres %.1f gfx %.1f | sleep %.1f | tris %u kpx %.1f | aud dry %u over %u drop %u fill %u yield %u\n",

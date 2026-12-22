@@ -405,7 +405,7 @@ jobs:
           test -x /opt/miyoomini-toolchain/usr/bin/arm-linux-gnueabihf-gcc
 
       - name: Run Miyoo host tests
-        run: /usr/bin/python3 -B tests/run_required_unittests.py tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_runtime
+        run: /usr/bin/python3 -B tests/run_required_unittests.py tests.test_gen_miyoo_recomp tests.test_miyoo_audio tests.test_miyoo_renderer tests.test_miyoo_runtime
 
       - name: Fetch ROM from private assets repo
         uses: actions/checkout@v4

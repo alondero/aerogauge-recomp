@@ -102,8 +102,8 @@ static void resample(uint32_t flags, uint32_t pitch, uint32_t state)
     for (i = 0; i < n; i++) {
         const int16_t *lut = resample_table[(accu >> 10) & 0x3F];
         int32_t v = 0;
-        for (k = 0; k < 4; k++) v += d[(ipos + k) & 0x7FF] * lut[k];
-        d[(opos++) & 0x7FF] = clamp16(v >> 15);
+        for (k = 0; k < 4; k++) v += (d[(ipos + k) & 0x7FF] * lut[k] + 0x4000) >> 15; /* vmulf: each tap rounds */
+        d[(opos++) & 0x7FF] = clamp16(v);
         accu += pitch;
         ipos += accu >> 16;
         accu &= 0xFFFF;
@@ -112,61 +112,87 @@ static void resample(uint32_t flags, uint32_t pitch, uint32_t state)
     sv[5] = (int16_t)accu;
 }
 
-/* the envelope mixer (the classic microcode's exponential ramp): every 8 samples the ramp's next point is the last one
- * times the 16.16 rate, and the volume moves to it in 8 equal steps (stopping at the target); the dry and wet gains
- * are the volume times the send, rounded. Until TEST3 the volume jumped once per 8 samples (a 2.7 kHz zipper on
- * every attack and release). State (in the voice's ENVMIX_STATE, 80 bytes): value, target, rate, point per side, then
- * dry and wet. */
+/* One sample into a bus, as the microcode's vmulf by 0x7FFF then vmacf: rounded; it stays inside 32 bits. */
+static inline int16_t mix1(int32_t bus, int32_t s, int32_t gain)
+{
+    return clamp16((bus * 0x7FFF + s * gain + 0x4000) >> 15);
+}
+
+/* ENVMIXER. The volume is eight 16.16 lanes, one per sample of a group of eight: at A_INIT they lie on a line from the
+ * start volume to volume * rate; after that every lane is multiplied by the rate for each further group, and the
+ * integer part (not the fraction) stops at the target. The state is what the microcode keeps, 80 bytes: the left
+ * lanes' integer and fraction halves, the right's, then the targets, rates and dry/wet gains. */
+typedef struct {
+    int16_t hi[8];
+    uint16_t lo[8];
+} EnvLanes;
+typedef struct {
+    EnvLanes v[2];
+    int32_t rate[2]; /* 16.16 */
+    int16_t target[2], dry, wet;
+} EnvState;
+typedef char env_state_size[sizeof(EnvState) <= 80 ? 1 : -1];
+
+static inline void env_limit(EnvLanes *v, int32_t rate, int16_t target)
+{
+    int i;
+    if ((rate >> 16) > 0) { /* vcl: the unsigned minimum */
+        for (i = 0; i < 8; i++) if ((uint16_t)v->hi[i] >= (uint16_t)target) v->hi[i] = target;
+    } else {                /* vge: the signed maximum */
+        for (i = 0; i < 8; i++) if (v->hi[i] < target) v->hi[i] = target;
+    }
+}
+
+static inline void env_set(EnvLanes *v, int i, int64_t acc) /* the halves of an accumulator, saturated */
+{
+    const int64_t top = acc >> 16;
+    v->hi[i] = top > 32767 ? 32767 : top < -32768 ? -32768 : (int16_t)top;
+    v->lo[i] = top > 32767 ? 0xFFFF : top < -32768 ? 0 : (uint16_t)acc;
+}
+
 static void envmixer(uint32_t flags, uint32_t state)
 {
-    int32_t *sv = ram(state);
-    int32_t val[2], tgt[2], rate[2], seq[2], step[2], dry, wet;
-    int n = st.count >> 1, i, c;
-    int16_t *in = S(st.in), *dl = S(st.out), *dr = S(st.dry_right), *wl = S(st.wet_left), *wr = S(st.wet_right);
+    EnvState *sv = ram(state), e;
+    const int n = ((st.count >> 1) + 7) & ~7;
+    int16_t *in = S(st.in);
+    int16_t *bus[2][2] = { { S(st.out), S(st.dry_right) }, { S(st.wet_left), S(st.wet_right) } };
+    int i, k, c;
     if (flags & 1) {
+        e.dry = st.dry;
+        e.wet = st.wet;
         for (c = 0; c < 2; c++) {
-            val[c] = st.vol[c] * 65536;
-            tgt[c] = st.target[c] * 65536;
-            rate[c] = st.rate[c];
-            seq[c] = (int32_t)((int64_t)st.vol[c] * rate[c]);
-        }
-        dry = st.dry;
-        wet = st.wet;
-    } else {
-        for (c = 0; c < 2; c++) { val[c] = sv[c]; tgt[c] = sv[2 + c]; rate[c] = sv[4 + c]; seq[c] = sv[6 + c]; }
-        dry = (int16_t)sv[8];
-        wet = (int16_t)sv[9];
-    }
-    for (c = 0; c < 2; c++) step[c] = tgt[c] - val[c];
-    for (i = 0; i < n; i++) {
-        int32_t s = in[i], g[2];
-        if ((i & 7) == 0) {
-            for (c = 0; c < 2; c++) {
-                if (step[c] != 0) {
-                    seq[c] = (int32_t)(((int64_t)seq[c] * rate[c]) >> 16);
-                    step[c] = (int32_t)(((int64_t)seq[c] - val[c]) >> 3);
-                }
+            const int32_t vol = st.vol[c];
+            const int64_t d = (int64_t)vol * st.rate[c] - ((int64_t)vol << 16);
+            e.rate[c] = st.rate[c];
+            e.target[c] = st.target[c];
+            for (k = 0; k < 8; k++) {
+                const int32_t frac = k == 7 ? 0xFFFF : (k + 1) * 0x2000;
+                env_set(&e.v[c], k, ((int64_t)vol << 16) + (((d & 0xFFFF) * frac) >> 16) + (d >> 16) * frac);
             }
         }
+    } else {
+        memcpy(&e, sv, sizeof e);
+    }
+    for (i = 0; i < n; i += 8) {
         for (c = 0; c < 2; c++) {
-            val[c] += step[c];
-            if (step[c] <= 0 ? val[c] <= tgt[c] : val[c] >= tgt[c]) { val[c] = tgt[c]; step[c] = 0; }
-            g[c] = (int16_t)(val[c] >> 16);
-        }
-        {
-            const int32_t gl = clamp16((g[0] * dry + 0x4000) >> 15), gr = clamp16((g[1] * dry + 0x4000) >> 15);
-            dl[i] = clamp16(dl[i] + ((s * gl) >> 15));
-            dr[i] = clamp16(dr[i] + ((s * gr) >> 15));
-        }
-        if (flags & 8) {
-            const int32_t gl = clamp16((g[0] * wet + 0x4000) >> 15), gr = clamp16((g[1] * wet + 0x4000) >> 15);
-            wl[i] = clamp16(wl[i] + ((s * gl) >> 15));
-            wr[i] = clamp16(wr[i] + ((s * gr) >> 15));
+            EnvLanes *v = &e.v[c];
+            if (i != 0 || !(flags & 1)) {
+                const int32_t rh = e.rate[c] >> 16;
+                const uint32_t rl = (uint16_t)e.rate[c];
+                for (k = 0; k < 8; k++)
+                    env_set(v, k, (int64_t)(((uint32_t)v->lo[k] * rl) >> 16) + (int64_t)v->hi[k] * rl
+                                  + (int64_t)v->lo[k] * rh + (int64_t)((int32_t)v->hi[k] * rh) * 65536);
+            }
+            env_limit(v, e.rate[c], e.target[c]);
+            for (k = 0; k < 8; k++) {
+                const int32_t s = in[i + k];
+                bus[0][c][i + k] = mix1(bus[0][c][i + k], s, clamp16((v->hi[k] * e.dry + 0x4000) >> 15));
+                if (flags & 8)
+                    bus[1][c][i + k] = mix1(bus[1][c][i + k], s, clamp16((v->hi[k] * e.wet + 0x4000) >> 15));
+            }
         }
     }
-    for (c = 0; c < 2; c++) { sv[c] = val[c]; sv[2 + c] = tgt[c]; sv[4 + c] = rate[c]; sv[6 + c] = seq[c]; }
-    sv[8] = dry;
-    sv[9] = wet;
+    memcpy(sv, &e, sizeof e);
 }
 
 /* the pole filter (libultra reverb's low-pass sections): a 2-pole IIR over 8-sample frames with the table loaded by
@@ -247,7 +273,7 @@ void hh_aspclassic_run(const uint32_t *cmd, int count)
         case 11: load16(&st.book[0][0], w1, ((w0 & 0xFFFF) > sizeof st.book ? sizeof st.book : (w0 & 0xFFFF)) / 2); break;
         case 12: {
             int16_t g = (int16_t)w0, *in = S(w1 >> 16), *out = S(w1 & 0xFFFF);
-            for (i = 0; i < st.count / 2; i++) out[i] = clamp16(out[i] + ((in[i] * g) >> 15));
+            for (i = 0; i < st.count / 2; i++) out[i] = mix1(out[i], in[i], g);
             break;
         }
         case 13: {

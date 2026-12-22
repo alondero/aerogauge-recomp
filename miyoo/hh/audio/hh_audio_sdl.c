@@ -17,10 +17,18 @@
  * AERO_AUDIO=0: no device (the frames are mixed and dropped). AERO_WAVOUT=<file>: every frame the
  * game hands the AI, as raw s16 stereo (tests: the proxy runs headless).
  */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <time.h>
+#include <sched.h>
+#include <unistd.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include "savestate.h" /* SAVESTATE_EXCLUDE: host state a state load must not overwrite (port/kit) */
 #if defined(HANDHELD)
 #include <SDL/SDL.h>
@@ -89,8 +97,57 @@ static void ring_copy(int16_t *out, uint32_t n)
     sRead += n;
 }
 
+/* The card's thread, and when it runs. SDL makes it from the game thread, so it starts out held to that thread's core
+ * (miyoo_worker.c pins it to core 0) at the same priority, waiting behind up to 20 ms of drawing while only ~20 ms of
+ * sound is queued below it: a late turn is a click the ring's counters never see. Its first turn lets it use either
+ * core, a little ahead of the drawing. The longest time between two turns goes on the PERF line ("cb"), with the turns
+ * over HH_CB_LATE_US. AERO_AUDIOFREE=0: as SDL made it. */
+#define HH_CB_LATE_US 20000u
+static volatile uint32_t sCbMax SAVESTATE_EXCLUDE, sCbLate SAVESTATE_EXCLUDE;
+static void callback_turn(void)
+{
+    static uint32_t last SAVESTATE_EXCLUDE;
+    static int started SAVESTATE_EXCLUDE;
+    struct timespec ts;
+    uint32_t now;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    now = (uint32_t)((uint64_t)ts.tv_sec * 1000000u + (uint32_t)(ts.tv_nsec / 1000));
+#if defined(MIYOO)
+    if (!started) {
+        const char *e = getenv("AERO_AUDIOFREE");
+        if (!(e && e[0] == '0')) {
+            cpu_set_t all;
+            const pid_t tid = (pid_t)syscall(SYS_gettid);
+            const int prio = getpriority(PRIO_PROCESS, (id_t)tid);
+            CPU_ZERO(&all);
+            CPU_SET(0, &all);
+            CPU_SET(1, &all);
+            const int a = sched_setaffinity(0, sizeof all, &all);
+            const int b = prio < 0 ? setpriority(PRIO_PROCESS, (id_t)tid, prio - 5) : 0;
+            fprintf(stderr, "[audio] card thread: either core %s, nice %d%s\n", a == 0 ? "yes" : "refused",
+                    getpriority(PRIO_PROCESS, (id_t)tid), b == 0 ? "" : " (raise refused)");
+        }
+    }
+#endif
+    if (started) {
+        const uint32_t gap = now - last;
+        if (gap > sCbMax) sCbMax = gap;
+        if (gap > HH_CB_LATE_US) sCbLate++;
+    }
+    started = 1;
+    last = now;
+}
+/* since the last call: the longest gap in us, and the late turns */
+void hh_audio_cb_stats(uint32_t *max_us, uint32_t *late)
+{
+    *max_us = sCbMax;
+    *late = sCbLate;
+    sCbMax = sCbLate = 0;
+}
+
 static void callback(void *user, Uint8 *stream, int len)
 {
+    callback_turn();
     int16_t *out = (int16_t *)stream;
     uint32_t want = (uint32_t)len / 4, have = sWrite - sRead, n;
     (void)user;

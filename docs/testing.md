@@ -88,7 +88,7 @@ device checks below remain separate from this small automatic host tier.
 The [Miyoo Mini build](miyoo.md) has its own ROM-free tests:
 
 ~~~text
-python -B -m unittest tests.test_gen_miyoo_recomp tests.test_miyoo_renderer tests.test_miyoo_runtime
+python -B -m unittest tests.test_gen_miyoo_recomp tests.test_miyoo_audio tests.test_miyoo_renderer tests.test_miyoo_runtime
 ~~~
 
 `tests.test_miyoo_runtime` needs `gcc -m32` (package `gcc-multilib` on Ubuntu)

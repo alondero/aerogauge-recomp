@@ -1,7 +1,8 @@
 # Miyoo Mini
 
-Status: experimental and **not yet run on a device**. The game runs in the
-32-bit PC build, and the ARM build runs under emulation. See
+Status: experimental. The game has run on one Miyoo Mini at 30 frames per
+second, its full rate, with crackling music. The mixer and sound thread have
+been changed since; that fix has not been tried on a device. See
 [What has been checked](#what-has-been-checked).
 
 This is a separate build of the stock USA game for the Miyoo Mini family of
@@ -146,8 +147,18 @@ settings are in [Configuration](configuration.md).
 | `AERO_DUMP_EVERY=<n>`, `AERO_DUMP_FROM=<n>` | Choose which frames are written |
 | `AERO_INTRES=<pct>` | Render 3D at a percentage of native resolution |
 | `AERO_AUDIO=0` | Disable audio output |
+| `AERO_AUDIOFREE=0` | Leave the sound card thread on the game's CPU core |
+| `AERO_PRIO=0` | Run the game at normal priority |
 | `AERO_WATCH=<hex address>` | Log changes to one word of N64 memory |
 | `AERO_LOGVERBOSE=1` | Log frame and task counts every second |
+
+### Reading the log for speed and sound
+
+`console.log` has one `PERF` line for every 300 frames. `fps 30.0` is full
+speed: the game draws 30 frames per second. `aud dry` counts the times the
+sound buffer ran empty. `cb max` is the longest time in milliseconds between
+two turns of the sound card thread, about 11 when it is on time. `late` counts
+turns over 20 ms.
 
 ## What has been checked
 
@@ -162,15 +173,22 @@ Checked on 2026-12-21 with the USA ROM:
 - ARM build under `qemu-arm`: the same script up to the start of the race.
   The sampled frames show the same scenes as the PC build. The pages of the
   handheld menu were drawn to image files.
+- Audio mixer: compared with the RSPRecomp translation of the game's own audio
+  microcode on every audio task of a 4,000-interrupt scripted run. All output
+  samples were equal.
 - The game created its EEPROM save, and a second start loaded it.
 - `build_miyoo.sh` passed its gates on the real build.
+
+Reported on 2026-12-22 from a Miyoo Mini (model 283, 1500 MHz), before the
+sound changes: the attract race and the start of a player race held 30.0
+frames per second, with about 20 ms of drawing in each 33 ms frame. The music
+crackled, although the log showed no empty sound buffer.
 
 Checked without a ROM, by the tests listed in
 [Testing](testing.md#miyoo-mini-checks): the generated recompiler inputs, the
 renderer helpers, and the runtime around a stand-in game.
 
-Not checked: anything on a real device, including speed, sound output and
-buttons; a finished race; saving and reloading records or Controller Pak
+Not checked: the current sound output on a device; a finished race; saving and reloading records or Controller Pak
 ghosts from the game; save states; the other courses. No comparison with an
 N64 or another emulator was made.
 
