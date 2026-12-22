@@ -47,6 +47,7 @@ add_executable(test_harness_report tests/test_harness_report.cpp
     src/aero_replay.cpp src/aero_replay_runtime.cpp src/aero_harness_report.cpp)
 target_include_directories(test_harness_report PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME harness_report COMMAND test_harness_report)
+add_test(NAME harness_report_failed_replay COMMAND test_harness_report failed-replay)
 
 add_executable(test_user_data_dir tests/test_user_data_dir.cpp)
 target_include_directories(test_user_data_dir PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

@@ -27,7 +27,7 @@ python -B scripts/check_host_tests.py build/host-checks
 ~~~
 
 A cold full configure must not register tests whose extraction inputs come from
-generated ROM output, and `src/main.cpp` must parse both with and without
+generated ROM output (CMake labels those tests `rom_backed`), and `src/main.cpp` must parse both with and without
 `AERO_JAPAN_SUPPORT`. The path-scoped build-contract workflow checks this on
 x64 and ARM64 Linux. The ARM64 run also requires the directory-level
 `-ffp-contract=off` compile policy in the `src/main.cpp` compile command:
@@ -44,7 +44,7 @@ update the reviewed roster when intentionally changing this tier. The current
 names are full_track_policy, gyro_steering, hud_shift_scale, input_cadence,
 input_trace, input_replay_unconfigured, input_replay_invalid,
 input_replay_record, input_replay_playback, input_replay_stay,
-input_replay_delay, harness_report, startup_mode, rom_startup, launcher_cli,
+input_replay_delay, harness_report, harness_report_failed_replay, startup_mode, rom_startup, launcher_cli,
 user_data_dir, controller_db, dev_warp_chord, logging_policy, and
 render_workers.
 
@@ -64,7 +64,10 @@ python -B -m unittest tests.test_required_unittests tests.test_cold_configure_co
 
 A full build registers the scenario-runner and integration-contract pair as the
 `game_automation_contracts` CTest entry, so release runs cannot skip them
-silently. The patch tests cover repeated application, already-applied prefixes,
+silently. The automation test compiles the input, retrace and exit callbacks from
+`src/main.cpp` with the real replay runtime and result writer, and lets the real
+scenario runner launch that program, so the C++ writer and the Python reader must
+agree. It needs g++, but no ROM, SDL or GPU. The patch tests cover repeated application, already-applied prefixes,
 and local edit preservation. The generated-file tests exercise both regional
 outputs and both path separator styles. They also verify missing required
 inputs fail and that generation mismatches restore the developer's original
@@ -85,15 +88,18 @@ device checks below remain separate from this small automatic host tier.
 
 ## Android checks
 
-Run `python -B tests/test_android_build.py` for a positive Android version code
-for the workflow's dry-run version. Shared patch-series checks are listed above. The
-version-code check mirrors Gradle's formula without requiring the Android SDK.
+Run `python -B tests/test_android_build.py` for the release publication rules and
+the packaged asset layout. It runs the workflow's tag check for every
+combination of publication and tag, requires every use of the release signing
+secrets to sit in a publish-only step, requires the dry run to build a debug APK,
+and applies the version pattern and code formula from `build.gradle` to the
+dry-run version. Shared patch-series checks
+are listed above.
 Run `python -B tests/test_shader_endian_swap.py` for the Adreno byte-swap
-regression. It checks that the expression patch 0023 removes and the expression
-it adds are bit-identical over the full 16-bit domain, that the removed one
-compiles to `OpBitwiseOr` while the added one compiles to `OpBitwiseXor` at both
-optimization levels the build uses, and that the checked-out `FbCommon.hlsli` no
-longer contains the rejected spelling. The compile checks need the dxc
+regression, also registered as the `shader_endian_swap` CTest entry. It checks
+that the expression patch 0023 adds compiles to `OpBitwiseXor` and not
+`OpBitwiseOr` at both optimization levels the build uses, and that the
+checked-out `FbCommon.hlsli` helper does too. Both checks need the dxc
 submodule. An initialized `lib/rt64` submodule that still uses the rejected
 spelling fails this test rather than skipping it, because the supported build
 scripts apply patch 0023 before compiling.
@@ -108,10 +114,15 @@ It verifies all three byte orders and that corrupt, short, oversized and
 interrupted imports preserve the installed file. No ROM data is embedded.
 
 `python -B -m unittest tests.test_android_launcher` checks that every launcher
-file picker reaches its action, that the launcher and game read the same touch
-setting, and that the launcher's theme, logo and fonts exist. With a JDK it also
+file picker uses a routed request code and that the launcher's theme, logo and
+fonts exist. With a JDK it also
 runs `tests/android/PickerResultsTest.java` and `tests/android/TouchModeTest.java`
-on the host JVM. It does not compile resources; build the APK for that.
+on the host JVM, and compiles the launcher's own result, restore, row and touch
+methods into `tests/android/LauncherActivityTest.java` with stand-in Android
+classes. That run checks that each picked document reaches its action, that saves
+are replaced only after confirmation, that dividers follow their rows, and that
+the game reads the touch setting the launcher writes. It does not compile
+resources or draw the launcher; build the APK for that.
 Run `android/gradlew -p android :app:lintDebug` for Android static checks after
 preparing dependencies. See [Android acceptance checks](android.md#acceptance-checks)
 for the required device workflows; record actual outcomes and untested cases.
@@ -333,8 +344,12 @@ The current CMake file registers these tests:
 | CTest name | Level | Needs |
 | --- | --- | --- |
 | audio_playback_buffering | Host | SDL2 test libraries; no ROM |
-| audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, concurrent gain changes, and the virtual drain while muted |
-| audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog persists without the recovery hook and drains on the first schedule with it; the normal state, kill switch, and invalid pointers are unchanged |
+| audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, one gain per buffer under concurrent changes, an oversize request dropped without being read, and the virtual drain while muted |
+| audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery hook; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
+| draw_distance | Host | N64Recomp headers; no ROM. Calls the shipped `guPerspectiveF` replacement with synthetic RDRAM: the original frustum, an extended and an unlimited far plane, unchanged fog normalization, and degenerate planes |
+| warp_gating | Host | N64Recomp headers; no ROM. Calls the shipped warp hook with synthetic RDRAM and a stand-in course loader |
+| aspect_overscan and viewproj_decompose | Host | RT64 headers and math sources from the initialized submodule; no ROM or graphics device |
+| shader_endian_swap | Dependency shader contract | Python 3, patched RT64 submodule and its bundled dxc; no ROM or graphics device |
 | controller_accessories | Host | No ROM |
 | input_stick_scaling | Host | Runtime input source from the initialized submodule; no ROM |
 | input_cadence | Host | 250 Hz SDL-bridge deadline and stall recovery; no ROM or SDL |
@@ -345,7 +360,7 @@ The current CMake file registers these tests:
 | rsp_task_submission | Runtime host | Patched N64ModernRuntime; no ROM or audio device |
 | shutdown_contract | Runtime host | Patched N64ModernRuntime; no ROM, renderer, or SDL |
 | main_thread_event_wait | Runtime host | Patched N64ModernRuntime; no ROM, renderer, or SDL. Checks deadline expiry, immediate consumption of a published wake, and a concurrent wake |
-| runtime_idle_waits | Dependency source contract | Initialized N64ModernRuntime submodule; no ROM. Re-applies the patch series and rejects 1 ms idle polling in the main and graphics paths |
+| runtime_idle_waits | Dependency runtime contract | Initialized N64ModernRuntime submodule and g++; no ROM. Runs the patched main loop and graphics thread: input cadence without polling or catch-up, wakes on game start and quit, and a graphics stop that waits for the main loop |
 | racer_shadow_depth | Host | Synthetic RDRAM and runtime OSTask type; no ROM or renderer |
 | hud_shift_scale | Host | No ROM |
 | hud_messages | Host | RT64 headers from the initialized submodule |
@@ -379,6 +394,9 @@ The current CMake file registers these tests:
 | scene_scissor | ROM-backed | Recovered scene viewport builder compared with the unhooked generated ROM reference |
 | car_lod | ROM-backed | Recovered car visibility, model and animation compared with the accepted ROM |
 | vi_special_features | End to end | Python 3, ROM, executable, and a working RT64 graphics device |
+| rom_startup_e2e | ROM-backed | Python 3, executable and the USA ROM in the repository root when CMake configures; also uses the Japanese ROM in a dual-region build |
+| savestate_roundtrip | End to end | Windows, ROM and executable; headless path |
+| savestate_hotkey | End to end | Windows desktop, ROM, executable, and keyboard focus |
 | audio_intro_playback | End to end | Windows desktop, ROM, executable, and usable audio device |
 | haptics_race_e2e | End to end | Windows, ROM, executable, gdb.exe, and a run that reaches the race |
 | turbo_boost_e2e | End to end | Windows, ROM, executable, and gdb.exe |
@@ -471,18 +489,18 @@ renderer, and no SDL. The contract itself is described in
 `main_thread_event_wait` links the dependency's real main-thread wait
 implementation. It checks that an undisturbed wait reaches its deadline, that a
 wake published before the wait is consumed once, and that a concurrent wake
-arrives promptly. `runtime_idle_waits` is a Python source-contract regression:
-it reapplies the ordered dependency patches in a temporary clean checkout and
-rejects the old 1 ms sleeps or timed graphics dequeue in the patched runtime.
-It also requires shutdown to post a graphics stop action before joining the
-graphics thread.
+arrives promptly. `runtime_idle_waits` reapplies the ordered dependency patches
+in a temporary checkout and runs the patched main loop and graphics thread
+against that same wait and a queue that counts empty wakes. It fails if either
+thread polls while idle, if the main loop replays deadlines it missed, if
+starting or quitting a game does not wake it, or if shutdown leaves the graphics
+thread asleep or tears the renderer down before the main loop has finished.
 
 The CTest wrappers use these skip behaviors:
 
-- audio_intro_playback, haptics_race_e2e, and turbo_boost_e2e use return code
-  77 when their host requirement is absent.
-- audio_task_crash prints a skip notice and returns success when its ROM or
-  executable is absent. Treat that notice as a skipped test in reports.
+- audio_intro_playback, haptics_race_e2e, turbo_boost_e2e, audio_task_crash,
+  savestate_roundtrip, and savestate_hotkey use return code 77 when their ROM,
+  executable or host requirement is absent, so CTest reports them as skipped.
 - play_logging_quiet has no automatic no-GPU skip. It needs both its RT64 leg
   and its headless leg to reach their expected log markers.
 - coordinated_shutdown has no automatic skip either: it needs the ROM and the
@@ -677,52 +695,13 @@ on the manual route. An uneventful steady-state capture covers only its
 recorded scene, settings and driver. Record skipped cases in the
 [graphics acceptance summary](graphics-acceptance.md).
 
-## Standalone host tests
+## Performance and lighting tools
 
 For Windows CPU measurements, use the optional
 [performance harness](../tests/measure_performance.ps1) with an independently
 built baseline Release executable. It needs the USA ROM and a D3D12 device;
 see [the audit](performance.md) for the command, scenario and measured limits.
 It is a measurement tool, not a pass/fail claim about FPS or low-end hardware.
-
-These tests are useful but are not currently registered with CTest. Run them
-from the repository root after initialising the submodules.
-
-~~~bash
-g++ -std=c++20 -w -I lib/rt64/src/contrib/hlslpp/include \
-  tests/test_aspect_overscan.cpp lib/rt64/src/common/rt64_common.cpp \
-  -o build/test_aspect_overscan
-./build/test_aspect_overscan
-
-g++ -std=c++17 -I src tests/test_draw_distance.cpp \
-  -o build/test_draw_distance
-./build/test_draw_distance
-
-g++ -std=c++20 -I lib/rt64/src/contrib/hlslpp/include \
-  tests/test_viewproj_decompose.cpp lib/rt64/src/common/rt64_math.cpp \
-  -o build/test_viewproj_decompose
-./build/test_viewproj_decompose
-
-gcc -std=c11 -I src -I lib/N64ModernRuntime/N64Recomp/include -x c \
-  tests/test_warp_gating.cpp src/aero_warp.c tests/warp_loader_stub.c \
-  -o build/test_warp_gating
-./build/test_warp_gating
-~~~
-
-The audio oversize guard is a Windows SDL build check. Its source file has the
-full library and include paths for the bundled SDL dependency:
-
-~~~bash
-g++ -I src -I lib/N64ModernRuntime/ultramodern/include \
-  -I lib/rt64/src/contrib/mupen64plus-win32-deps/SDL2-2.26.3/include \
-  tests/test_audio_oversize_guard.cpp src/aero_audio.cpp \
-  -L lib/rt64/src/contrib/mupen64plus-win32-deps/SDL2-2.26.3/lib/x64 \
-  -lSDL2 -o build/test_audio_oversize_guard
-~~~
-
-Run that binary from the build directory on Windows so SDL2.dll can be found.
-Linux developers should use the SDL2 include and library paths installed by
-their distribution.
 
 The built executable also has a no-ROM lighting self-test:
 
@@ -835,7 +814,7 @@ Useful longer checks are already wrapped by CTest or the scripts in tests:
   windowed RT64 run. It covers renderer queue teardown, the SDL window, and
   audio/device teardown that the headless coordinated-shutdown path cannot reach.
 
-The save-state scripts are not CTest tests. Run them on Windows from the
+CTest registers the save-state scripts on Windows. To run them directly from the
 repository root:
 
 ~~~powershell

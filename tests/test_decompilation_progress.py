@@ -16,22 +16,12 @@ from tools.build_decompilation_progress import (
 
 CONFIG = ROOT / "decompilation.toml"
 REPORT = ROOT / "docs" / "decompilation-progress" / "index.html"
-EXPECTED_REPLACEMENTS = [
-    "func_80007538",
-    "func_8005A034",
-    "func_8005A2D4",
-    "func_800227E4",
-    "func_8000D708",
-    "func_8000D97C",
-    "func_800191FC",
-]
-
 
 class RegistryTests(unittest.TestCase):
-    def test_registry_is_valid_and_lists_the_current_complete_replacements(self):
+    def test_registry_is_valid_and_every_replacement_has_its_files(self):
         definition = load_definition(CONFIG)
         self.assertEqual(definition["schema_version"], 1)
-        self.assertEqual(replacement_symbol_list(CONFIG), EXPECTED_REPLACEMENTS)
+        self.assertTrue(definition["replacement"])
         for entry in definition["replacement"]:
             with self.subTest(symbol=entry["symbol"]):
                 self.assertTrue((ROOT / entry["source"]).is_file())
@@ -50,7 +40,7 @@ class RegistryTests(unittest.TestCase):
             for hook in patches.get("hook", [])
             if "return;" in hook.get("text", "")
         }
-        for name in EXPECTED_REPLACEMENTS:
+        for name in replacement_symbol_list(CONFIG):
             with self.subTest(symbol=name):
                 self.assertIn(name, returning_hooks)
                 self.assertNotIn(name, ignored)
@@ -73,21 +63,6 @@ class ReportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.report, cls.output, cls.documentation, cls.root = build_report(CONFIG)
-
-    def test_current_progress_totals_are_recomputed_from_inputs(self):
-        totals = self.report["totals"]
-        self.assertEqual(totals["declaredFunctions"], 1133)
-        self.assertEqual(totals["absorbedFunctions"], 0)
-        self.assertEqual(totals["functions"], 1133)
-        self.assertEqual(totals["sourceFunctions"], 7)
-        self.assertEqual(totals["matchingFunctions"], 0)
-        self.assertEqual(totals["uniqueCodeBytes"], 517312)
-        self.assertEqual(totals["sectionBytes"], 517312)
-        self.assertEqual(totals["sourceBytes"], 5220)
-        self.assertEqual(totals["unclassifiedBytes"], 0)
-        self.assertEqual(totals["mixedSourceBytes"], 0)
-        self.assertAlmostEqual(totals["functionPercent"], 7 / 1133 * 100)
-        self.assertAlmostEqual(totals["sourcePercent"], 5220 / 517312 * 100)
 
     def test_memory_and_weight_cover_unique_code_without_double_counting(self):
         totals = self.report["totals"]

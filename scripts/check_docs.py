@@ -63,16 +63,6 @@ PLACEHOLDER_URL_RE = re.compile(
 )
 PATCH_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
-STANDALONE_TESTS = [
-    "tests/test_aspect_overscan.cpp",
-    "tests/test_draw_distance.cpp",
-    "tests/test_viewproj_decompose.cpp",
-    "tests/test_warp_gating.cpp",
-    "tests/test_audio_oversize_guard.cpp",
-    "tests/test_savestate_roundtrip.ps1",
-    "tests/test_savestate_hotkey.ps1",
-]
-
 
 def markdown_files() -> list[Path]:
     files = []
@@ -347,15 +337,11 @@ def main() -> int:
     cmake = "\n".join(path.read_text(encoding="utf-8") for path in cmake_files)
     testing = (ROOT / "docs" / "testing.md").read_text(encoding="utf-8")
     ctest_names = re.findall(
-        r"add_test\s*\(\s*NAME\s+([A-Za-z0-9_]+)", cmake, flags=re.IGNORECASE
+        r"(?:add_test\s*\(\s*NAME\s+|aero_add_rom_test\s*\(\s*)([A-Za-z0-9_]+)", cmake, flags=re.IGNORECASE
     )
     for name in ctest_names:
         if name not in testing:
             errors.append(f"docs/testing.md does not document CTest name: {name}")
-
-    for test_path in STANDALONE_TESTS:
-        if Path(test_path).name not in testing:
-            errors.append(f"docs/testing.md does not document standalone test: {test_path}")
 
     errors.extend(check_patch_hunks())
     errors.extend(check_generated_syms(args.require_generated))
@@ -369,7 +355,6 @@ def main() -> int:
 
     print(f"Documentation check passed ({len(files)} Markdown files; no ROM required).")
     print(f"Checked {len(ctest_names)} CTest names against docs/testing.md.")
-    print(f"Checked {len(STANDALONE_TESTS)} standalone test references against docs/testing.md.")
     print(
         f"Checked {len(list((ROOT / 'patches').glob('*.patch')))} patch files for "
         "matching hunk counts."

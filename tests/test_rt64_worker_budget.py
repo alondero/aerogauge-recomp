@@ -25,6 +25,10 @@ class WorkerBudgetTests(unittest.TestCase):
             fixture = (ROOT / "tests/fixtures/rt64_worker_budget.cpp").read_text(encoding="utf-8")
             fixture = fixture.replace("@PRODUCTION_TYPES@", types)
             fixture = fixture.replace("@PRODUCTION_RESOLVER@", resolver)
+            setup = method(source, "Application::SetupResult Application::setup(")
+            first = setup.index("const ApplicationWorkerCounts")
+            last = setup.index(";", setup.index("std::make_unique<TextureCache>("))
+            fixture = fixture.replace("@PRODUCTION_SETUP@", setup[first:last + 1])
             cpp = tree / "fixture.cpp"
             cpp.write_text(fixture, encoding="utf-8")
             exe = tree / "fixture.exe"
@@ -33,17 +37,6 @@ class WorkerBudgetTests(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stderr)
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_setup_uses_resolved_counts(self):
-        with tempfile.TemporaryDirectory(prefix="aero-worker-budget-") as temporary:
-            source = patched_file(RT64, "src/hle/rt64_application.cpp", Path(temporary))
-            setup = method(source, "Application::SetupResult Application::setup(")
-            self.assertTrue("resolveApplicationWorkerCounts(threadsAvailable, appConfig)" in setup,
-                            "setup must resolve counts from the application configuration")
-            for count in ("rasterShaderThreads", "ubershaderThreads", "textureStreamThreads"):
-                self.assertTrue(f"workerCounts.{count}" in setup, f"setup must pass {count}")
-            self.assertFalse("threadsAvailable / 2U" in setup or "threadsAvailable / 4U" in setup,
-                             "setup must not keep a second copy of the automatic formulas")
 
 
 if __name__ == "__main__":

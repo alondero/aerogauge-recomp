@@ -1,10 +1,20 @@
 """Launcher manifest regression checks for the fields launchers depend on."""
 import json
 from pathlib import Path
-import re
+import shutil
+import subprocess
+import tempfile
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
+DUMPS = {
+    "USA (.z64)": "198b9e0e",
+    "USA (.v64 byte order)": "04038cb8",
+    "USA (.n64 byte order)": "1b3db347",
+    "Japan Rev A (.z64)": "f322b641",
+    "Japan Rev A (.v64 byte order)": "1a5f6c19",
+}
 
 
 def load_manifest():
@@ -16,37 +26,55 @@ class RecompLauncherManifestTests(unittest.TestCase):
     def setUpClass(cls):
         cls.manifest = load_manifest()
 
-    def test_identity_and_start_contract(self):
-        manifest = self.manifest
-        self.assertEqual(1, manifest["format"])
-        self.assertNotIn("game", manifest)
-        self.assertEqual("alondero/aerogauge-recomp", manifest["repo"])
-        self.assertIn("aerogauge_modern.exe", manifest["start"]["program"])
-        self.assertIn("aerogauge_modern", manifest["start"]["program"])
-        self.assertEqual(
-            ["--rom", "{input:game}", "--data", "{data}", "--no-update-check"],
-            manifest["start"]["args"])
+    def test_identity_and_programs(self):
+        self.assertEqual(1, self.manifest["format"])
+        self.assertNotIn("game", self.manifest)
+        self.assertEqual("alondero/aerogauge-recomp", self.manifest["repo"])
+        self.assertEqual(["aerogauge_modern.exe", "aerogauge_modern"], self.manifest["start"]["program"])
+        self.assertEqual(["--rom", "{input:game}", "--data", "{data}", "--no-update-check"],
+                         self.manifest["start"]["args"])
+
+    @unittest.skipUnless(shutil.which("g++"), "g++ needed to run the port's argument parser")
+    def test_port_understands_the_launch_arguments(self):
+        values = {"{input:game}": "my game.v64", "{data}": "launcher data"}
+        arguments = [values.get(argument, argument) for argument in self.manifest["start"]["args"]]
+        with tempfile.TemporaryDirectory(prefix="aero-manifest-") as temporary:
+            cpp = Path(temporary) / "parse.cpp"
+            cpp.write_text("""
+#include <cstdio>
+#include "aero_cli.h"
+int main(int argc, char** argv) {
+    const auto options = aero::cli::parse(argc, argv);
+    std::printf("%s|%s|%d|%s", options.rom_path.value_or("").c_str(), options.data_path.value_or("").c_str(),
+                options.no_update_check, options.error.c_str());
+}
+""", encoding="utf-8")
+            exe = cpp.with_suffix(".exe")
+            subprocess.run(["g++", "-std=c++17", "-I", str(ROOT / "src"), str(cpp), "-o", str(exe)], check=True)
+            parsed = subprocess.run([str(exe), *arguments], capture_output=True, text=True, check=True).stdout
+        self.assertEqual("my game.v64|launcher data|1|", parsed)
 
     def test_game_input_has_n64_ids_and_verified_dumps(self):
-        inputs = self.manifest["inputs"]
-        self.assertEqual(1, len(inputs))
-        game = inputs[0]
-        self.assertEqual("game", game["id"])
-        self.assertEqual("game", game["role"])
+        game, = self.manifest["inputs"]
+        self.assertEqual(("game", "game"), (game["id"], game["role"]))
         self.assertEqual(["z64", "n64", "v64"], game["formats"][0]["extensions"])
         self.assertEqual({"NAGE", "NAGJ"}, set(game["check"]["ids"]))
-        dumps = {(dump["name"], dump["crc32"]): dump for dump in game["dumps"]}
-        expected = {
-            ("USA (.z64)", "198b9e0e"),
-            ("USA (.v64 byte order)", "04038cb8"),
-            ("USA (.n64 byte order)", "1b3db347"),
-            ("Japan Rev A (.z64)", "f322b641"),
-            ("Japan Rev A (.v64 byte order)", "1a5f6c19"),
-        }
-        self.assertEqual(expected, set(dumps))
-        for dump in game["dumps"]:
-            self.assertEqual(8388608, dump["size"])
-            self.assertRegex(dump["crc32"], re.compile(r"^[0-9a-f]{8}$"))
+        self.assertEqual(DUMPS, {dump["name"]: dump["crc32"] for dump in game["dumps"]})
+        self.assertEqual({8388608}, {dump["size"] for dump in game["dumps"]})
+
+    def test_listed_dumps_match_the_supported_roms(self):
+        roms = {"USA": ROOT / "AeroGauge (USA).z64", "Japan Rev A": ROOT / "AeroGauge (Japan) (Rev A).z64"}
+        if not all(path.is_file() for path in roms.values()):
+            self.skipTest("both ROMs needed to verify the listed checksums")
+        for name, expected in DUMPS.items():
+            region, order = name.split(" (")
+            data = bytearray(roms[region].read_bytes())
+            width = {".z64)": 1, ".v64 byte order)": 2, ".n64 byte order)": 4}[order]
+            swapped = bytearray(len(data))
+            for offset in range(width):
+                swapped[offset::width] = data[width - 1 - offset::width]
+            with self.subTest(dump=name):
+                self.assertEqual(expected, f"{zlib.crc32(swapped):08x}")
 
     def test_desktop_release_packaging_includes_manifest(self):
         workflow = (ROOT / ".github" / "workflows" / "build-release.yml").read_text(encoding="utf-8")
