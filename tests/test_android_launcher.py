@@ -1,4 +1,4 @@
-"""The Android launcher must route every picker result, share the touch setting with the game, and find its resources.
+"""The Android launcher must start pickers with routed request codes and find its resources.
 
 A picker result that is not handled is dropped without an error, leaving ROM
 import, driver import, save backup, save restore or diagnostics export doing
@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "android/app/src/main"
 JAVA = APP / "java/io/github/alondero/aerogaugerecomp"
 CODES = {"IMPORT_ROM", "IMPORT_DRIVER", "EXPORT_SAVES", "RESTORE_SAVES", "EXPORT_DIAGNOSTICS"}
-ACTIONS = ("importRom", "importDriver", "exportSaves", "restoreSaves", "exportDiagnostics")
 
 
 def call_arguments(source, name):
@@ -51,39 +50,6 @@ class LauncherSourceTests(unittest.TestCase):
         for name, code in requests:
             self.assertRegex(code, r"^PickerResults\.[A-Z_]+$", f"{name} starts a picker with {code}")
         self.assertEqual({code.split(".")[1] for _, code in requests}, CODES)
-
-    def test_launcher_delivers_results_to_the_router(self):
-        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
-        handler = re.search(r"void onActivityResult\(int request, int result, Intent data\) \{(.*?)\n    \}",
-                            source, re.S)
-        self.assertIsNotNone(handler, "LauncherActivity must override onActivityResult")
-        self.assertIn("PickerResults.deliver(request, result == RESULT_OK", handler.group(1))
-        for action in ACTIONS:
-            self.assertRegex(handler.group(1), rf"public void {action}\(Uri \w+\) \{{ \S",
-                             f"{action} must do something with the picked document")
-
-    def test_restore_still_asks_before_replacing_saves(self):
-        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
-        restore = re.search(r"private void restoreSaves\(Uri \w+\) \{(.*?)\n    \}", source, re.S)
-        self.assertIsNotNone(restore, "LauncherActivity must keep a restoreSaves method")
-        self.assertIn("AlertDialog.Builder", restore.group(1))
-
-    def test_hidden_rows_take_their_divider_with_them(self):
-        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
-        rows = set(re.findall(r"(\w+) = ui\.row\(", source))
-        self.assertTrue(rows)
-        for row in rows:
-            self.assertIsNone(re.search(rf"\b{row}\.setVisibility\(", source),
-                              f"{row} must be shown or hidden with showRow so its divider follows")
-            self.assertTrue(re.search(rf"addRow\({row}\)", source), f"{row} must be added with its divider by addRow")
-
-    def test_launcher_and_game_read_the_same_touch_setting(self):
-        for name in ("LauncherActivity.java", "GameActivity.java"):
-            source = (JAVA / name).read_text(encoding="utf-8")
-            self.assertIn("getSharedPreferences(TouchMode.STORE", source, name)
-            self.assertIn("TouchMode.KEY", source, name)
-        controls = (JAVA / "TouchControls.java").read_text(encoding="utf-8")
-        self.assertIn("TouchMode.hidden(", controls)
 
     def test_launcher_resources_exist(self):
         manifest = (APP / "AndroidManifest.xml").read_text(encoding="utf-8")

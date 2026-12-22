@@ -16,7 +16,6 @@ class EventBatchTests(unittest.TestCase):
             tree = Path(temporary)
             source = patched_file(ROOT / "lib/RecompFrontend", "recompinput/src/input_events.cpp", tree)
             dispatch = method(source, "void handle_events(std::span<const SDL_Event>")
-            self.assertNotIn("SDL_PollEvent", dispatch)
             fixture = r'''
 #include <span>
 #include <vector>
@@ -69,14 +68,88 @@ int main() {
             self.assertEqual(result.returncode, 0, result.stderr)
             subprocess.run([str(exe)], check=True, timeout=10)
 
-    def test_host_collects_before_taking_the_frontend_lock(self):
+    def test_host_pumps_sdl_outside_the_lock_and_applies_a_frame_under_it(self):
         source = (ROOT / "src/main.cpp").read_text(encoding="utf-8")
-        pump = method(source, "static void update_gfx_stub(")
-        collect = pump.index("while (SDL_PollEvent(&event))")
-        lock = pump.index("aero::menu::run_input_update(")
-        dispatch = pump.index("recompinput::handle_events(events)")
-        self.assertLess(collect, lock)
-        self.assertLess(lock, dispatch)
+        fixture = r'''
+#include <atomic>
+#include <cassert>
+#include <cstdio>
+#include <deque>
+#include <string>
+#include <vector>
+#include "aero_input_cadence.h"
+#define AERO_LOG_INFO(tag, ...) std::printf(__VA_ARGS__)
+struct SDL_Event { int type; };
+static std::deque<int> pending{1, 2, 3};
+static std::vector<int> dispatched;
+static std::string frame;
+static bool locked = false;
+static std::atomic<bool> g_quit_requested, g_menu_toggle_requested, g_fullscreen_requested, g_window_close_requested;
+static void step(char name) { assert(locked); frame += name; }
+int SDL_PollEvent(SDL_Event* event) {
+    assert(!locked);
+    if (pending.empty()) return 0;
+    event->type = pending.front();
+    pending.pop_front();
+    return 1;
+}
+namespace aero_rt64 { bool enabled() { return true; } }
+namespace aero::menu {
+void update() {}
+void toggle() { step('m'); }
+void toggle_fullscreen() { step('f'); }
+template<typename Update> void run_input_update(Update update) { locked = true; update(); locked = false; }
+}
+namespace aero::gyro { void update() { step('g'); } }
+namespace recompinput {
+void handle_events(const std::vector<SDL_Event>& events) {
+    step('e');
+    for (const auto& event : events) dispatched.push_back(event.type);
+    g_menu_toggle_requested = !events.empty();
+}
+void poll_inputs() { step('p'); }
+namespace players { void restore_controllers() { assert(locked); } }
+}
+static int shutdowns = 0, quits = 0;
+static void coordinated_shutdown() { assert(!locked); ++shutdowns; }
+static void request_quit() { ++quits; }
+static void release_all_controller_handles() { assert(locked); }
+static void release_removed_controllers() { assert(locked); }
+static void close_detached_rumble_controller() { assert(locked); }
+static void refresh_menu_toggle_bindings() { assert(locked); }
+static void sample_input() { step('s'); }
+static void developer_input_tick() { assert(locked); }
+static void refresh_rumble_controller() { assert(locked); }
+static void rumble_apply() { assert(locked); }
+// PUMP
+static void run_until_frame() {
+    frame.clear();
+    while (frame.empty()) update_gfx_stub(nullptr);
+}
+int main() {
+    run_until_frame();
+    assert(dispatched == std::vector<int>({1, 2, 3}));
+    assert(frame == "empgs");
+    run_until_frame();
+    assert(dispatched.size() == 3 && frame == "epgs");
+    g_window_close_requested = true;
+    run_until_frame();
+    assert(quits == 1);
+    pending = {4};
+    g_quit_requested = true;
+    update_gfx_stub(nullptr);
+    assert(shutdowns == 1 && pending.size() == 1);
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="aero-pump-") as temporary:
+            cpp = Path(temporary) / "fixture.cpp"
+            cpp.write_text(fixture.replace("// PUMP", method(source, "static void update_gfx_stub(")), encoding="utf-8")
+            exe = cpp.with_suffix(".exe")
+            built = subprocess.run(["g++", "-std=c++20", "-I", str(ROOT / "src"), str(cpp), "-o", str(exe)],
+                                   capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

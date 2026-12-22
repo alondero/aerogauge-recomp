@@ -7,7 +7,7 @@ if ($Exe -eq "") { $Exe = Join-Path $repo "build\aerogauge_modern.exe" }
 $rom  = Join-Path $repo "AeroGauge (USA).z64"
 if (-not (Test-Path $Exe) -or (-not (Test-Path $rom))) {
     Write-Host "SKIP: needs $Exe and the ROM"
-    exit 0
+    exit 77
 }
 
 Add-Type @'
@@ -63,12 +63,12 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 500
 }
 if ($hwnd -eq [IntPtr]::Zero) {
-    Cleanup; Write-Host "SKIP: no game window appeared (headless environment?)"; exit 0
+    Cleanup; Write-Host "SKIP: no game window appeared (headless environment?)"; exit 77
 }
 Start-Sleep -Seconds 3
 
 if (-not [HotkeyTest]::ForceFocus($hwnd)) {
-    Cleanup; Write-Host "SKIP: could not acquire keyboard focus for the game window"; exit 0
+    Cleanup; Write-Host "SKIP: could not acquire keyboard focus for the game window"; exit 77
 }
 [HotkeyTest]::HoldKey(0x76, 0x41)
 

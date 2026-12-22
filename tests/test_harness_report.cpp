@@ -1,4 +1,6 @@
+#undef NDEBUG
 #include "aero_harness_report.h"
+#include "aero_replay_runtime.h"
 
 #include <cassert>
 #include <chrono>
@@ -35,7 +37,22 @@ std::filesystem::path temp_path() {
 
 }
 
-int main() {
+int failed_replay_overrides_the_requested_outcome() {
+    set_environment("AERO_INPUT_REPLAY", (temp_path().string() + ".missing"));
+    assert(!aero::replay_runtime::initialize_from_environment());
+    const auto outcome = aero::harness::finalize_outcome("max_vis", 0);
+    assert(outcome.exit_code == 2);
+    assert(outcome.reason == "invalid_replay");
+    clear_environment("AERO_INPUT_REPLAY");
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string(argv[1]) == "failed-replay")
+        return failed_replay_overrides_the_requested_outcome();
+    assert(argc == 1);
+    assert(aero::harness::finalize_outcome("max_vis", 0).exit_code == 0);
+    assert(aero::harness::finalize_outcome("max_vis", 0).reason == "max_vis");
     const auto path = temp_path();
     set_environment("AERO_HARNESS_RESULT", path.string());
     aero::harness::Snapshot snapshot;

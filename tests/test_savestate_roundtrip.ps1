@@ -4,7 +4,7 @@ $exe  = Join-Path $repo "build\aerogauge_modern.exe"
 $rom  = Join-Path $repo "AeroGauge (USA).z64"
 if (-not (Test-Path $exe) -or (-not (Test-Path $rom))) {
     Write-Host "SKIP: needs build\aerogauge_modern.exe and the ROM"
-    exit 0
+    exit 77
 }
 $tmp   = [System.IO.Path]::GetTempPath()
 $state = Join-Path $tmp "aero_test_savestate.astate"

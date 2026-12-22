@@ -36,11 +36,16 @@ nlohmann::json read_json(const std::filesystem::path& path) {
 }
 
 float published_gain = -1.0f;
+int graphics_publications = 0;
+ultramodern::renderer::GraphicsConfig published_graphics{};
 
 }
 
 namespace ultramodern::renderer {
-void set_graphics_config(const GraphicsConfig&) {}
+void set_graphics_config(const GraphicsConfig& config) {
+    published_graphics = config;
+    ++graphics_publications;
+}
 }
 
 namespace aero::audio {
@@ -67,6 +72,8 @@ int main() {
     auto cfg = aero::config::load_and_apply_graphics();
     expect(std::filesystem::exists(config_path), "first load creates graphics.json");
     expect(std::filesystem::exists(enhancements_path), "first load creates enhancements.json");
+    expect(graphics_publications == 1 && published_graphics == cfg,
+           "the startup load publishes the loaded config to the renderer");
     expect(cfg.ar_option == ultramodern::renderer::AspectRatio::Expand,
            "enhancement-oriented aspect default is preserved");
     expect(!cfg.developer_mode, "developer overlay defaults off");
@@ -104,6 +111,13 @@ int main() {
     cfg.rr_manual_value = 120;
     cfg.developer_mode = true;
     aero::config::apply_graphics(cfg);
+    expect(graphics_publications == 2 && published_graphics == cfg,
+           "graphics menu changes are published to the renderer");
+    auto deferred = cfg;
+    deferred.api_option = ultramodern::renderer::GraphicsApi::Vulkan;
+    aero::config::apply_graphics(deferred, false);
+    expect(graphics_publications == 2, "a restart-only change is not published live");
+    aero::config::apply_graphics(cfg, false);
     expect(aero::config::current_graphics().msaa_option ==
                ultramodern::renderer::Antialiasing::MSAA4X,
            "graphics menu changes update the main-thread snapshot");
@@ -186,6 +200,8 @@ int main() {
            "texture-dump menu selection persists");
 
     aero::config::load_and_apply_graphics();
+    expect(published_graphics == aero::config::current_graphics(),
+           "a reload publishes the persisted config to the renderer");
     expect(aero::config::current_graphics().wm_option ==
                ultramodern::renderer::WindowMode::Fullscreen,
            "menu selections survive a reload through graphics.json");

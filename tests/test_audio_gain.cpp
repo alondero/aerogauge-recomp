@@ -145,17 +145,31 @@ static void concurrent_changes_never_mix_gains() {
             aero::audio::set_master_gain(0.5f);
         }
     });
-    std::vector<int16_t> pcm(64, 1000);
-    for (int round = 0; round < 400; ++round) {
+    std::vector<int16_t> pcm(4096, 1000);
+    for (int round = 0; round < 2000; ++round) {
+        queued_bytes.clear();
         const size_t before = queued_bytes.size();
         callbacks.queue_samples(pcm.data(), pcm.size());
         const auto queued = queued_samples(before);
+        require(queued.size() == pcm.size(), "a gain change dropped samples");
+        require(queued[0] == 1000 || queued[0] == 500, "a buffer used a gain nobody published");
         for (int16_t sample : queued) {
-            require(sample == 1000 || sample == 500, "a buffer mixed two gain snapshots");
+            require(sample == queued[0], "a buffer mixed two gain snapshots");
         }
     }
     running.store(false, std::memory_order_relaxed);
     flipper.join();
+}
+
+static void oversize_request_is_dropped_without_reading_it() {
+    aero::audio::set_master_gain(1.0f);
+    std::vector<int16_t> pcm(1024, 1234);
+    const size_t before = queued_bytes.size();
+    callbacks.queue_samples(pcm.data(), 0xFFFF5000u / sizeof(int16_t));
+    require(queued_bytes.size() == before, "an oversize request reached the device");
+    callbacks.queue_samples(pcm.data(), pcm.size());
+    const auto queued = queued_samples(before);
+    require(queued == pcm, "a valid buffer after an oversize request was not queued");
 }
 
 static void mute_keeps_the_virtual_drain_advancing() {
@@ -191,6 +205,7 @@ int main() {
     scaling_saturates_and_never_amplifies();
     reused_guest_buffer_is_not_attenuated_twice();
     concurrent_changes_never_mix_gains();
+    oversize_request_is_dropped_without_reading_it();
 
     require(open_count == 1, "a gain change reopened the audio device");
 

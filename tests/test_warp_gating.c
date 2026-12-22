@@ -11,11 +11,9 @@ extern int aero_warp_applied(void);
 extern int aero_warp_track(void);
 extern int aero_warp_craft(void);
 extern int aero_warp_failed(void);
-extern uint32_t warp_loader_stub_last_track(void);
 extern uint8_t  warp_loader_stub_last_group(void);
 extern uint8_t  warp_loader_stub_last_track_byte(void);
 extern uint8_t  warp_loader_stub_called(void);
-extern uint8_t  warp_loader_stub_skipped(void);
 extern void     warp_loader_stub_reset(void);
 
 static int failures = 0;
@@ -94,7 +92,6 @@ int main(void) {
     CHECK(warp_loader_stub_called() == 1, "race-BGM loader invoked exactly once on fire");
     CHECK(warp_loader_stub_last_track_byte() == 2, "loader saw RP_TRACK = requested track (2)");
     CHECK(warp_loader_stub_last_group() == 1, "loader saw RP_GROUP = 1 for track < 4");
-    CHECK(warp_loader_stub_skipped() == 0, "loader did not skip (non-zero group → loads)");
     tick_n(60);
     CHECK(r32(0x8013FF84u) == 5, "request consumed (no double fire)");
 

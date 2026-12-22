@@ -2,6 +2,7 @@
 
 #include "aero_replay_runtime.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -21,7 +22,15 @@ std::string escape(const std::string& input) {
             case '\n': output += "\\n"; break;
             case '\r': output += "\\r"; break;
             case '\t': output += "\\t"; break;
-            default: output.push_back(ch); break;
+            default:
+                if (static_cast<unsigned char>(ch) < 0x20) {
+                    char encoded[7];
+                    std::snprintf(encoded, sizeof(encoded), "\\u%04x", static_cast<unsigned>(ch));
+                    output += encoded;
+                } else {
+                    output.push_back(ch);
+                }
+                break;
         }
     }
     return output;
