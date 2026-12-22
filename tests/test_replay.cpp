@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "aero_replay.h"
 
 #include <cassert>

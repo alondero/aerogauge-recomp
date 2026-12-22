@@ -8,38 +8,33 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ROM_BACKED_TESTS = {
-    "car_lod",
-    "car_lod_jp",
-    "cheats_us",
-    "cheats_jp",
-    "controller_pak_rom_filesystem",
-    "controller_pak_rom_filesystem_jp",
-    "mod_guards_jp",
-    "multiplayer_rom_input_us",
-    "multiplayer_rom_input_jp",
-    "race_intro",
-    "race_intro_jp",
-    "scene_scissor",
-    "scene_scissor_jp",
-    "vi_special_features",
-}
+ROM_BACKED_LABEL = "rom_backed"
 
 DROP_WITH_VALUE = {"-o", "-MF", "-MT", "-MQ"}
 DROP_EXACT = {"-c", "-MD", "-MMD"}
 DROP_PREFIXES = ("-o", "-MF", "-MT", "-MQ", "/Fo")
 
 
-def ctest_names(build: Path) -> set[str]:
+def ctest_inventory(build: Path) -> list[dict]:
     output = subprocess.check_output(
         ["ctest", "--test-dir", str(build), "--show-only=json-v1"],
         text=True,
     )
-    return {test["name"] for test in json.loads(output).get("tests", [])}
+    return json.loads(output).get("tests", [])
 
 
-def reject_rom_backed_tests(names: set[str], generated_output: bool) -> None:
-    unexpected = sorted(set(names) & ROM_BACKED_TESTS)
+def rom_backed_names(tests: list[dict]) -> list[str]:
+    return sorted(
+        test["name"] for test in tests
+        if any(item["name"] == "LABELS" and ROM_BACKED_LABEL in item["value"]
+               for item in test.get("properties", []))
+    )
+
+
+def reject_rom_backed_tests(tests: list[dict], generated_output: bool) -> None:
+    if not tests:
+        raise RuntimeError("the configured build registered no tests")
+    unexpected = rom_backed_names(tests)
     if unexpected and not generated_output:
         raise RuntimeError(
             "ROM-backed tests registered without generated ROM code: " + ", ".join(unexpected)
@@ -108,7 +103,7 @@ def main() -> int:
         return 2
     build = Path(sys.argv[1])
     reject_rom_backed_tests(
-        ctest_names(build),
+        ctest_inventory(build),
         generated_output=(ROOT / "RecompiledFuncs").is_dir(),
     )
     arguments, _ = compile_command(build, "src/main.cpp")

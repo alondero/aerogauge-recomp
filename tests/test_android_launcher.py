@@ -1,4 +1,4 @@
-"""The Android launcher must route every picker result, share the touch setting with the game, and find its resources.
+"""The Android launcher must start pickers with routed request codes and find its resources.
 
 A picker result that is not handled is dropped without an error, leaving ROM
 import, driver import, save backup, save restore or diagnostics export doing
@@ -13,11 +13,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.patched_source import method
+
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "android/app/src/main"
 JAVA = APP / "java/io/github/alondero/aerogaugerecomp"
 CODES = {"IMPORT_ROM", "IMPORT_DRIVER", "EXPORT_SAVES", "RESTORE_SAVES", "EXPORT_DIAGNOSTICS"}
-ACTIONS = ("importRom", "importDriver", "exportSaves", "restoreSaves", "exportDiagnostics")
+
+
+LAUNCHER_METHODS = (
+    "private boolean hasRom(", "private void addRow(", "private static void showRow(", "private void refresh(",
+    "private void showTouchControls(", "private void work(", "@Override protected void onActivityResult(",
+    "private void importRom(", "private void exportSaves(", "private void restoreSaves(",
+    "private void exportDiagnostics(",
+)
 
 
 def call_arguments(source, name):
@@ -52,39 +61,6 @@ class LauncherSourceTests(unittest.TestCase):
             self.assertRegex(code, r"^PickerResults\.[A-Z_]+$", f"{name} starts a picker with {code}")
         self.assertEqual({code.split(".")[1] for _, code in requests}, CODES)
 
-    def test_launcher_delivers_results_to_the_router(self):
-        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
-        handler = re.search(r"void onActivityResult\(int request, int result, Intent data\) \{(.*?)\n    \}",
-                            source, re.S)
-        self.assertIsNotNone(handler, "LauncherActivity must override onActivityResult")
-        self.assertIn("PickerResults.deliver(request, result == RESULT_OK", handler.group(1))
-        for action in ACTIONS:
-            self.assertRegex(handler.group(1), rf"public void {action}\(Uri \w+\) \{{ \S",
-                             f"{action} must do something with the picked document")
-
-    def test_restore_still_asks_before_replacing_saves(self):
-        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
-        restore = re.search(r"private void restoreSaves\(Uri \w+\) \{(.*?)\n    \}", source, re.S)
-        self.assertIsNotNone(restore, "LauncherActivity must keep a restoreSaves method")
-        self.assertIn("AlertDialog.Builder", restore.group(1))
-
-    def test_hidden_rows_take_their_divider_with_them(self):
-        source = (JAVA / "LauncherActivity.java").read_text(encoding="utf-8")
-        rows = set(re.findall(r"(\w+) = ui\.row\(", source))
-        self.assertTrue(rows)
-        for row in rows:
-            self.assertIsNone(re.search(rf"\b{row}\.setVisibility\(", source),
-                              f"{row} must be shown or hidden with showRow so its divider follows")
-            self.assertTrue(re.search(rf"addRow\({row}\)", source), f"{row} must be added with its divider by addRow")
-
-    def test_launcher_and_game_read_the_same_touch_setting(self):
-        for name in ("LauncherActivity.java", "GameActivity.java"):
-            source = (JAVA / name).read_text(encoding="utf-8")
-            self.assertIn("getSharedPreferences(TouchMode.STORE", source, name)
-            self.assertIn("TouchMode.KEY", source, name)
-        controls = (JAVA / "TouchControls.java").read_text(encoding="utf-8")
-        self.assertIn("TouchMode.hidden(", controls)
-
     def test_launcher_resources_exist(self):
         manifest = (APP / "AndroidManifest.xml").read_text(encoding="utf-8")
         launcher = re.search(r'<activity android:name="\.LauncherActivity"[^>]*>', manifest)
@@ -107,16 +83,38 @@ class LauncherSourceTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK not installed")
 class HostJvmTests(unittest.TestCase):
-    def run_java(self, sources, main):
+    def run_java(self, sources, main, *arguments):
         with tempfile.TemporaryDirectory() as out:
-            subprocess.run(["javac", "-d", out, *map(str, sources)], check=True)
-            result = subprocess.run(["java", "-cp", out, "io.github.alondero.aerogaugerecomp." + main],
+            subprocess.run(["javac", "-encoding", "UTF-8", "-d", out, *map(str, sources)], check=True)
+            result = subprocess.run(["java", "-cp", out, "io.github.alondero.aerogaugerecomp." + main, *arguments],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("OK", result.stdout)
 
     def test_each_picker_result_reaches_its_action(self):
         self.run_java([JAVA / "PickerResults.java", ROOT / "tests/android/PickerResultsTest.java"], "PickerResultsTest")
+
+    def test_launcher_acts_on_results_confirms_restore_and_shares_settings(self):
+        launcher, game, controls = (
+            (JAVA / name).read_text(encoding="utf-8")
+            for name in ("LauncherActivity.java", "GameActivity.java", "TouchControls.java"))
+        choice = "touchChoices[i].setOnClickListener("
+        listener = choice + call_arguments(launcher, "touchChoices[i].setOnClickListener")[0] + ");"
+        game_arguments, = call_arguments(game, "new TouchControls")
+        source = (ROOT / "tests/android/LauncherActivityTest.java").read_text(encoding="utf-8")
+        for marker, text in (
+            ("@LAUNCHER_METHODS@", "\n".join(method(launcher, name) for name in LAUNCHER_METHODS)),
+            ("@TOUCH_CHOICE@", listener),
+            ("@TOUCH_METHODS@", method(controls, "void setControllerConnected(")),
+            ("@GAME_TOUCH_ARGUMENTS@", game_arguments),
+        ):
+            source = source.replace(marker, text)
+        with tempfile.TemporaryDirectory(prefix="aero-launcher-") as temporary:
+            test = Path(temporary) / "LauncherActivityTest.java"
+            test.write_text(source, encoding="utf-8")
+            files = Path(temporary) / "files"
+            files.mkdir()
+            self.run_java([JAVA / "PickerResults.java", JAVA / "TouchMode.java", test], "LauncherActivityTest", str(files))
 
     def test_touch_modes(self):
         self.run_java([JAVA / "TouchMode.java", ROOT / "tests/android/TouchModeTest.java"], "TouchModeTest")

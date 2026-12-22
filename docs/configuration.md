@@ -88,22 +88,33 @@ wrong-sized, unsupported or corrupted ROM cannot start the game. Cached imports
 can be removed while the app is closed to repeat first-run setup; ordinary
 game saves remain in the separate `saves` subfolder.
 
-## Rendering presets
+## Graphics quality
 
-Graphics offers a Low power rendering preset. It stages `res_option=Original`,
-`ds_option=1`, `msaa_option=None`, `rr_option=Original`, and `hpfb_option=Off`
-through the existing Apply/Discard flow. Default stages the platform's shipped
-rendering defaults, with MSAA disabled if the renderer cannot support it.
-The picker returns to Choose preset after filling the individual options, so
-the same preset can be selected again after an edit. It is a starting point;
-subsequent individual edits remain available.
-Only the actual graphics settings are saved, so there is no extra preset key
-in graphics.json. Window size, fullscreen, aspect, textures, enhancements and
-developer mode are preserved.
+**Graphics quality** and **Track visibility** each stage several graphics.json
+values through the page's Apply/Discard flow. Neither is saved under its own
+key; the menu works out the current choice from the values below and shows
+Custom when they match no choice.
 
-Full course geometry remains a separate enhancement. On constrained hardware,
-disable it and reduce Draw distance to 1 to use the original visibility and
-far clipping. Low power does not change the game's simulation cadence.
+| Graphics quality | res_option | ds_option | msaa_option | hpfb_option | force_full_lod | Track visibility |
+| --- | --- | --- | --- | --- | --- | --- |
+| Low | Original | 1 | None | Off | false | Original |
+| Standard | Shipped default | Shipped default | Shipped default | Shipped default | false | Whole circuit |
+| High | Shipped default | Shipped default | MSAA4X | Shipped default | true | Whole circuit |
+
+Anti-aliasing is lowered to the best level the renderer supports. Low also sets
+`rr_option=Original`. Standard and High change the frame rate only if it was
+Original, to the shipped default. Frame rate does not affect which choice the
+menu shows. Window, aspect ratio, HUD, and troubleshooting settings are untouched.
+
+| Track visibility | full_track | draw_distance_scale |
+| --- | --- | --- |
+| Original | false | 1 |
+| Extended | false | 100 |
+| Whole circuit | true | 100 |
+
+A scale of 0 or anything from 100 up counts as 100 when the menu picks a label.
+Other combinations show Custom and are kept until the player picks a choice.
+Neither option changes the game's simulation cadence.
 
 ## graphics.json
 
@@ -128,8 +139,8 @@ The normal file contains the following keys. Enum values are case-sensitive.
 | texture_dump | directory or empty string | empty | RT64 texture dump destination |
 | widescreen_fog_match | true or false | true | 3P/4P fog matching enhancement |
 | widescreen_sky_match | true or false | true | 3P/4P sky matching enhancement |
-| draw_distance_scale | 0, or a number from 1 to 10000 | 100 | Far-plane multiplier |
-| full_track | true or false | true | Register all course geometry |
+| draw_distance_scale | 0, or a number from 1 to 10000 | 100 | Far-plane multiplier; the menu sets it through Track visibility |
+| full_track | true or false | true | Register all course geometry; the menu sets it through Track visibility |
 | force_full_lod | true or false | false | Maximum car model detail and no car distance cutoff |
 
 The current settings menu exposes the common graphics settings on the supported
@@ -144,10 +155,11 @@ The draw-distance scale has two special values:
 - 1 is the original game's far plane.
 - 0 means no finite far-plane clip.
 
-**Force Full LOD** is on the Graphics page and follows Apply/Discard. It keeps
-cars at their near-detail model and removes the separate 750-unit car cutoff.
-Near-camera and viewing-angle culling remain active. The projection still uses
-the Draw distance setting; use extended or unlimited distance for distant cars.
+**Full detail on distant craft** is an advanced Graphics option, saved as
+`force_full_lod`, and follows Apply/Discard. It keeps cars at their near-detail
+model and removes the separate 750-unit car cutoff. Near-camera and viewing-angle
+culling remain active. Track visibility still sets the far clipping distance;
+use Extended or Whole circuit to see distant cars.
 This option does not change course geometry or texture mipmapping.
 `AERO_FORCE_FULL_LOD=1` or `0` overrides the saved value for a run and disables
 the menu control. More detailed distant cars can cost performance.
@@ -187,7 +199,9 @@ Each rumble object contains:
 | turbo_enabled | true or false | true | Enables active Turbo feedback |
 | turbo_strength | integer 0 to 100 | 100 | Turbo percentage, multiplied by overall strength |
 
-Use Settings > Rumble to edit these live. Missing or invalid fields keep their
+Use Settings > Rumble & Motion to edit these live. The collision and Turbo
+sliders are under Show advanced settings. At 0% they store the matching
+`_enabled` field as false and keep the last strength. Missing or invalid fields keep their
 defaults; integer percentages outside the range are clamped. Settings belong
 to the player slot, so changing a controller or profile keeps the preferences.
 AERO_RUMBLE=0 and AERO_RUMBLE_TURBO=0 are global launch gates that retain the
@@ -199,7 +213,7 @@ only adds the input path described in the [README](../README.md).
 Each gyro object contains `enabled` (boolean, default false), `sensitivity`
 (number 0.25 to 4, default 1), and `dead_zone` (degrees 0 to 5, default 2).
 Missing or invalid keys use defaults; finite out-of-range numbers are clamped.
-Settings > Motion saves these preferences independently of Easy Turbo.
+Settings > Rumble & Motion saves these preferences independently of Easy Turbo.
 Calibration and sensor identity are never saved. See
 [gyro steering](controllers.md#optional-gyro-steering) for calibration,
 supported sensor paths, lifecycle behavior, and manual-input priority.

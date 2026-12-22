@@ -1,81 +1,131 @@
+#undef NDEBUG
+#include <array>
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
-#include "../src/aero_draw_distance.h"
+#include "recomp.h"
 
-static int failures = 0;
-#define CHECK(cond, msg)                                                                 \
-    do {                                                                                 \
-        if (!(cond)) {                                                                   \
-            std::fprintf(stderr, "FAIL: %s (%s)\n", msg, #cond);                         \
-            ++failures;                                                                  \
-        }                                                                                \
-    } while (0)
+static float draw_distance = 1.0f;
+namespace aero::config {
+float draw_distance_scale() { return draw_distance; }
+}
+extern "C" void guPerspectiveF(uint8_t* rdram, recomp_context* ctx);
 
-static bool nearf(float a, float b, float tol) { return std::fabs(a - b) <= tol; }
+namespace {
+alignas(8) std::array<uint8_t, 0x10000> ram;
+constexpr uint32_t kMatrix = 0x80001000u;
+constexpr uint32_t kPerspNorm = 0x80002000u;
+constexpr uint32_t kStack = 0x80003000u;
+constexpr float kFovy = 55.0f, kAspect = 4.0f / 3.0f, kNear = 5.0f, kFar = 500.0f;
 
-static const float kFovy = 55.0f, kAspect = 4.0f / 3.0f, kNear = 5.0f, kFar = 500.0f,
-                   kScale = 3.0f;
+gpr address(uint32_t a) { return static_cast<int32_t>(a); }
+uint32_t bits(float value) {
+    uint32_t out;
+    std::memcpy(&out, &value, sizeof(out));
+    return out;
+}
+void put_float(uint32_t a, float value) {
+    uint8_t* rdram = ram.data();
+    MEM_W(0, address(a)) = static_cast<int32_t>(bits(value));
+}
 
-static float eye_distance_at_ndc(const float mf[4][4], float ndc) {
-    return (ndc * mf[3][3] - mf[3][2]) / (ndc * mf[2][3] - mf[2][2]);
+struct Projection {
+    float m[4][4];
+    uint16_t persp_norm;
+
+    float ndc_depth(float distance) const {
+        return (-distance * m[2][2] + m[3][2]) / (-distance * m[2][3] + m[3][3]);
+    }
+    float ndc_y(float y, float distance) const {
+        return y * m[1][1] / (-distance * m[2][3] + m[3][3]);
+    }
+    float ndc_x(float x, float distance) const {
+        return x * m[0][0] / (-distance * m[2][3] + m[3][3]);
+    }
+};
+
+Projection project(float near_plane, float far_plane, float scale, bool with_norm = true) {
+    ram.fill(0xAA);
+    recomp_context ctx{};
+    ctx.r4 = address(kMatrix);
+    ctx.r5 = with_norm ? address(kPerspNorm) : 0;
+    ctx.r6 = static_cast<int32_t>(bits(kFovy));
+    ctx.r7 = static_cast<int32_t>(bits(kAspect));
+    ctx.r29 = address(kStack);
+    put_float(kStack + 0x10, near_plane);
+    put_float(kStack + 0x14, far_plane);
+    put_float(kStack + 0x18, scale);
+    uint8_t* rdram = ram.data();
+    guPerspectiveF(rdram, &ctx);
+
+    Projection out{};
+    for (int i = 0; i < 16; ++i) {
+        const uint32_t raw = static_cast<uint32_t>(MEM_W(i * 4, address(kMatrix)));
+        std::memcpy(&out.m[i / 4][i % 4], &raw, sizeof(raw));
+    }
+    assert(static_cast<uint32_t>(MEM_W(-4, address(kMatrix))) == 0xAAAAAAAAu);
+    assert(static_cast<uint32_t>(MEM_W(64, address(kMatrix))) == 0xAAAAAAAAu);
+    out.persp_norm = MEM_HU(0, address(kPerspNorm));
+    assert(MEM_HU(2, address(kPerspNorm)) == 0xAAAA);
+    return out;
+}
+
+bool near_to(float a, float b, float tolerance) { return std::fabs(a - b) <= tolerance; }
+
+void test_original_distance_projects_the_requested_frustum() {
+    draw_distance = 1.0f;
+    for (float scale : {1.0f, 3.0f}) {
+        const auto p = project(kNear, kFar, scale);
+        assert(near_to(p.ndc_depth(kNear), -1.0f, 1e-4f));
+        assert(near_to(p.ndc_depth(kFar), 1.0f, 1e-4f));
+        const float half_height = 100.0f * 0.52056705f;
+        assert(near_to(p.ndc_y(half_height, 100.0f), 1.0f, 1e-4f));
+        assert(near_to(p.ndc_x(half_height * kAspect, 100.0f), 1.0f, 1e-4f));
+        assert(p.persp_norm == 259);
+        assert(near_to(p.m[2][3], -scale, 1e-6f));
+    }
+}
+
+void test_extended_distance_moves_only_the_far_plane() {
+    draw_distance = 1.0f;
+    const auto original = project(kNear, kFar, 1.0f);
+    draw_distance = 100.0f;
+    const auto extended = project(kNear, kFar, 1.0f);
+    assert(near_to(extended.ndc_depth(kNear), -1.0f, 1e-4f));
+    assert(extended.ndc_depth(kFar) < 0.99f);
+    assert(extended.ndc_depth(40000.0f) < 1.0f);
+    assert(extended.ndc_depth(60000.0f) > 1.0f);
+    assert(extended.ndc_x(30.0f, 100.0f) == original.ndc_x(30.0f, 100.0f));
+    assert(extended.ndc_y(30.0f, 100.0f) == original.ndc_y(30.0f, 100.0f));
+    assert(extended.persp_norm == original.persp_norm);
+}
+
+void test_unlimited_distance_never_reaches_the_far_plane() {
+    draw_distance = 0.0f;
+    const auto p = project(kNear, kFar, 1.0f);
+    assert(near_to(p.ndc_depth(kNear), -1.0f, 1e-4f));
+    assert(p.ndc_depth(60000.0f) < 1.0f);
+    assert(p.persp_norm == 259);
+}
+
+void test_degenerate_planes_and_missing_norm_pointer() {
+    draw_distance = 100.0f;
+    const auto extended = project(kNear, 0.0f, 1.0f);
+    draw_distance = 1.0f;
+    const auto original = project(kNear, 0.0f, 1.0f);
+    assert(std::memcmp(extended.m, original.m, sizeof(original.m)) == 0);
+    assert(project(0.5f, 1.0f, 1.0f).persp_norm == 0xFFFF);
+    assert(project(kNear, kFar, 1.0f, false).persp_norm == 0xAAAA);
+}
 }
 
 int main() {
-    float mf[4][4];
-    uint16_t pn = 0;
-    aero_gu_perspective_f(mf, &pn, kFovy, kAspect, kNear, kFar, kScale, 1.0f);
-
-    const float cot = std::cos(27.5f * 3.14159265f / 180.0f) /
-                      std::sin(27.5f * 3.14159265f / 180.0f);
-    CHECK(nearf(mf[0][0], cot / kAspect * kScale, 1e-4f), "m00 = cot/aspect*scale");
-    CHECK(nearf(mf[1][1], cot * kScale, 1e-4f), "m11 = cot*scale");
-    CHECK(nearf(mf[2][2], (kNear + kFar) / (kNear - kFar) * kScale, 1e-5f),
-          "m22 = (n+f)/(n-f)*scale = -3.0606...");
-    CHECK(nearf(mf[3][2], 2.0f * kNear * kFar / (kNear - kFar) * kScale, 1e-3f),
-          "m32 = 2nf/(n-f)*scale = -30.303...");
-    CHECK(mf[2][3] == -1.0f * kScale, "m23 = -scale");
-    CHECK(mf[3][3] == 0.0f, "m33 = 0");
-    CHECK(mf[0][1] == 0.0f && mf[1][0] == 0.0f && mf[3][0] == 0.0f && mf[3][1] == 0.0f,
-          "off-diagonal zeros");
-    CHECK(pn == (uint16_t)(131072.0 / 505.0), "perspNorm = 131072/(n+f) = 259");
-
-    float mx[4][4];
-    uint16_t pnx = 0;
-    aero_gu_perspective_f(mx, &pnx, kFovy, kAspect, kNear, kFar, kScale, 100.0f);
-    CHECK(mx[0][0] == mf[0][0] && mx[1][1] == mf[1][1] && mx[2][3] == mf[2][3],
-          "fov terms unchanged by far_scale");
-    CHECK(nearf(mx[2][2], (5.0f + 50000.0f) / (5.0f - 50000.0f) * kScale, 1e-4f),
-          "m22 -> -3.0006 with far*100");
-    CHECK(nearf(mx[3][2], 2.0f * 5.0f * 50000.0f / (5.0f - 50000.0f) * kScale, 1e-2f),
-          "m32 -> -30.006 with far*100");
-    CHECK(std::fabs(mx[2][2]) < 32768.0f && std::fabs(mx[3][2]) < 32768.0f,
-          "z terms stay inside s15.16 (guMtxF2L follows)");
-    CHECK(pnx == pn, "perspNorm computed from ORIGINAL far (RSP numbers unchanged)");
-
-    CHECK(nearf(eye_distance_at_ndc(mf, 1.0f), kFar, 1.0f),
-          "original matrix: the pop wall is the 500-unit far plane");
-    const float fog_start = eye_distance_at_ndc(mx, 0.99f);
-    const float fog_full = eye_distance_at_ndc(mx, 1.0f);
-    CHECK(fog_start > kFar && fog_start < 1500.0f,
-          "extended matrix: fog fade starts beyond the ORIGINAL far plane");
-    CHECK(fog_full > 45000.0f, "full fog only at the new far plane (invisible pop)");
-
-    float md[4][4];
-    uint16_t pnd = 0;
-    aero_gu_perspective_f(md, &pnd, kFovy, kAspect, 5.0f, 0.0f, kScale, 100.0f);
-    CHECK(nearf(md[2][2], (5.0f + 0.0f) / (5.0f - 0.0f) * kScale, 1e-5f),
-          "far<=near left untouched");
-
-    float mi[4][4];
-    uint16_t pni = 0;
-    aero_gu_perspective_f(mi, &pni, kFovy, kAspect, kNear, kFar, kScale, 0.0f);
-    CHECK(nearf(mi[2][2], -1.0f * kScale, 1e-6f), "infinite: m22 = -scale");
-    CHECK(nearf(mi[3][2], -2.0f * kNear * kScale, 1e-5f), "infinite: m32 = -2*n*scale");
-    CHECK(mi[0][0] == mf[0][0] && mi[1][1] == mf[1][1] && mi[2][3] == mf[2][3],
-          "infinite: fov terms unchanged (the matrix still has a valid projection)");
-
-    if (failures == 0) std::puts("PASS test_draw_distance");
-    return failures == 0 ? 0 : 1;
+    test_original_distance_projects_the_requested_frustum();
+    test_extended_distance_moves_only_the_far_plane();
+    test_unlimited_distance_never_reaches_the_far_plane();
+    test_degenerate_planes_and_missing_norm_pointer();
+    std::puts("PASS test_draw_distance");
 }

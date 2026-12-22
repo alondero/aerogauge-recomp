@@ -382,7 +382,7 @@ on every path, with two additional calls at `car+0x6C0` and
 `car+0x778` for craft 3. Rev A follows the same contract with the
 12-byte render-block shift and helpers at `0x80026130` and `0x8002152C`.
 
-**Force Full LOD** skips the 750-unit cutoff and distance detail selection
+**Full detail on distant craft** skips the 750-unit cutoff and distance detail selection
 while retaining near and angular rejection. Model rebuild and animation share
 the same near/distant selection. The model checks the installed root mesh
 against that selection so a toggle or save-state restore can correct stale

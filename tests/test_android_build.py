@@ -1,62 +1,97 @@
-"""Android dry-run versions must remain valid Gradle inputs."""
+"""Release publication rules, the dry-run version, and the packaged Android asset layout."""
+import os
 import re
 from pathlib import Path
-import unittest
-import tempfile
+import shutil
+import subprocess
 import sys
+import tempfile
+import textwrap
+import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import build_android as android
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class DryRunVersionTests(unittest.TestCase):
-    def test_workflow_dry_run_has_positive_android_version_code(self):
-        workflow = (ROOT / ".github/workflows/build-release.yml").read_text(encoding="utf-8")
-        match = re.search(r"format\('([^']*-dryrun-\{0\})', github\.sha\)", workflow)
-        self.assertIsNotNone(match, "Android dry-run version must identify the dispatched commit")
-        version = match.group(1).format("a" * 40)
-        parts = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?", version)
-        self.assertIsNotNone(parts, "Dry-run version must satisfy Gradle's semantic version parser")
-        major, minor, patch = map(int, parts.groups())
-        version_code = major * 1_000_000 + minor * 1_000 + patch
-        self.assertGreater(version_code, 0, f"Invalid Android versionCode for {version}")
+PUBLISH = "if: ${{ (inputs.publish == true || inputs.publish == 'true') }}"
+DRY_RUN = "if: ${{ !(inputs.publish == true || inputs.publish == 'true') }}"
+SIGNING = "secrets.ANDROID_KEY"
 
 
-def workflow_step(workflow: str, name: str) -> str:
-    match = re.search(
-        rf"^      - name: {re.escape(name)}\n(?P<body>.*?)(?=^      - name: |^  [A-Za-z0-9_-]+:|\Z)",
-        workflow,
-        re.MULTILINE | re.DOTALL,
-    )
-    if match is None:
-        raise AssertionError(f"workflow step not found: {name}")
-    return match.group("body")
+def read_workflow():
+    return (ROOT / ".github/workflows/build-release.yml").read_text(encoding="utf-8")
+
+
+def workflow_steps(workflow):
+    """Every step as (job, name, body); names repeat between jobs."""
+    steps = []
+    jobs = re.split(r"^  ([A-Za-z0-9_-]+):\n", workflow[workflow.index("\njobs:\n"):], flags=re.MULTILINE)
+    for job, text in zip(jobs[1::2], jobs[2::2]):
+        for body in re.split(r"^      - ", text, flags=re.MULTILINE)[1:]:
+            name = re.search(r"^(?:        )?name: (.+)$", body, re.MULTILINE)
+            steps.append((job, name.group(1) if name else body.splitlines()[0], body))
+    return steps
+
+
+class WorkflowStepTests(unittest.TestCase):
+    def test_every_step_is_parsed_once_with_its_job(self):
+        workflow = read_workflow()
+        steps = workflow_steps(workflow)
+        self.assertEqual(len(steps), len(re.findall(r"^      - ", workflow, re.MULTILINE)))
+        self.assertEqual(len({(job, name) for job, name, _ in steps}), len(steps))
+        self.assertGreater(len(steps), len({name for _, name, _ in steps}))
 
 
 class PublishWorkflowTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.workflow = (ROOT / ".github/workflows/build-release.yml").read_text(encoding="utf-8")
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "POSIX bash needed to run the workflow step")
+    def test_publication_without_a_tag_stops_the_release(self):
+        step, = [body for _, name, body in workflow_steps(read_workflow())
+                 if name == "Require a tag for publication"]
+        script = textwrap.dedent(step.split("run: |\n", 1)[1])
+        for publish, tag, allowed in (("true", "", False), ("true", "v1.2.3", True),
+                                      ("false", "", True), ("false", "v1.2.3", True)):
+            with self.subTest(publish=publish, tag=tag):
+                result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True,
+                                        env={**os.environ, "PUBLISH": publish, "RELEASE_TAG": tag})
+                self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
 
-    def test_publish_requires_an_explicit_tag(self):
-        step = workflow_step(self.workflow, "Require a tag for publication")
-        self.assertIn('if [ "$PUBLISH" = true ] && [ -z "$RELEASE_TAG" ]; then', step)
-        self.assertIn("A release tag is required when publish is true", step)
+    def test_release_signing_secrets_are_publish_only(self):
+        workflow = read_workflow()
+        signing = [step for step in workflow_steps(workflow) if SIGNING in step[2]]
+        self.assertTrue(signing)
+        self.assertEqual(sum(body.count(SIGNING) for _, _, body in signing), workflow.count(SIGNING),
+                         "signing secrets must not be exposed outside a step")
+        for job, name, body in signing:
+            with self.subTest(job=job, step=name):
+                self.assertIn(PUBLISH, body)
 
-    def test_release_signing_and_build_are_publish_only(self):
-        publish = "if: ${{ (inputs.publish == true || inputs.publish == 'true') }}"
-        for name in ("Check Android signing configuration", "Build release-signed APK"):
-            with self.subTest(name=name):
-                self.assertIn(publish, workflow_step(self.workflow, name))
+    def test_only_publication_builds_a_release_signed_apk(self):
+        builds = {True: 0, False: 0}
+        for job, name, body in workflow_steps(read_workflow()):
+            for command in re.findall(r"build_android\.py(.*)", body):
+                release = "--release" in command
+                builds[release] += 1
+                with self.subTest(job=job, step=name):
+                    self.assertIn(PUBLISH if release else DRY_RUN, body)
+        self.assertEqual(builds, {True: 1, False: 1})
 
-    def test_dry_run_uses_debug_signing_without_release_credentials(self):
-        dry_run = "if: ${{ !(inputs.publish == true || inputs.publish == 'true') }}"
-        step = workflow_step(self.workflow, "Build debug APK for dry run")
-        self.assertIn(dry_run, step)
-        self.assertIn("run: python3 scripts/build_android.py", step)
-        self.assertNotIn("--release", step)
-        self.assertNotIn("ANDROID_KEYSTORE_BASE64", step)
+
+class DryRunVersionTests(unittest.TestCase):
+    def test_gradle_accepts_the_dry_run_version_with_a_positive_code(self):
+        gradle = (ROOT / "android/app/build.gradle").read_text(encoding="utf-8")
+        pattern = re.search(r"releaseVersion =~ /(.+)/$", gradle, re.MULTILINE).group(1)
+        code = re.search(r"^\s*versionCode (.+)$", gradle, re.MULTILINE).group(1)
+        self.assertRegex(code, r"^[\sparts\[\]0-9*+]+$")
+        formats = re.findall(r"AERO_VERSION: .*\|\| format\('([^']+)', github\.sha\)", read_workflow())
+        self.assertEqual(len(formats), 3)
+        for template in formats:
+            version = template.format("a" * 40)
+            with self.subTest(version=version):
+                match = re.fullmatch(pattern, version)
+                self.assertIsNotNone(match, "Gradle rejects the dry-run version")
+                parts = [int(part) for part in match.groups()]
+                self.assertGreater(eval(code, {"__builtins__": {}}, {"parts": parts}), 0)
 
 
 class AssetLayoutTests(unittest.TestCase):

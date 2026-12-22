@@ -10,6 +10,7 @@ input_replay_playback
 input_replay_stay
 input_replay_delay
 harness_report
+harness_report_failed_replay
 startup_mode
 rom_startup
 launcher_cli

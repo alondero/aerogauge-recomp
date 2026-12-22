@@ -32,9 +32,9 @@ The left touch stick steers and navigates game menus. A confirms/accelerates,
 B cancels/brakes, Z drifts, and Start pauses/advances. L, R and the four C
 buttons are also available. Multiple fingers can steer, accelerate and drift
 together. Connect a Bluetooth or USB gamepad to use the desktop mappings.
-Optional tilt steering is available in Settings > Motion when SDL exposes both
-device motion sensors. Enable Player 1 gyro steering, hold the device raised
-like a steering wheel, then select Calibrate / recenter and hold still for half
+Optional tilt steering is available in Settings > Rumble & Motion when SDL exposes both
+device motion sensors. Turn on Player 1's Tilt steering, hold the device raised
+like a steering wheel, then select Steering centre > Set centre and hold still for half
 a second. Recalibrate after rotating the display or background/resume. Touch
 steering still takes priority. See [gyro steering](controllers.md#optional-gyro-steering)
 for sensitivity, dead zone, controller sources, and fallback behavior.
@@ -211,7 +211,7 @@ shutdown is confined to a separate
 Automatic resolution now respects an 80 million pixel/second budget that
 accounts for aspect ratio and presentation rate, plus the narrow Adreno 615
 system-driver limit. This affects Auto only. Select a manual scale to override
-the budget, or use Low power for native-resolution rendering without MSAA or
+the budget, or use Low graphics quality for native-resolution rendering without MSAA or
 interpolated presentation. The inherited budget has not been tuned from an
 AeroGauge device measurement.
 

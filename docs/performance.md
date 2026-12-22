@@ -8,7 +8,7 @@ entry. GPU-bound and CPU-bound systems can need different priorities.
 
 | Rank | Opportunity | Important work and expected benefit | Status |
 | --- | --- | --- | --- |
-| 1 | Reduce rendering cost with a Low power preset | Stage native resolution, no MSAA, original presentation rate and standard colour precision; preserve Apply/Discard and unrelated settings. Reduces pixel work, interpolation and framebuffer storage. | Implemented; Graphics > Rendering preset |
+| 1 | Reduce rendering cost with a Low graphics quality choice | Stage native resolution, no MSAA, original presentation rate and standard colour precision; preserve Apply/Discard and unrelated settings. Reduces pixel work, interpolation and framebuffer storage. | Implemented; Graphics > Graphics quality > Low |
 | 2 | Avoid redundant host input work | Limit the SDL bridge to 250 Hz instead of repeating profile lookup, event handling, controller maintenance and rumble every millisecond. Bound polling delay and avoid catch-up bursts. | Implemented; input_cadence regression |
 | 3 | Bypass unchanged HUD processing | At effective 4:3, skip matrix scanning and the retag pass's scratch copy, rewrite and inserted commands. Re-evaluate live aspect each frame. | Implemented; hud_messages regression |
 | 4 | Cull full-course geometry conservatively | Use verified visibility or conservative bounds between the original three zones and all-course submission; preserve scenery and transparent order in both regions and split screen. | [Issue #80](https://github.com/alondero/aerogauge-recomp/issues/80) |
@@ -72,6 +72,8 @@ or every track. GPU time, FPS, power and physical input latency were not measure
 The rendering preset trades visual quality and interpolated presentation for
 lower workload. Full-course geometry stayed enabled and draw distance remained
 100 in all scenarios, so those enhancements did not cause the difference.
+The menu's Low graphics quality now also sets Track visibility to Original;
+that extra reduction is not part of these measurements.
 
 ## Reproducing and extending the measurements
 

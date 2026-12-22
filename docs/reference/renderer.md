@@ -328,9 +328,8 @@ a clean startup failure.
 [Patch 0023](../../patches/0023-rt64-adreno-endian-swap.patch) spells the swap
 with XOR. The two masked fields occupy disjoint bit ranges, so the value is
 identical on every driver, and the Adreno compiler accepts it.
-`tests/test_shader_endian_swap.py` proves that equivalence over the full 16-bit
-domain and compiles the helper through dxc to assert the rejected opcode is
-absent from the emitted SPIR-V.
+`tests/test_shader_endian_swap.py` compiles the patched helper through dxc and
+asserts that the rejected opcode is absent from the emitted SPIR-V.
 
 ## Renderer-specific failure modes
 

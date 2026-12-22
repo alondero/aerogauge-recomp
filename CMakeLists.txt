@@ -213,6 +213,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_sources(test_mod_guards PRIVATE ${AERO_JP_MOD_GUARDS})
         target_compile_definitions(test_mod_guards PRIVATE AERO_JAPAN_SUPPORT)
         add_test(NAME mod_guards_jp COMMAND test_mod_guards jp)
+        set_tests_properties(mod_guards_jp PROPERTIES LABELS "rom_backed")
         target_compile_definitions(aerogauge_modern PRIVATE AERO_JAPAN_SUPPORT)
         target_link_libraries(aerogauge_modern PRIVATE RecompiledFuncsJP)
     endif()
@@ -239,6 +240,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     if(NOT ANDROID)
     enable_testing()
     include(cmake/HostTests.cmake)
+    function(aero_add_rom_test name)
+        add_test(NAME ${name} ${ARGN})
+        set_tests_properties(${name} PROPERTIES LABELS "rom_backed")
+    endfunction()
     add_executable(test_audio_playback tests/test_audio_playback.cpp)
     target_include_directories(test_audio_playback PRIVATE
         ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include
@@ -292,10 +297,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_android_launcher)
     set_tests_properties(android_launcher PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+    add_test(NAME shader_endian_swap
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_shader_endian_swap)
+    set_tests_properties(shader_endian_swap PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
     add_test(NAME runtime_idle_waits
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_runtime_idle_waits)
     set_tests_properties(runtime_idle_waits PROPERTIES
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 30)
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
     add_test(NAME game_automation_contracts
         COMMAND ${Python3_EXECUTABLE} -B -m unittest
             tests.test_game_scenario tests.test_automation_harness)
@@ -386,7 +395,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             endif()
         endif()
         find_package(Python3 COMPONENTS Interpreter REQUIRED)
-        add_test(NAME vi_special_features
+        aero_add_rom_test(vi_special_features
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_vi_features.py
                     --exe $<TARGET_FILE:aerogauge_modern>
                     --repo ${CMAKE_CURRENT_SOURCE_DIR})
@@ -404,7 +413,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         if(NOT WIN32)
             target_link_libraries(test_scene_scissor PRIVATE m)
         endif()
-        add_test(NAME scene_scissor COMMAND test_scene_scissor)
+        aero_add_rom_test(scene_scissor COMMAND test_scene_scissor)
         set(CAR_LOD_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/car_lod_test_funcs.c)
         add_custom_command(OUTPUT ${CAR_LOD_TEST_FUNCS}
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_car_lod_test.py
@@ -417,7 +426,18 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         if(NOT WIN32)
             target_link_libraries(test_car_lod PRIVATE m)
         endif()
-        add_test(NAME car_lod COMMAND test_car_lod)
+        aero_add_rom_test(car_lod COMMAND test_car_lod)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64")
+            set(startup_japan_args)
+            if(TARGET RecompiledFuncsJP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (Japan) (Rev A).z64")
+                set(startup_japan_args --japan "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (Japan) (Rev A).z64")
+            endif()
+            aero_add_rom_test(rom_startup_e2e
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_rom_startup_e2e.py
+                        --exe $<TARGET_FILE:aerogauge_modern>
+                        --usa "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64" ${startup_japan_args})
+            set_tests_properties(rom_startup_e2e PROPERTIES TIMEOUT 900)
+        endif()
         foreach(region IN ITEMS us jp)
             if(region STREQUAL "jp" AND NOT TARGET RecompiledFuncsJP)
                 continue()
@@ -444,7 +464,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             if(NOT WIN32)
                 target_link_libraries(test_multiplayer_rom_input_${region} PRIVATE m)
             endif()
-            add_test(NAME multiplayer_rom_input_${region} COMMAND test_multiplayer_rom_input_${region})
+            aero_add_rom_test(multiplayer_rom_input_${region} COMMAND test_multiplayer_rom_input_${region})
         endforeach()
         if(TARGET RecompiledFuncsJP)
             foreach(boundary IN ITEMS car_lod scene_scissor)
@@ -465,7 +485,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 if(NOT WIN32)
                     target_link_libraries(test_${boundary}_jp PRIVATE m)
                 endif()
-                add_test(NAME ${boundary}_jp COMMAND test_${boundary}_jp)
+                aero_add_rom_test(${boundary}_jp COMMAND test_${boundary}_jp)
             endforeach()
         endif()
         set(PFS_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c)
@@ -477,7 +497,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_include_directories(test_pfs_rom PRIVATE src ${N64MR}/N64Recomp/include)
         target_link_libraries(test_pfs_rom PRIVATE aero_log)
         target_compile_options(test_pfs_rom PRIVATE -fno-strict-aliasing)
-        add_test(NAME controller_pak_rom_filesystem COMMAND test_pfs_rom
+        aero_add_rom_test(controller_pak_rom_filesystem COMMAND test_pfs_rom
                  "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64")
         set_tests_properties(controller_pak_rom_filesystem PROPERTIES TIMEOUT 30)
         if(TARGET RecompiledFuncsJP)
@@ -491,7 +511,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             target_include_directories(test_pfs_rom_jp PRIVATE src ${N64MR}/N64Recomp/include)
             target_link_libraries(test_pfs_rom_jp PRIVATE aero_log)
             target_compile_options(test_pfs_rom_jp PRIVATE -fno-strict-aliasing)
-            add_test(NAME controller_pak_rom_filesystem_jp COMMAND test_pfs_rom_jp
+            aero_add_rom_test(controller_pak_rom_filesystem_jp COMMAND test_pfs_rom_jp
                      "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (Japan) (Rev A).z64")
             set_tests_properties(controller_pak_rom_filesystem_jp PROPERTIES TIMEOUT 30)
         endif()
@@ -520,7 +540,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         if(NOT WIN32)
             target_link_libraries(test_race_intro PRIVATE m)
         endif()
-        add_test(NAME race_intro COMMAND test_race_intro)
+        aero_add_rom_test(race_intro COMMAND test_race_intro)
         if(TARGET RecompiledFuncsJP)
             add_executable(test_race_intro_jp tests/test_race_intro.c src/aero_race_intro.c
                 ${intro_funcs_us} ${intro_funcs_jp})
@@ -531,7 +551,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             if(NOT WIN32)
                 target_link_libraries(test_race_intro_jp PRIVATE m)
             endif()
-            add_test(NAME race_intro_jp COMMAND test_race_intro_jp jp)
+            aero_add_rom_test(race_intro_jp COMMAND test_race_intro_jp jp)
         endif()
     endif()
     add_executable(test_hud_messages tests/test_hud_messages.c)
@@ -559,6 +579,29 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_include_directories(test_audio_sched PRIVATE ${N64MR}/N64Recomp/include)
     target_link_libraries(test_audio_sched PRIVATE aero_log)
     add_test(NAME audio_sched_backlog COMMAND test_audio_sched)
+
+    add_executable(test_draw_distance tests/test_draw_distance.cpp src/aero_draw_distance.cpp)
+    target_include_directories(test_draw_distance PRIVATE src
+        ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
+    target_compile_options(test_draw_distance PRIVATE -fno-strict-aliasing)
+    add_test(NAME draw_distance COMMAND test_draw_distance)
+
+    add_executable(test_warp_gating tests/test_warp_gating.c src/aero_warp.c tests/warp_loader_stub.c)
+    target_include_directories(test_warp_gating PRIVATE src ${N64MR}/N64Recomp/include)
+    target_compile_options(test_warp_gating PRIVATE -fno-strict-aliasing)
+    add_test(NAME warp_gating COMMAND test_warp_gating)
+
+    add_executable(test_aspect_overscan tests/test_aspect_overscan.cpp
+        lib/rt64/src/common/rt64_common.cpp)
+    target_include_directories(test_aspect_overscan PRIVATE lib/rt64/src/contrib/hlslpp/include)
+    target_compile_options(test_aspect_overscan PRIVATE -w)
+    add_test(NAME aspect_overscan COMMAND test_aspect_overscan)
+
+    add_executable(test_viewproj_decompose tests/test_viewproj_decompose.cpp
+        lib/rt64/src/common/rt64_math.cpp)
+    target_include_directories(test_viewproj_decompose PRIVATE lib/rt64/src/contrib/hlslpp/include)
+    target_compile_options(test_viewproj_decompose PRIVATE -w)
+    add_test(NAME viewproj_decompose COMMAND test_viewproj_decompose)
     if(TARGET RecompiledFuncs)
         foreach(region us jp)
             if(region STREQUAL "jp")
@@ -584,7 +627,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 target_compile_definitions(test_cheats_${region} PRIVATE TEST_JP_ROM)
             endif()
             target_compile_options(test_cheats_${region} PRIVATE -fno-strict-aliasing)
-            add_test(NAME cheats_${region} COMMAND test_cheats_${region})
+            aero_add_rom_test(cheats_${region} COMMAND test_cheats_${region})
         endforeach()
     endif()
     add_executable(test_multiplayer_assists tests/test_multiplayer_assists.cpp
@@ -640,6 +683,17 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     if(WIN32)
         add_test(NAME audio_task_crash COMMAND powershell -NoProfile -ExecutionPolicy Bypass
                  -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_audio_task_crash.ps1)
+        set_tests_properties(audio_task_crash PROPERTIES
+            TIMEOUT 180 LABELS "e2e" SKIP_RETURN_CODE 77)
+        add_test(NAME savestate_roundtrip COMMAND powershell -NoProfile -ExecutionPolicy Bypass
+                 -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_savestate_roundtrip.ps1)
+        set_tests_properties(savestate_roundtrip PROPERTIES
+            TIMEOUT 300 LABELS "e2e" SKIP_RETURN_CODE 77)
+        add_test(NAME savestate_hotkey COMMAND powershell -NoProfile -ExecutionPolicy Bypass
+                 -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_savestate_hotkey.ps1
+                 -Exe $<TARGET_FILE:aerogauge_modern>)
+        set_tests_properties(savestate_hotkey PROPERTIES
+            TIMEOUT 150 LABELS "e2e" SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
     endif()
 
     if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64")

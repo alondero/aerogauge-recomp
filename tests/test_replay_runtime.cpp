@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "aero_replay.h"
 #include "aero_replay_runtime.h"
 

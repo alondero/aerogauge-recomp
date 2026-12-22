@@ -127,7 +127,7 @@ int main() {
     require(menu_refreshes == 1, "closing settings stops motion schema synchronization");
     calibrate_both();
     require(steering(0) == 0 && steering(1) == 0, "zero hardware timestamps calibrate both sources to neutral");
-    require(std::string_view(description(0)).starts_with("Calibrated."), "calibration reaches Ready on real bridge");
+    require(std::string_view(status_label(0)) == "Ready", "calibration reaches Ready on real bridge");
     for (int i = 1; i <= 100; ++i) {
         ticks += 10;
         readings(0, 30.0f * i / 100, 0.02f - 30 * 0.01745329252f);
@@ -154,7 +154,7 @@ int main() {
     calibrate_both();
     std::swap(slots[0].controller, slots[1].controller);
     update();
-    require(std::string_view(description(0)).starts_with("Calibration required"), "reassignment invalidates the old source calibration");
+    require(std::string_view(status_label(0)) == "Not set yet", "reassignment invalidates the old source calibration");
     slots[1].controller = slots[0].controller;
     update();
     require(!available(1), "one source cannot drive two players even with a duplicate assignment");
@@ -166,7 +166,7 @@ int main() {
     update();
     require(!available(0) && steering(0) == 0, "no fresh sensor events fails neutral after 250 ms");
     readings(0, 0); readings(1, 0); update();
-    require(std::string_view(description(0)).starts_with("Calibration required"), "sensor recovery cannot reuse stale calibration");
+    require(std::string_view(status_label(0)) == "Not set yet", "sensor recovery cannot reuse stale calibration");
     pads[0].attached = false;
     event.type = SDL_CONTROLLERDEVICEREMOVED;
     event.cdevice.which = pads[0].id;

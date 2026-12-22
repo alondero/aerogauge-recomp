@@ -2,6 +2,7 @@
 #include <cassert>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <unordered_map>
 #include <SDL.h>
 #include "recompinput/input_events.h"
@@ -14,6 +15,7 @@
 
 namespace {
 std::unordered_map<SDL_JoystickID, std::string> test_controller_serials;
+bool test_motion_sensors = false;
 class NullRenderer : public Rml::RenderInterface {
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override { return 1; }
     void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {}
@@ -32,9 +34,14 @@ extern "C" const char* SDLCALL __wrap_SDL_GameControllerGetSerial(SDL_GameContro
     return it == test_controller_serials.end() ? SDL_JoystickGetSerial(joystick) : it->second.c_str();
 }
 
+extern "C" SDL_bool SDLCALL __wrap_SDL_GameControllerHasSensor(SDL_GameController*, SDL_SensorType) {
+    return test_motion_sensors ? SDL_TRUE : SDL_FALSE;
+}
+
 int cont_button_to_key(SDL_ControllerButtonEvent&);
 
-void test_multiplayer_input(const std::filesystem::path& controls_path) {
+void test_multiplayer_input(const std::filesystem::path& controls_path,
+                            const std::function<void(bool&)>& with_assigned_pads) {
     using namespace recompinput;
     SDL_SetMainReady();
     assert(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0);
@@ -272,6 +279,7 @@ void test_multiplayer_input(const std::filesystem::path& controls_path) {
     assert(players::get_player(1).controller == pads[1]);
     playerassignment::start(); assign(0); assign(1); commit();
     assert(players::get_player(0).controller == pads[0]);
+    with_assigned_pads(test_motion_sensors);
     disconnect(0); connect(0, "unit-a"); players::restore_controllers();
     assert(!players::get_player_is_assigned(0));
     disconnect(0); disconnect(1);

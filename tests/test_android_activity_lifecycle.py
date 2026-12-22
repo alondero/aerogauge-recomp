@@ -12,18 +12,6 @@ from tests.patched_source import ROOT, method
 class ActivityLifecycleTests(unittest.TestCase):
     def test_pause_flushes_before_blocking_sdl_and_resume_respects_both_owners(self):
         source = (ROOT / "src/android/aero_android.cpp").read_text(encoding="utf-8")
-        background_contract = method(
-            source,
-            "Java_io_github_alondero_aerogaugerecomp_GameActivity_nativeBackground(")
-        self.assertLess(
-            background_contract.index("publish_background();"),
-            background_contract.index("aero::android::flush_stores();"),
-            "JNI pause publication must complete before storage waits begin")
-        event_contract = method(source, "void notify_event(")
-        self.assertLess(
-            event_contract.index("publish_background();"),
-            event_contract.index("flush_stores();"),
-            "SDL pause publication must complete before storage waits begin")
         functions = method(source, "void publish_background(")
         functions += "\n" + method(source, "void flush_stores(").replace("void flush_stores(", "void aero::android::flush_stores(")
         functions += "\n" + method(source, "void notify_event(").replace("flush_stores();", "aero::android::flush_stores();")
@@ -40,8 +28,12 @@ using jclass = void*;
 using jboolean = bool;
 static bool audio_paused, clock_paused, gyro_paused, quit_posted;
 static int eeprom_flushes = 0, config_flushes = 0;
+static void flushed(int& count) {
+    assert(audio_paused && clock_paused && gyro_paused);
+    ++count;
+}
 namespace aero::android { void flush_stores(); }
-namespace aero::config { void flush_config_writes() { ++config_flushes; } }
+namespace aero::config { void flush_config_writes() { flushed(config_flushes); } }
 namespace aero::audio { void set_suspended(bool value) { audio_paused = value; } }
 namespace aero::gyro { void suspend(bool value) { gyro_paused = value; } }
 namespace ultramodern { void set_app_suspended(bool value) { clock_paused = value; } }
@@ -56,7 +48,7 @@ void aero_flush_eeprom() {
     // A pause publisher must release its own lock before waiting on storage.
     assert(lifecycle_mutex.try_lock());
     lifecycle_mutex.unlock();
-    ++eeprom_flushes;
+    flushed(eeprom_flushes);
 }
 // PRODUCTION
 void check(bool paused) {

@@ -137,34 +137,48 @@ void test_dense_landmarks() {
     assert(object_entries[0].back() == object_group(0) + 149 * 0x28);
 }
 
-void test_overlapping_sections(uint8_t track, uint8_t early_zone, uint32_t dl) {
-    setup(track, {0, early_zone, 25, 26, 27}, false);
-    uint32_t group = 0x80405000 + early_zone * 0x20;
-    put_word(group, dl);
-    put_word(group + 8, section_dl(early_zone));
-    put_byte(map, 26);
-    full_track_enabled = true;
-    call(aeroRegisterTrackSections);
-    assert(std::count(section_dls.begin(), section_dls.end(), dl) == 0);
-    assert(std::count(section_dls.begin(), section_dls.end(), section_dl(early_zone)) == 1);
+struct Overlap {
+    uint8_t zone;
+    uint32_t dl;
+};
 
-    section_dls.clear();
-    put_byte(map, early_zone);
-    call(aeroRegisterTrackSections);
-    assert(std::count(section_dls.begin(), section_dls.end(), dl) == 1);
-    section_dls.clear();
-    put_byte(map, 26);
-    call(aeroRegisterTrackSections);
-    assert(std::count(section_dls.begin(), section_dls.end(), dl) == 0);
+ptrdiff_t registered(uint32_t dl) {
+    return std::count(section_dls.begin(), section_dls.end(), dl);
+}
 
-    full_track_enabled = false;
+void register_from(uint8_t zone) {
     section_dls.clear();
+    put_byte(map, zone);
     call(aeroRegisterTrackSections);
-    assert(std::count(section_dls.begin(), section_dls.end(), dl) == 0);
-    section_dls.clear();
-    put_byte(map, early_zone);
-    call(aeroRegisterTrackSections);
-    assert(std::count(section_dls.begin(), section_dls.end(), dl) == 1);
+}
+
+void test_overlapping_sections(uint8_t track, const std::vector<Overlap>& overlaps) {
+    std::vector<uint8_t> zones{0};
+    for (const Overlap& overlap : overlaps) zones.push_back(overlap.zone);
+    zones.insert(zones.end(), {25, 26, 27});
+    setup(track, zones, false);
+    for (const Overlap& overlap : overlaps) {
+        const uint32_t group = 0x80405000 + overlap.zone * 0x20;
+        put_word(group, overlap.dl);
+        put_word(group + 8, section_dl(overlap.zone));
+    }
+
+    for (const Overlap& overlap : overlaps) {
+        full_track_enabled = true;
+        register_from(26);
+        assert(registered(overlap.dl) == 0);
+        assert(registered(section_dl(overlap.zone)) == 1);
+        register_from(overlap.zone);
+        assert(registered(overlap.dl) == 1);
+        register_from(26);
+        assert(registered(overlap.dl) == 0);
+
+        full_track_enabled = false;
+        register_from(26);
+        assert(registered(overlap.dl) == 0);
+        register_from(overlap.zone);
+        assert(registered(overlap.dl) == 1);
+    }
 }
 }
 
@@ -183,6 +197,7 @@ int main(int argc, char** argv) {
     aero_japan = argc > 1 && std::strcmp(argv[1], "jp") == 0;
     test_sparse_zones();
     test_dense_landmarks();
-    test_overlapping_sections(2, 4, AERO_ADDR(0x803C8220u, 0x803C82B0u));
-    test_overlapping_sections(4, 9, AERO_ADDR(0x803CD540u, 0x803CD5D0u));
+    test_overlapping_sections(1, {{13, 0x803903B8u}, {23, 0x80396070u}});
+    test_overlapping_sections(2, {{4, AERO_ADDR(0x803C8220u, 0x803C82B0u)}});
+    test_overlapping_sections(4, {{9, AERO_ADDR(0x803CD540u, 0x803CD5D0u)}});
 }

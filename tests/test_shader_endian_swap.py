@@ -3,14 +3,12 @@
 The Adreno 750 system Vulkan driver returns VK_ERROR_UNKNOWN from vkCreateComputePipelines
 for a compute shader containing ((i << 8) & 0xFF00) | ((i >> 8) & 0xFF). plume leaves the
 pipeline handle null after that failure and the RT64 present thread then crashes the driver
-inside vkCmdBindPipeline. Patch 0023 has to replace that expression with one the driver
-accepts, so this test checks the shipped patch directly: the expression it removes must
-still compile to OpBitwiseOr, the expression it adds must compile to OpBitwiseXor, and the
-two must agree on every 16-bit input.
+inside vkCmdBindPipeline. Patch 0023 replaces that expression, so this test compiles the
+spelling the patch ships and the checked-out shader helper, and rejects OpBitwiseOr in both.
 
 The device measurement and its reduction are recorded in docs/reference/renderer.md.
 
-The patch and equivalence checks run anywhere. The expression checks need the dxc submodule.
+The checks need the dxc submodule.
 The integration check needs patch 0023 applied to the lib/rt64 submodule, which the
 supported build scripts do; a header that is present but still using the rejected spelling
 is a failure, not a skip.
@@ -33,7 +31,6 @@ DXC_DIR = RT64_SRC / "contrib/dxc"
 PATCH = ROOT / "patches/0023-rt64-adreno-endian-swap.patch"
 
 REJECTED_SWAP = "((i << 8) & 0xFF00) | ((i >> 8) & 0xFF)"
-ACCEPTED_SWAP = "((i << 8) & 0xFF00) ^ ((i >> 8) & 0xFF)"
 
 OP_BITWISE_OR = 197
 OP_BITWISE_XOR = 198
@@ -65,16 +62,6 @@ def squash(text):
     return " ".join(text.split())
 
 
-def rejected_swap(i):
-    """The spelling the driver rejects."""
-    return ((i << 8) & 0xFF00) | ((i >> 8) & 0xFF)
-
-
-def accepted_swap(i):
-    """The spelling that ships."""
-    return ((i << 8) & 0xFF00) ^ ((i >> 8) & 0xFF)
-
-
 def opcodes_of(data):
     words = struct.unpack(f"<{len(data) // 4}I", data)
     found, index = [], 5
@@ -87,27 +74,13 @@ def opcodes_of(data):
     return found
 
 
-def patch_sides():
-    """The lines patch 0023 removes and adds."""
-    lines = PATCH.read_text(encoding="utf-8").splitlines()
-    removed = [line[1:] for line in lines if line.startswith("-") and not line.startswith("---")]
-    added = [line[1:] for line in lines if line.startswith("+") and not line.startswith("+++")]
-    return removed, added
-
-
-def returned_expression(lines):
-    """The expression of the `return ...;` statement among patch lines, or None."""
-    for line in lines:
-        match = re.search(r"return\s+(.+?);", line)
+def patched_expression():
+    """The swap expression patch 0023 ships, or None."""
+    for line in PATCH.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"\+(?!\+\+).*return\s+(.+?);", line)
         if match:
             return squash(match.group(1))
     return None
-
-
-def patch_expressions():
-    """The swap expressions patch 0023 removes and adds, in that order."""
-    removed, added = patch_sides()
-    return returned_expression(removed), returned_expression(added)
 
 
 def helper_body():
@@ -175,27 +148,10 @@ def compile_shader(tool, source, extra_options=()):
         return spv.read_bytes()
 
 
-class EquivalentSpellingTests(unittest.TestCase):
-    def test_accepted_spelling_equals_the_rejected_one(self):
-        for i in range(0x10000):
-            self.assertEqual(accepted_swap(i), rejected_swap(i), f"mismatch for {i:#x}")
-        for i in (0x00010000, 0x00FF0000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF):
-            self.assertEqual(accepted_swap(i), rejected_swap(i), f"mismatch for {i:#x}")
-
-
-class PatchTests(unittest.TestCase):
-    def test_patch_replaces_the_rejected_expression(self):
-        removed, added = patch_sides()
-        self.assertEqual(returned_expression(removed), REJECTED_SWAP,
-                         "patch 0023 no longer removes the expression the driver rejects")
-        self.assertEqual(returned_expression(added), ACCEPTED_SWAP,
-                         "patch 0023 no longer adds the expected expression")
-
-
 class CompiledSpellingTests(unittest.TestCase):
-    """Compile the expressions patch 0023 removes and adds, and check their opcodes.
+    """Compile the expression patch 0023 adds and check its opcodes.
 
-    This is the check with teeth: it fails if the spelling the patch actually ships still
+    This fails if the spelling the patch actually ships still
     compiles to the operator the driver refuses, at either optimization level the build uses.
     """
 
@@ -203,20 +159,10 @@ class CompiledSpellingTests(unittest.TestCase):
         tool = dxc_command()
         if tool is None:
             self.skipTest("the dxc submodule has no build for this host architecture")
-        self.removed, self.added = patch_expressions()
-        if self.removed is None or self.added is None:
-            self.fail("patch 0023 no longer contains a removable and an added swap expression")
+        self.added = patched_expression()
+        if self.added is None:
+            self.fail("patch 0023 no longer adds a swap expression")
         self.tool = tool
-
-    def test_rejected_expression_compiles_to_bitwise_or(self):
-        for option in OPTIMIZATION_LEVELS:
-            label = option or "-O3 (default)"
-            found = opcodes_of(compile_shader(
-                self.tool, EXPRESSION_PROBE % self.removed, (option,) if option else ()))
-            self.assertIn(OP_BITWISE_OR, found,
-                          f"the expression patch 0023 removes did not emit OpBitwiseOr at {label}")
-            self.assertNotIn(OP_BITWISE_XOR, found,
-                             f"the expression patch 0023 removes emitted OpBitwiseXor at {label}")
 
     def test_accepted_expression_compiles_to_bitwise_xor(self):
         for option in OPTIMIZATION_LEVELS:

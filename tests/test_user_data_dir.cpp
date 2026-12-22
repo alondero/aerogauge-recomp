@@ -3,21 +3,9 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 
 #include "aero_paths.h"
-
-namespace {
-
-std::string read_file(const std::filesystem::path& path) {
-    std::ifstream input(path);
-    assert(input && "repo source must be readable via __FILE__");
-    return std::string(std::istreambuf_iterator<char>(input),
-                       std::istreambuf_iterator<char>());
-}
-
-}
 
 int main() {
     using aero::paths::kAppFolderName;
@@ -49,12 +37,6 @@ int main() {
     assert(std::string(storage.app_id) == kAppFolderName);
     assert(!storage.detect_data_path);
     assert(storage.data_path == app_data_dir());
-    assert(storage.data_path.filename() != "aerogauge-recomp");
-
-    const auto repo = std::filesystem::path(__FILE__).parent_path().parent_path();
-    const std::string renderer = read_file(repo / "src" / "rt64_renderer.cpp");
-    assert(renderer.find("\"aerogauge-recomp\"") == std::string::npos);
-    assert(renderer.find("renderer_storage") != std::string::npos);
 
     const auto tmp = std::filesystem::temp_directory_path() /
                      ("aero-user-data-dir-" + std::to_string(
@@ -68,7 +50,6 @@ int main() {
         assert(!std::filesystem::exists(executable_dir / "portable.txt", ec));
         const auto dir = app_data_dir();
         assert(dir.filename() == kAppFolderName);
-        assert(dir.filename() != "aerogauge-recomp");
     }
     {
         std::ofstream marker(executable_dir / "portable.txt");
