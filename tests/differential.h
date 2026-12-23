@@ -10,6 +10,10 @@
 #undef MEM_BU
 #undef SD
 
+extern uint32_t differential_blocks[];
+extern uint32_t differential_generation;
+#define DIFFERENTIAL_BLOCK(address) (differential_blocks[((address) & 0x7FFFFFu) / 4] = differential_generation)
+
 uint8_t* differential_memory(uint8_t* rdram, gpr address, unsigned size);
 
 #define MEM_W(offset, reg) (*(int32_t*)differential_memory(rdram, (reg) + (offset), 4))
@@ -71,6 +75,8 @@ typedef struct {
     unsigned size;
     const int32_t* literals;
     unsigned literal_count;
+    const uint32_t* blocks;
+    unsigned block_count;
 } DifferentialFunction;
 
 extern const DifferentialFunction k_functions[];

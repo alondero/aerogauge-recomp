@@ -207,6 +207,23 @@ def literal_pool(bodies):
     return sorted(address for address in loaded - stored if LITERALS <= address < LITERALS_END)
 
 
+def mark_blocks(text):
+    """Turn the address comment that begins each basic block into a coverage mark."""
+    lines, blocks, pending = [], [], False
+    for line in text.splitlines():
+        comment = re.match(r"^ +// 0x([0-9A-F]{8}): ", line)
+        if comment is None:
+            if re.match(r"^    (goto \w+|return);", line):
+                pending = False
+            pending = pending or line == "    }" or re.match(r"^(RECOMP_FUNC |L_\w+:|    skip_\d+:)", line) is not None
+            lines.append(line)
+        elif pending:
+            blocks.append(int(comment[1], 16))
+            lines.append(f"    DIFFERENTIAL_BLOCK(0x{comment[1]}u);")
+            pending = False
+    return "\n".join(lines) + "\n", blocks
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
@@ -233,7 +250,7 @@ def main():
         raise SystemExit("Entries absent from the symbol table: " + ", ".join(missing))
 
     args.output.mkdir(parents=True, exist_ok=True)
-    defined = set()
+    defined, blocks = set(), []
     start = re.compile(r"^RECOMP_FUNC void (\w+)\(", re.M)
     for old in args.output.glob("*.c"):
         old.unlink()
@@ -243,7 +260,8 @@ def main():
         if not found:
             continue
         defined |= set(found)
-        text = re.sub(r"^ +// .*\n", "", text, flags=re.M)
+        text, marked = mark_blocks(text)
+        blocks += marked
         text = start.sub(r"RECOMP_FUNC void rom_\1(", text)
         declarations = "".join(f"void rom_{n}(uint8_t*, recomp_context*);\n" for n in found)
         text = text.replace('#include "funcs.h"\n', '#include "funcs.h"\n' + declarations)
@@ -274,8 +292,13 @@ def main():
             native = natives[vram]
             lines.append(f"void {native}(uint8_t*, recomp_context*);")
             literals = constants(bodies[vram].words)
+            body_end = vram + 4 * len(bodies[vram].words)
+            marks = sorted({a for a in blocks if vram <= a < body_end})
+            lines.append(f"static const uint32_t k_blocks_{vram:08X}[] = {{{', '.join(f'0x{a:08X}u' for a in marks)}}};")
             lines.append(f"static const int32_t k_literals_{vram:08X}[] = {{{', '.join(map(str, literals)) or 0}}};")
-        literal = f"k_literals_{vram:08X}, {max(len(literals), 1)}" if vram in natives else "NULL, 0"
+        literal = "NULL, 0, NULL, 0"
+        if vram in natives:
+            literal = f"k_literals_{vram:08X}, {max(len(literals), 1)}, k_blocks_{vram:08X}, {len(marks)}"
         index = len(rows)
         lines.append(f"void {symbol}(uint8_t* rdram, recomp_context* ctx) {{ differential_call(rdram, ctx, {index}); }}")
         rows.append(f'    {{0x{vram:08X}u, "{natives.get(vram, name)}", {symbol}, {body}, {native}, 0x{flags:X}, '

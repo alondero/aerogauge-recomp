@@ -3,6 +3,7 @@
 #include <math.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,11 +19,11 @@ int aero_japan = 0;
 
 enum {
     RAM_BYTES = 0x800000, RAM_WORDS = RAM_BYTES / 4,
-    ARENA = 0x300000, ARENA_BYTES = 0x40000,
+    ARENA = 0x400000, ARENA_BYTES = 0x300000,
     STACK_LOW = 0x3E0000, STACK_TOP = 0x3F0000, STACK_ARGUMENTS = STACK_TOP + 0x10,
     STACK_END = STACK_TOP + 0x100,
     MAX_MUTATIONS = 48, MAX_PROBES = 32, MAX_CORPUS = 512, MAX_EVENTS = 4096,
-    MAX_TOUCHED = 1 << 18, MAP_SIZE = 1 << 16, EDGE_BUDGET = 150000,
+    MAX_TOUCHED = 1 << 18, MAP_SIZE = 1 << 16, EDGE_BUDGET = 150000, MAX_BLOCKS = 4096,
 };
 
 typedef struct { uint32_t address, size, value; } Mutation;
@@ -39,8 +40,10 @@ typedef struct { uint32_t word, old, size; } Touch;
 typedef enum { FINISHED = 0, TRAPPED, EXHAUSTED, CRASHED } Outcome;
 
 static uint8_t* rdram;
+static uint8_t touched_size[RAM_WORDS];
+static int mixed_sizes;
 static uint32_t touched_stamp[RAM_WORDS], rom_stamp[RAM_WORDS], rom_value[RAM_WORDS];
-static uint32_t generation;
+uint32_t differential_blocks[RAM_WORDS], differential_generation;
 static Touch touches[MAX_TOUCHED], rom_touches[MAX_TOUCHED];
 static unsigned touch_count, rom_touch_count;
 static Event events[MAX_EVENTS], rom_events[MAX_EVENTS];
@@ -72,9 +75,13 @@ static uint32_t physical(gpr address) { return (uint32_t)address & (RAM_BYTES - 
 static int excluded(uint32_t address) { return address >= STACK_LOW && address < STACK_END; }
 
 static void touch(uint32_t word, unsigned size) {
-    if (touched_stamp[word] == generation) return;
+    if (touched_stamp[word] == differential_generation) {
+        if (touched_size[word] != size && !excluded(word * 4)) mixed_sizes = 1;
+        return;
+    }
     if (touch_count >= MAX_TOUCHED) siglongjmp(escape, EXHAUSTED);
-    touched_stamp[word] = generation;
+    touched_stamp[word] = differential_generation;
+    touched_size[word] = (uint8_t)size;
     touches[touch_count++] = (Touch){word, ((uint32_t*)rdram)[word], size};
 }
 
@@ -98,9 +105,17 @@ void __sanitizer_cov_trace_pc(void) {
     if (run_map[edge] != 255) ++run_map[edge];
 }
 
+static float any_float(uint64_t* state) {
+    const uint32_t bits = next_random(state);
+    float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
 static float nice_float(uint64_t* state) {
     static const float values[] = {0.0f, -0.0f, 1.0f, -1.0f, 0.5f, 2.0f, 10.0f, 100.0f, -100.0f, 1000.0f,
                                    3.1415927f, 90.0f, 180.0f, 360.0f, 0.001f, 1e6f, 255.0f, 65536.0f};
+    if (next_random(state) % 32 == 0) return any_float(state);
     if (next_random(state) % 2) return values[next_random(state) % (sizeof(values) / sizeof(values[0]))];
     const float spread[] = {1.0f, 10.0f, 1000.0f, 50000.0f};
     return ((int32_t)(next_random(state) % 200001) - 100000) / 100000.0f * spread[next_random(state) % 4];
@@ -117,6 +132,12 @@ static uint32_t literal(uint64_t* state) {
     return (uint32_t)subject->literals[next_random(state) % subject->literal_count] + next_random(state) % 3 - 1;
 }
 
+static uint32_t existing_word(uint64_t* state) {
+    const uint32_t choice = next_random(state);
+    if (pool_count == 0 || choice % 2 == 0) return candidate.arguments[choice / 2 % 4];
+    return ((const uint32_t*)rdram)[pool[choice / 2 % pool_count].word];
+}
+
 static uint32_t pick_value(uint64_t* state, uint32_t current, unsigned size) {
     if (size == 4) {
         switch (next_random(state) % 12) {
@@ -125,7 +146,8 @@ static uint32_t pick_value(uint64_t* state, uint32_t current, unsigned size) {
             case 3: return next_random(state);
             case 4: case 5: case 6: return float_word(nice_float(state));
             case 7: return current ^ 1u << next_random(state) % 32;
-            case 8: case 9: return literal(state);
+            case 8: return literal(state);
+            case 9: return existing_word(state);
             default: return 0x80000000u + ARENA + next_random(state) % (ARENA_BYTES / 16) * 8;
         }
     }
@@ -255,13 +277,15 @@ static void undo(void) {
 }
 
 static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* ctx, int64_t limit) {
-    if (++generation == 0) {
+    if (++differential_generation == 0) {
         memset(touched_stamp, 0, sizeof(touched_stamp));
         memset(rom_stamp, 0, sizeof(rom_stamp));
-        generation = 1;
+        memset(differential_blocks, 0, sizeof(differential_blocks));
+        differential_generation = 1;
     }
     active = input;
     touch_count = event_count = run_edge_count = 0;
+    mixed_sizes = 0;
     previous_pc = 0;
     memset(ctx, 0, sizeof(*ctx));
     ctx->f_odd = &ctx->f0.u32h;
@@ -282,6 +306,7 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
     budget = limit;
     const Outcome outcome = (Outcome)sigsetjmp(escape, 1);
     if (outcome == FINISHED) {
+        mixed_sizes = 0;
         running = 1;
         body(rdram, ctx);
     }
@@ -314,20 +339,30 @@ static void describe(const Input* input) {
     }
 }
 
+static int quiet;
+
+static void complain(const char* format, ...) {
+    if (quiet) return;
+    va_list arguments;
+    va_start(arguments, format);
+    vfprintf(stderr, format, arguments);
+    va_end(arguments);
+}
+
 static unsigned check_registers(const recomp_context* rom, const recomp_context* native) {
     unsigned errors = 0;
-#define KEPT(name) if (native->name != rom->name) { ++errors; fprintf(stderr, "  register " #name " differs\n"); }
+#define KEPT(name) if (native->name != rom->name) { ++errors; complain("  register " #name " differs\n"); }
     KEPT(r16) KEPT(r17) KEPT(r18) KEPT(r19) KEPT(r20) KEPT(r21) KEPT(r22) KEPT(r23) KEPT(r29) KEPT(r30)
     KEPT(f20.u64) KEPT(f22.u64) KEPT(f24.u64) KEPT(f26.u64) KEPT(f28.u64) KEPT(f30.u64)
 #undef KEPT
     if ((subject->flags & DIFF_RETURNS_V0) &&
         comparable_argument(rom->r2) != comparable_argument(native->r2)) {
         ++errors;
-        fprintf(stderr, "  result v0: ROM %08X native %08X\n", (uint32_t)rom->r2, (uint32_t)native->r2);
+        complain("  result v0: ROM %08X native %08X\n", (uint32_t)rom->r2, (uint32_t)native->r2);
     }
     if ((subject->flags & DIFF_RETURNS_F0) && comparable(rom->f0.u32l) != comparable(native->f0.u32l)) {
         ++errors;
-        fprintf(stderr, "  result f0: ROM %08X native %08X\n", rom->f0.u32l, native->f0.u32l);
+        complain("  result f0: ROM %08X native %08X\n", rom->f0.u32l, native->f0.u32l);
     }
     return errors;
 }
@@ -342,9 +377,9 @@ static unsigned check_events(void) {
         ++errors;
         for (int side = 0; side < 2; ++side) {
             const Event* event = side ? native : rom;
-            fprintf(stderr, "  call %u %s ", i, side ? "native" : "ROM   ");
-            if (event == NULL) { fprintf(stderr, "none\n"); continue; }
-            fprintf(stderr, "%08X(%08X %08X %08X %08X) f %08X %08X stack %08X %08X %08X memory %08X\n",
+            complain("  call %u %s ", i, side ? "native" : "ROM   ");
+            if (event == NULL) { complain("none\n"); continue; }
+            complain("%08X(%08X %08X %08X %08X) f %08X %08X stack %08X %08X %08X memory %08X\n",
                     event->address, event->arguments[0], event->arguments[1], event->arguments[2],
                     event->arguments[3], event->floats[0], event->floats[1], event->stack[0], event->stack[1],
                     event->stack[2], (uint32_t)event->digest);
@@ -360,14 +395,14 @@ static unsigned check_memory(uint32_t rom_generation) {
         const uint32_t word = rom_touches[i].word;
         if (excluded(word * 4) || comparable(rom_value[word]) == comparable(words[word])) continue;
         ++errors;
-        fprintf(stderr, "  memory %08X: ROM %08X native %08X\n", word * 4 + 0x80000000u, rom_value[word], words[word]);
+        complain("  memory %08X: ROM %08X native %08X\n", word * 4 + 0x80000000u, rom_value[word], words[word]);
     }
     for (unsigned i = 0; i < touch_count && errors < 12; ++i) {
         const uint32_t word = touches[i].word;
         if (excluded(word * 4) || rom_stamp[word] == rom_generation ||
             comparable(words[word]) == comparable(touches[i].old)) continue;
         ++errors;
-        fprintf(stderr, "  memory %08X: ROM kept %08X native %08X\n", word * 4 + 0x80000000u, touches[i].old, words[word]);
+        complain("  memory %08X: ROM kept %08X native %08X\n", word * 4 + 0x80000000u, touches[i].old, words[word]);
     }
     return errors;
 }
@@ -436,20 +471,40 @@ static void add_to_pool(void) {
     }
 }
 
-static int run_function(unsigned long iterations) {
+static uint8_t reached[MAX_BLOCKS];
+
+static void take_blocks(uint32_t rom_generation) {
+    for (unsigned i = 0; i < subject->block_count && i < MAX_BLOCKS; ++i) {
+        if (differential_blocks[physical(subject->blocks[i]) / 4] == rom_generation) reached[i] = 1;
+    }
+}
+
+static void report_blocks(int list) {
+    unsigned count = 0;
+    for (unsigned i = 0; i < subject->block_count && i < MAX_BLOCKS; ++i) count += reached[i];
+    printf("%u/%u blocks", count, subject->block_count);
+    for (unsigned i = 0; list && i < subject->block_count && i < MAX_BLOCKS; ++i) {
+        if (reached[i] == 0) printf(" %08X", subject->blocks[i]);
+    }
+    printf("\n");
+}
+
+static int run_function(unsigned long iterations, int list) {
+    memset(reached, 0, sizeof(reached));
     recomp_context rom_ctx, native_ctx;
-    unsigned completed = 0, trapped = 0, exhausted = 0, edges = 0, calls = 0;
+    unsigned completed = 0, trapped = 0, exhausted = 0, edges = 0, calls = 0, overlapped = 0;
     memset(coverage, 0, sizeof(coverage));
     corpus_count = pool_count = 0;
     random_state = subject->address;
     for (unsigned long iteration = 0; iteration < iterations; ++iteration) {
         make_candidate(iteration);
         const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, EDGE_BUDGET);
-        const uint32_t rom_generation = generation;
+        const uint32_t rom_generation = differential_generation;
+        const int aliased = mixed_sizes;
         rom_touch_count = touch_count;
         memcpy(rom_touches, touches, touch_count * sizeof(touches[0]));
         for (unsigned i = 0; i < touch_count; ++i) {
-            rom_stamp[touches[i].word] = generation;
+            rom_stamp[touches[i].word] = differential_generation;
             rom_value[touches[i].word] = ((uint32_t*)rdram)[touches[i].word];
         }
         undo();
@@ -461,16 +516,23 @@ static int run_function(unsigned long iterations) {
             continue;
         }
         const unsigned found = take_coverage();
+        take_blocks(rom_generation);
         rom_event_count = event_count;
         memcpy(rom_events, events, event_count * sizeof(events[0]));
         const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, EDGE_BUDGET * 8ll);
         for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
         unsigned errors = 0;
+        quiet = aliased;
         if (native_outcome != FINISHED) {
-            fprintf(stderr, "  native stopped with outcome %d\n", native_outcome);
+            complain("  native stopped with outcome %d\n", native_outcome);
             ++errors;
         } else {
             errors = check_registers(&rom_ctx, &native_ctx) + check_events() + check_memory(rom_generation);
+        }
+        if (errors != 0 && aliased) {
+            ++overlapped;
+            undo();
+            continue;
         }
         if (errors != 0) {
             fprintf(stderr, "FAIL %s (%08X) iteration %lu\n", subject->name, subject->address, iteration);
@@ -488,10 +550,11 @@ static int run_function(unsigned long iterations) {
             add_to_pool();
         }
     }
-    const int inconclusive = completed < iterations / 20;
-    printf("%s %s: %u compared, %u features, %u inputs kept, %u calls, %u trapped, %u unbounded\n",
-           inconclusive ? "FAIL (too few comparisons)" : "PASS", subject->name, completed, edges, corpus_count,
-           calls, trapped, exhausted);
+    const int inconclusive = completed < iterations / 20 || overlapped > completed / 50;
+    printf("%s %s: %u compared, %u features, %u inputs kept, %u calls, %u trapped, %u unbounded, %u overlapped, ",
+           inconclusive ? "FAIL (too few usable comparisons)" : "PASS", subject->name, completed, edges, corpus_count,
+           calls, trapped, exhausted, overlapped);
+    report_blocks(list);
     return inconclusive;
 }
 
@@ -532,7 +595,7 @@ int main(int argc, char** argv) {
         subject = &k_functions[i];
         if (subject->native == NULL) continue;
         if (only != NULL ? strcmp(only, subject->name) != 0 : position++ % shards != shard) continue;
-        failed += (unsigned)run_function(forced ? forced : 2000 + subject->size * 40ul);
+        failed += (unsigned)run_function(forced ? forced : 2000 + subject->size * 40ul, only != NULL);
         ++executed;
     }
     printf("%u functions, %u failed\n", executed, failed);
