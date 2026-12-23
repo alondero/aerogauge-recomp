@@ -26,9 +26,23 @@ static inline void aero_guest_emit(uint8_t* rdram, gpr holder, uint32_t w0, uint
     MEM_W(0, command) = (int32_t)w0;
 }
 
+static inline gpr aero_guest_write_command(uint8_t* rdram, gpr command, uint32_t w0, uint32_t w1) {
+    MEM_W(0, command) = (int32_t)w0;
+    MEM_W(4, command) = (int32_t)w1;
+    return ADD32(command, 8);
+}
+
 static inline float aero_guest_load_f32(uint8_t* rdram, gpr base, int32_t offset) {
     const int32_t bits = MEM_W(offset, base);
     float value;
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static inline double aero_guest_load_f64(uint8_t* rdram, gpr base, int32_t offset) {
+    const uint64_t bits = ((uint64_t)(uint32_t)MEM_W(offset, base) << 32) |
+                          (uint32_t)MEM_W(offset + 4, base);
+    double value;
     memcpy(&value, &bits, sizeof(value));
     return value;
 }

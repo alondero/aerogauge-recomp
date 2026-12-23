@@ -201,3 +201,433 @@ source = "src/aero_rcp_schedule.c"
 documentation = "docs/reference/audio.md"
 verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
 notes = "USA entry: 0x80065240; Japan Rev A entry: 0x80065BE8"
+
+[[replacement]]
+symbol = "aero_load_scene_overlay"
+label = "Race-scene overlay loader"
+unit = "scene-lifecycle"
+status = "behavioral"
+source = "src/aero_scene_lifecycle.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80015D70; Japan Rev A entry: 0x800166E4"
+
+[[replacement]]
+symbol = "aero_load_common_assets"
+label = "Common asset loader"
+unit = "scene-lifecycle"
+status = "behavioral"
+source = "src/aero_scene_lifecycle.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80015F2C; Japan Rev A entry: 0x800168A0"
+
+[[replacement]]
+symbol = "aero_run_race_scene"
+label = "Race-scene runner"
+unit = "scene-lifecycle"
+status = "behavioral"
+source = "src/aero_scene_lifecycle.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80015FD0; Japan Rev A entry: 0x80016940"
+
+[[replacement]]
+symbol = "aero_split_race_time"
+label = "Race time split into minutes, seconds, and milliseconds"
+unit = "scene-lifecycle"
+status = "behavioral"
+source = "src/aero_scene_lifecycle.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80016238; Japan Rev A entry: 0x80016BCC"
+
+[[replacement]]
+symbol = "aero_enter_race_phase"
+label = "Race phase entry"
+unit = "scene-lifecycle"
+status = "behavioral"
+source = "src/aero_scene_lifecycle.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800162C0; Japan Rev A entry: 0x80016C58"
+
+[[replacement]]
+symbol = "aero_toggle_pause"
+label = "Phase and saved-phase swap"
+unit = "scene-lifecycle"
+status = "behavioral"
+source = "src/aero_scene_lifecycle.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80016B58; Japan Rev A entry: 0x80017500"
+
+[[replacement]]
+symbol = "aero_setup_race"
+label = "Race setup"
+unit = "scene-lifecycle"
+status = "behavioral"
+source = "src/aero_scene_lifecycle.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80016B7C; Japan Rev A entry: 0x80017524"
+
+[[replacement]]
+symbol = "aero_publish_car_gauges"
+label = "Car gauge publication"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80010628; Japan Rev A entry: 0x80010B8C"
+
+[[replacement]]
+symbol = "aero_map_vehicle_controls"
+label = "Semantic control mapper"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8005C9E4; Japan Rev A entry: 0x8005CF60"
+
+[[replacement]]
+symbol = "aero_step_steering"
+label = "Steering stick step"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8005CB50; Japan Rev A entry: 0x8005D0E4"
+
+[[replacement]]
+symbol = "aero_step_pitch"
+label = "Pitch stick step"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8005CC48; Japan Rev A entry: 0x8005D228"
+
+[[replacement]]
+symbol = "aero_control_countdown"
+label = "Countdown control mode"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8005CD40; Japan Rev A entry: 0x8005D36C"
+
+[[replacement]]
+symbol = "aero_control_race"
+label = "Race control mode"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8005CED4; Japan Rev A entry: 0x8005D520"
+
+[[replacement]]
+symbol = "aero_control_respawn"
+label = "Respawn control mode"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8005D04C; Japan Rev A entry: 0x8005D6A8"
+
+[[replacement]]
+symbol = "aero_control_idle"
+label = "Idle control mode"
+unit = "vehicle-controls"
+status = "behavioral"
+source = "src/aero_vehicle_controls.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8005D14C; Japan Rev A entry: 0x8005D7BC"
+
+[[replacement]]
+symbol = "aero_draw_layer_overlays"
+label = "Layer pause, demo, and fade overlays"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80018EA0; Japan Rev A entry: 0x80019930"
+
+[[replacement]]
+symbol = "aero_colors_equal"
+label = "Primitive color comparison"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80020EA8; Japan Rev A entry: 0x80021888"
+
+[[replacement]]
+symbol = "aero_select_material"
+label = "Material selection"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80021674; Japan Rev A entry: 0x80022064"
+
+[[replacement]]
+symbol = "aero_emit_geometry_mode"
+label = "Material geometry mode"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800216E0; Japan Rev A entry: 0x800220D8"
+
+[[replacement]]
+symbol = "aero_prepare_render_frame"
+label = "Projection, matrix, and light preparation"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800222C0; Japan Rev A entry: 0x80022CE0"
+
+[[replacement]]
+symbol = "aero_build_node_matrices"
+label = "Render-node matrix walk"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800226AC; Japan Rev A entry: 0x800230F4"
+
+[[replacement]]
+symbol = "aero_build_layer_viewport"
+label = "Layer viewport record"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80022788; Japan Rev A entry: 0x800231DC"
+
+[[replacement]]
+symbol = "aero_orient_billboards"
+label = "Billboard orientation"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80022B40; Japan Rev A entry: 0x800235FC"
+
+[[replacement]]
+symbol = "aero_draw_node_tree"
+label = "Render-node display-list walk"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80022C30; Japan Rev A entry: 0x80023700"
+
+[[replacement]]
+symbol = "aero_emit_billboard_matrix"
+label = "Billboard matrix"
+unit = "render-nodes"
+status = "behavioral"
+source = "src/aero_render_nodes.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80022FD0; Japan Rev A entry: 0x80023ADC"
+
+[[replacement]]
+symbol = "aero_attach_camera"
+label = "Camera course attachment"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800062A0; Japan Rev A entry: 0x80006580"
+
+[[replacement]]
+symbol = "aero_update_camera_course"
+label = "Per-frame camera course update"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8000631C; Japan Rev A entry: 0x80006604"
+
+[[replacement]]
+symbol = "aero_register_course_sections"
+label = "Course section registrar"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80007150; Japan Rev A entry: 0x8000757C"
+
+[[replacement]]
+symbol = "aero_register_course_objects"
+label = "Course object registrar"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80007310; Japan Rev A entry: 0x80007758"
+
+[[replacement]]
+symbol = "aero_register_section_node"
+label = "Section node registration"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800077B4; Japan Rev A entry: 0x80007C38"
+
+[[replacement]]
+symbol = "aero_reset_section_list"
+label = "Empty section list reset"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800078A8; Japan Rev A entry: 0x80007D38"
+
+[[replacement]]
+symbol = "aero_register_object_node"
+label = "Object node registration"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8000791C; Japan Rev A entry: 0x80007DA8"
+
+[[replacement]]
+symbol = "aero_init_node"
+label = "Render-node initialization"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x800204E0; Japan Rev A entry: 0x80020E30"
+
+[[replacement]]
+symbol = "aero_reset_node"
+label = "Render-node reset"
+unit = "course-registry"
+status = "behavioral"
+source = "src/aero_course_registry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x80020504; Japan Rev A entry: 0x80020E54"
+
+[[replacement]]
+symbol = "aero_init_render_frames"
+label = "Frame record and video initialization"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001E4E0; Japan Rev A entry: 0x8001ED60"
+
+[[replacement]]
+symbol = "aero_render_game_frame"
+label = "Frame resource selection and submission"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001E540; Japan Rev A entry: 0x8001EDC0"
+
+[[replacement]]
+symbol = "aero_build_frame_display_list"
+label = "Frame arena setup and scene render dispatch"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001E8D8; Japan Rev A entry: 0x8001F178"
+
+[[replacement]]
+symbol = "aero_submit_graphics_task"
+label = "Graphics task packaging"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001EB1C; Japan Rev A entry: 0x8001F3C8"
+
+[[replacement]]
+symbol = "aero_clear_frame_buffers"
+label = "Depth and color buffer clear"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001EC78; Japan Rev A entry: 0x8001F524"
+
+[[replacement]]
+symbol = "aero_set_segment"
+label = "Segment table store"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001F150; Japan Rev A entry: 0x8001F9F0"
+
+[[replacement]]
+symbol = "aero_begin_display_list"
+label = "Display-list prologue"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001F174; Japan Rev A entry: 0x8001FA14"
+
+[[replacement]]
+symbol = "aero_end_display_list"
+label = "Display-list epilogue"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001F2BC; Japan Rev A entry: 0x8001FB5C"
+
+[[replacement]]
+symbol = "aero_emit_clip_ratio"
+label = "Clip-ratio commands"
+unit = "frame-render"
+status = "behavioral"
+source = "src/aero_frame_render.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
+notes = "USA entry: 0x8001F2E8; Japan Rev A entry: 0x8001FB88"

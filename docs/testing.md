@@ -284,7 +284,7 @@ No game bytes are embedded in these tests.
 protects native replacements while leaving ordinary functions available to
 mods, and that patch metadata remains valid after overlay registration.
 
-`rom_equivalence_us` and `rom_equivalence_jp` run twelve recovered functions and
+`rom_equivalence_us` and `rom_equivalence_jp` run 55 recovered functions and
 their original ROM bodies on the same randomized guest memory. They compare
 persistent memory, ordered calls with their arguments and stack state,
 callee-saved registers, and the order of the port seams. The stub callees also
@@ -297,6 +297,11 @@ path and a case name to run one function:
 ~~~bash
 ./build/test_rom_equivalence_us "AeroGauge (USA).z64" aero_update_car
 ~~~
+
+Fixtures for the scene, vehicle, render-node, course, and frame units are in
+`tests/rom_cases_*.h`. A callee table entry can also name how many words the
+callee reads or writes through each pointer argument, so matrices and counters
+passed on the stack are compared too.
 `frontend_settings_jp` runs the settings adapter with the Japanese region and
 checks that initial Mods settings use its code-package compatibility ID.
 
@@ -406,7 +411,7 @@ The current CMake file registers these tests:
 | dev_warp_chord | Host | No ROM or SDL; the developer warp chord requires both modifiers, selects one track per press, and re-arms after a release |
 | controller_pak_rom_filesystem | ROM-backed | Generated functions and the accepted ROM |
 | scene_scissor | ROM-backed | Recovered scene viewport builder compared with the original ROM body |
-| rom_equivalence_us / rom_equivalence_jp | ROM-backed | Recovered scene, HUD, message, input, car, standings and scheduler functions compared with the original ROM bodies; needs the matching ROM |
+| rom_equivalence_us / rom_equivalence_jp | ROM-backed | Recovered scene, HUD, message, input, car, standings, scheduler, render-node, course and frame functions compared with the original ROM bodies; needs the matching ROM |
 | car_lod | ROM-backed | Recovered car visibility, model and animation compared with the accepted ROM |
 | vi_special_features | End to end | Python 3, ROM, executable, and a working RT64 graphics device |
 | rom_startup_e2e | ROM-backed | Python 3, executable and the USA ROM in the repository root when CMake configures; also uses the Japanese ROM in a dual-region build |

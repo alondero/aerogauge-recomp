@@ -22,7 +22,7 @@ if missing := wanted.keys() - bodies.keys():
 
 
 def through_lookup(match):
-    return f"{match[1]}LOOKUP_FUNC(0x{vrams[match[2]]:08X}u)(rdram, ctx);"
+    return f"{match[1]}LOOKUP_FUNC(0x{vrams[match[2].removesuffix("_recomp")]:08X}u)(rdram, ctx);"
 
 
 destination.write_text('#include "recomp.h"\n\n' + "\n".join(

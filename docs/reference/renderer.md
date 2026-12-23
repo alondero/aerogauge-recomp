@@ -64,6 +64,8 @@ far-plane clipping changes what fog can conceal.
 | Widescreen output and standard aspect settings | RT64 plus port configuration | Upstream-supported capability; port defaults are project policy |
 | Rectangle alignment and wide scissor commands | RT64 extended GBI plus the HUD seam | Upstream command support; AeroGauge classification is project-specific |
 | Texture packs and dumps | RT64, configured by the port | Upstream-supported path; the port's file settings are local |
+| Retail course registration and node drawing | aero_course_registry.c and aero_render_nodes.c | Recovered game code |
+| Frame arenas, scene render dispatch, and graphics task packaging | aero_frame_render.c | Recovered game code |
 | Full-course geometry registration | aero_full_track.cpp | AeroGauge-specific transitional bridge |
 | Racer-shadow depth comparison | aero_shadow_depth.cpp, called from rt64_renderer.cpp | AeroGauge-specific task display-list correction |
 | Widescreen HUD retagging and needle matrix shift | aero_hud_widescreen.c | AeroGauge-specific display-list rewrite |
@@ -77,6 +79,43 @@ not belong in RT64. A general interpolation or viewport defect should be
 reduced to a small renderer test and proposed upstream.
 
 ## AeroGauge display-list behavior
+
+### Frame arena ownership
+
+[aero_frame_render.c](../../src/aero_frame_render.c) owns the game side of a
+frame. The game thread runs it after message processing. Two frame records of
+0x18BE0 bytes start at USA 0x8016C518 and Japan Rev A 0x80169518.
+
+| Record offset | Contents | Cursor holder (USA / Japan Rev A) |
+| --- | --- | --- |
+| +0x00 | libultra scheduler task | |
+| +0x58 | Four layer viewports; segment 2 points here | |
+| +0x98 | 20 light records of 0x28 bytes | 0x8016C50C / 0x8016950C |
+| +0x3B8 | Projection matrices | 0x8016C514 / 0x80169514 |
+| +0x7B8 | Node matrices | 0x8016C510 / 0x80169510 |
+| +0x6BB8 | Display list, through +0x18BB7 | 0x8016C508 / 0x80169508 |
+| +0x18BB8 | Task-done message | |
+| +0x18BD8 | Color buffer address | |
+
+- **Lifetime:** a record is writable from cursor setup until `osSendMesg` gives
+  its task to the scheduler. It is then read-only until the done message lowers
+  the in-flight count (USA 0x8008B850). The builder skips a frame while two are
+  in flight, which is the only guard against reusing a live arena.
+- **Buffers:** the two records alternate. Color buffers rotate through three
+  images at 0x80200000 with a 0x25800-byte stride. The depth buffer is
+  0x801DA800.
+- **Thread boundary:** the game thread writes the arena and the task. Everything
+  after `osSendMesg` belongs to the recovered `__scSchedule`, the runtime, and
+  RT64. Scheduler retrace and completion handlers are not part of this unit.
+- **Byte order:** records are guest big-endian and use the N64Recomp memory
+  helpers.
+- **Failure behavior:** no cursor is checked against its arena end. An overflow
+  runs into the next field, as it does in the original.
+
+Scene 5 renders through the 2D dispatcher, which clears the buffers itself.
+Scene 2 also skips the shared clear, and scene 1 draws nothing. Scenes 0, 3, 4,
+and 6 through 9 clear the depth and color buffers first. The builder returns the command count,
+which the packager multiplies by eight for the task's data size.
 
 ### Draw distance and fog
 

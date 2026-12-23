@@ -156,8 +156,10 @@ The most important native pieces are:
 - aero_pak provides one raw 32 KiB Controller Pak image for Controller 1.
 - aero_hud_widescreen rewrites selected display-list commands and one matrix
   for the widescreen HUD.
-- aero_full_track registers course geometry beyond the original three-zone
-  visibility window.
+- aero_course_registry and aero_render_nodes own the retail course registration
+  and node drawing. aero_full_track registers course geometry beyond the
+  original three-zone visibility window through two seams in the registrars.
+- aero_frame_render owns the game's frame arenas and submits each graphics task.
 - aero_savestate copies the low 8 MiB guest-memory image at a settled frame
   boundary for debugging.
 - aero_warp and aero_turbo_boost provide developer/test input paths.

@@ -238,6 +238,36 @@ and performs the replay-blob DMA only when the resolved blob ID is nonzero.
 Race music does not depend on this preload; it is posted by the race scene's
 own music director.
 
+### Race lifecycle
+
+[aero_scene_lifecycle.c](../../src/aero_scene_lifecycle.c) owns the race runner
+and the phase changes it drives. The phase word is the current state, and the
+transition word is the requested one. The runner enters a new phase whenever
+they differ, before it runs that frame's work.
+
+| Phase | Entry action |
+| --- | --- |
+| 1 setup | Runs race setup, then requests phase 2 |
+| 2 countdown | Calls USA 0x80017454 |
+| 3 racing | Moves every car still in control mode 0 to control mode 1 |
+| 4 paused | Outside versus mode, clears word +0xF0 of the first player camera |
+| 5 finished | Starts a 200-frame wait once, then clears the countdown and the finish flags |
+| 6 exit | Starts the 30-frame fade-out |
+| 7 leave | Starts the fade-out unless a demo was interrupted |
+
+Start pauses only while phase and transition are both 3, the countdown is over,
+that player has no outcome, and the eight-frame cooldown has expired. Player 2
+can pause only in versus mode (race mode 5). In race modes 6 through 8, Start or
+A interrupts a demo by clearing the halfword at +0x02 of the race parameter
+block. The pause helper swaps the transition with a saved phase, so the same
+call pauses and resumes.
+
+Setup removes the game's frame-message client from the scheduler, builds the
+course, cars, HUD, and cameras, then adds the client again. USA calls 0x8001BAD4 when a
+time trial finishes; Japan Rev A has no such call. The warp seam still performs
+the menu's launch stores itself, because the menu code that owns them has not
+been recovered.
+
 These addresses and stores are ROM-versioned evidence, not a generalized
 scene API. The warp host test exercises the gating and store order against
 synthetic RDRAM in both regional layouts.
@@ -251,10 +281,26 @@ configuration contains no instruction hooks; see
 
 | USA | Japan Rev A | Function | Port owner |
 | --- | --- | --- | --- |
+| 0x800062A0 | 0x80006580 | Camera course attachment | aero_course_registry.c |
+| 0x8000631C | 0x80006604 | Per-frame camera course update | aero_course_registry.c |
+| 0x80007150 | 0x8000757C | Course section registrar | aero_course_registry.c |
+| 0x80007310 | 0x80007758 | Course object registrar | aero_course_registry.c |
 | 0x80007538 | 0x80007980 | Car visibility and detail selection | aero_car_lod.c |
+| 0x800077B4 | 0x80007C38 | Section node registration | aero_course_registry.c |
+| 0x800078A8 | 0x80007D38 | Empty section list reset | aero_course_registry.c |
+| 0x8000791C | 0x80007DA8 | Object node registration | aero_course_registry.c |
 | 0x8000D708 | 0x8000DDA0 | Race-intro ticker | aero_race_intro.c |
 | 0x8000D97C | 0x8000E144 | Race-intro banner | aero_race_intro.c |
+| 0x80010628 | 0x80010B8C | Car gauge publication | aero_vehicle_controls.c |
 | 0x80015C8C | 0x800165FC | Per-frame scene driver | aero_scene_frame.c |
+| 0x80015D70 | 0x800166E4 | Race-scene overlay loader | aero_scene_lifecycle.c |
+| 0x80015F2C | 0x800168A0 | Common asset loader | aero_scene_lifecycle.c |
+| 0x80015FD0 | 0x80016940 | Race-scene runner | aero_scene_lifecycle.c |
+| 0x80016238 | 0x80016BCC | Race time split into minutes, seconds, and milliseconds | aero_scene_lifecycle.c |
+| 0x800162C0 | 0x80016C58 | Race phase entry | aero_scene_lifecycle.c |
+| 0x80016B58 | 0x80017500 | Phase and saved-phase swap | aero_scene_lifecycle.c |
+| 0x80016B7C | 0x80017524 | Race setup | aero_scene_lifecycle.c |
+| 0x80018EA0 | 0x80019930 | Layer pause, demo, and fade overlays | aero_render_nodes.c |
 | 0x800191FC | 0x80019C94 | Race-intro and results overlay dispatcher | aero_race_intro.c |
 | 0x80019508 | 0x80019FB4 | TIME OVER, GAME OVER, RETIRE, and TIME UP | aero_race_messages.c |
 | 0x8001A020 | 0x8001AA6C | Lap-time panel and lap announcements | aero_race_messages.c |
@@ -262,17 +308,42 @@ configuration contains no instruction hooks; see
 | 0x8001AC64 | 0x8001B6FC | WRONG WAY text and arrow | aero_race_messages.c |
 | 0x8001C030 | 0x8001C7C0 | Championship per-round pages and points table | aero_race_messages.c |
 | 0x8001CF48 | 0x8001D720 | Race order and rank changes | aero_standings.c |
+| 0x8001E4E0 | 0x8001ED60 | Frame record and video initialization | aero_frame_render.c |
+| 0x8001E540 | 0x8001EDC0 | Frame resource selection and submission | aero_frame_render.c |
+| 0x8001E8D8 | 0x8001F178 | Frame arena setup and scene render dispatch | aero_frame_render.c |
+| 0x8001EB1C | 0x8001F3C8 | Graphics task packaging | aero_frame_render.c |
+| 0x8001EC78 | 0x8001F524 | Depth and color buffer clear | aero_frame_render.c |
+| 0x8001F150 | 0x8001F9F0 | Segment table store | aero_frame_render.c |
+| 0x8001F174 | 0x8001FA14 | Display-list prologue | aero_frame_render.c |
+| 0x8001F2BC | 0x8001FB5C | Display-list epilogue | aero_frame_render.c |
+| 0x8001F2E8 | 0x8001FB88 | Clip-ratio commands | aero_frame_render.c |
+| 0x800204E0 | 0x80020E30 | Render-node initialization | aero_course_registry.c |
+| 0x80020504 | 0x80020E54 | Render-node reset | aero_course_registry.c |
+| 0x80020EA8 | 0x80021888 | Primitive color comparison | aero_render_nodes.c |
+| 0x80021674 | 0x80022064 | Material selection | aero_render_nodes.c |
+| 0x800216E0 | 0x800220D8 | Material geometry mode | aero_render_nodes.c |
+| 0x800222C0 | 0x80022CE0 | Projection, matrix, and light preparation | aero_render_nodes.c |
 | 0x80022408 | 0x80022E38 | Main 2D display-list dispatcher | aero_hud_layers.c |
+| 0x800226AC | 0x800230F4 | Render-node matrix walk | aero_render_nodes.c |
+| 0x80022788 | 0x800231DC | Layer viewport record | aero_render_nodes.c |
 | 0x800227E4 | 0x80023238 | Scene viewport, scissor, and background builder | aero_scene_scissor.c |
+| 0x80022B40 | 0x800235FC | Billboard orientation | aero_render_nodes.c |
+| 0x80022C30 | 0x80023700 | Render-node display-list walk | aero_render_nodes.c |
+| 0x80022FD0 | 0x80023ADC | Billboard matrix | aero_render_nodes.c |
 | 0x80058114 | 0x80058308 | Per-car race update | aero_car_update.c |
 | 0x8005A034 | 0x8005A38C | Car model rebuild | aero_car_lod.c |
 | 0x8005A2D4 | 0x8005A660 | Car part animation | aero_car_lod.c |
 | 0x8005C750 | 0x8005CCD0 | Player 1 vehicle-input callback | aero_vehicle_input.c |
 | 0x8005C878 | 0x8005CDF4 | Player 2 vehicle-input callback | aero_vehicle_input.c |
+| 0x8005C9E4 | 0x8005CF60 | Semantic control mapper | aero_vehicle_controls.c |
+| 0x8005CB50 | 0x8005D0E4 | Steering stick step | aero_vehicle_controls.c |
+| 0x8005CC48 | 0x8005D228 | Pitch stick step | aero_vehicle_controls.c |
+| 0x8005CD40 | 0x8005D36C | Countdown control mode | aero_vehicle_controls.c |
+| 0x8005CED4 | 0x8005D520 | Race control mode | aero_vehicle_controls.c |
+| 0x8005D04C | 0x8005D6A8 | Respawn control mode | aero_vehicle_controls.c |
+| 0x8005D14C | 0x8005D7BC | Idle control mode | aero_vehicle_controls.c |
 | 0x80065240 | 0x80065BE8 | libultra `__scSchedule` | aero_rcp_schedule.c |
 | 0x8006BA60 | 0x8006C820 | guPerspectiveF, called by the projection sites | Draw-distance replacement |
-| 0x80007150 | 0x8000757C | Course section registrar using the three-zone visibility row | Full-track section path |
-| 0x80007310 | 0x80007758 | Course object registrar using the current course table | Full-track object path |
 | 0x800742F0 | 0x8006C234 | Controller Pak status query | aero_pak.cpp |
 | 0x80075290 | 0x80075260 | 32-byte Controller Pak block read | aero_pak.cpp |
 | 0x80077260 | 0x80077FE0 | 32-byte Controller Pak block write | aero_pak.cpp |
@@ -299,6 +370,8 @@ and is asserted by `rom_equivalence_us` and `rom_equivalence_jp`.
 | Car update | After the collision damage is stored at car+0x24, before accumulation | Haptics, then damage protection |
 | Standings | After sorting, before unique ranks are assigned | Standings protection |
 | `__scSchedule` | Entry | Audio backlog recovery |
+| Course section registrar | Entry | Full-track sections; nonzero means the enhancement registered them and the retail walk is skipped |
+| Course object registrar | After the course table is known to be loaded | Full-track objects, with the same return rule |
 
 The scene driver at 0x80015C8C runs every frame in every scene and dispatches
 through the ten-entry table at 0x800969C0. The function at 0x80015FD0 is only
@@ -308,6 +381,35 @@ other scenes.
 The vehicle-input seam reads the semantic controls at car+0x40, which keeps
 custom bindings working. Race Turbo reads the raw R button from the player's
 own pad block so the drift action is never consumed.
+
+### Vehicle controls
+
+[aero_vehicle_controls.c](../../src/aero_vehicle_controls.c) owns the mapper that
+writes the semantic controls and the four control modes that read them. The mode
+byte at car+0x02 selects countdown, race, respawn, or idle through the input
+callbacks.
+
+| Field | Meaning |
+| --- | --- |
+| car+0x40 bits 15..12 | Accelerate, brake, drift, air brake |
+| car+0x40 bits 11..6 | Steering plus 20 |
+| car+0x40 bits 5..0 | Pitch plus 20 |
+| car+0x57 / +0x5A | Accelerate and air-brake state |
+| car+0x58 / +0x59 | Frames brake and drift have been held, up to 60 and 10 |
+| car+0x5C / +0x60 | Steering and pitch as floats, -20 through 20 |
+| car+0x7C / +0x22C / +0x2C | Speed, heat, and damage shown by the gauges |
+
+The control settings hold one byte that keeps the pitch direction, then
+accelerate, brake, and drift button masks at +0x02, +0x04, and +0x06. The mapper
+does not write the air-brake bit. A stick value is divided by 2.5 and limited to
+20; the stored value moves toward it by 2.5 per frame, truncated toward zero.
+Releasing the stick or crossing the center stores zero immediately.
+
+The car update still calls these translated helpers by address. They are the
+remaining scope of that system, listed as USA entries: 0x80009620, 0x800118B4,
+0x80025320, 0x800254F0, 0x80058CDC, 0x80059250, 0x80059878, 0x80059CA0,
+0x80059DB0, 0x8005A6FC, 0x8005A878, 0x8005A92C, 0x8005A980, 0x8005ABE4,
+0x8005D260, 0x8005E820, 0x8005EAF0, 0x8005FAE0, and 0x80060790.
 
 ## Course and display-list facts
 
@@ -324,6 +426,70 @@ groups. Section groups use 8-byte entries containing a display-list address and
 two render flags. Object entries use a 0x28-byte stride and may include a
 one-shot node initializer. The original registrars use those callbacks and
 the 47 usable slots in each 48-slot node arena.
+
+### Retail registration contract
+
+[aero_course_registry.c](../../src/aero_course_registry.c) owns the retail
+behavior in both regions. It contains no full-course policy: the enhancement in
+[aero_full_track.cpp](../../src/aero_full_track.cpp) is reached only through the
+two registrar seams above.
+
+| Record | Fields |
+| --- | --- |
+| Course row (stride 0x14) | +0x00 waypoint-to-zone bytes, +0x04 three visible zones per zone, +0x10 section-group pointer per zone |
+| Camera | +0x08 view pointer |
+| View | +0x00 waypoint array, +0x04 waypoint index (u16), +0x08 current waypoint (stride 0x8C), node lists below |
+| Section entry (stride 0x08) | +0x00 display list, +0x04 flags (u16), +0x06 light-palette index (u16) |
+| Object entry (stride 0x28) | +0x00 display list, +0x04 flags (u16), +0x20 initializer or zero, +0x26 light-palette index (u16) |
+
+A zero display list ends a section or object list. Flag bits 0 through 3 select
+the type; bit 4 adds 0x100 to the node material.
+
+| Type | Material | Section list | Object list |
+| --- | --- | --- | --- |
+| 0 | 0x18D0 | view+0xC4 | view+0x5704 |
+| 8 | 0x18E4 | view+0xC4 | view+0x5704 |
+| 1 | 0x18E2 | view+0x2BE4 | view+0xAD44 |
+| 2 | 0x18E1 | not registered | view+0x8224 |
+| 4 | 0x18E3 | not registered | view+0x8224 |
+
+Section counters start at zero, and an empty list is reset with a 0.5 scale
+matrix. Object counters start at one because slot 0 is a list head, and a list
+that ends at one resets slot 1. The return value is the sum of the counters.
+Neither registrar checks the arena bounds. The node helpers leave the material
+as leftover stack contents for a type outside the table, and the registrars never
+pass one.
+
+The per-frame camera update registers sections only when the current waypoint
+changed, but registers objects every frame. The two latest totals are stored at
+USA 0x8010CA30 and Japan Rev A 0x80109B20.
+
+### Render node
+
+Nodes are 0xB8 bytes. [aero_render_nodes.c](../../src/aero_render_nodes.c) builds
+their matrices and then walks them to append commands.
+
+| Offset | Meaning |
+| --- | --- |
+| +0x00 | Handler pointer |
+| +0x04 (u16) | 0x01 select the material, 0x02 has a matrix, 0x04 set by the registrars, 0x10 own primitive color, 0x20 call the texture generator at 0x800230C8, 0x100 hidden |
+| +0x06 (u16) | Material |
+| +0x08 (u8) | Billboard: 1 faces the camera, 4 turns only around the vertical axis |
+| +0x09 / +0x0A (s8) | Fog and light indices; negative means unchanged |
+| +0x34 | Primitive color, four bytes |
+| +0x38 / +0x44 / +0x50 | Translation, unnamed vector reset to zero, and scale |
+| +0x5C / +0x9C | Local matrix and the published matrix pointer |
+| +0xA0 / +0xA4 / +0xA8 | Child, next sibling, and next root |
+| +0xAC / +0xB0 / +0xB4 | Up to three display lists |
+
+A hidden node skips its own commands and children but not its siblings. The
+walker keeps the last material, color, and light in the HUD state block
+(USA 0x8019DDF0) and omits commands that would repeat them. The original traps on
+a fog record whose near and far values are equal; the source keeps that trap.
+
+Layer records start at +0x18 of the same block with a 0x38-byte stride. Signed
+bytes +0x30 and +0x31 count the remaining fade-in and fade-out frames out of 30;
+a negative value disables the fade.
 
 The section-group/object-table adjacency does not derive a valid zone count
 for Chinatown or Chinatown Jam. A fresh-boot USA RDRAM capture and a walk of
