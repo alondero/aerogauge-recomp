@@ -205,9 +205,9 @@ void aero_does_sphere_hit_triangle(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static void store_car_motion(uint8_t* rdram, gpr car) {
-    const float frame_seconds = 1.0f / 30.0f;
+    const float step_seconds = 1.0f / aero_sim_rate();
     for (int32_t axis = 0; axis < 12; axis += 4) {
-        const float step = load(rdram, car, CAR_VELOCITY + axis) * frame_seconds;
+        const float step = load(rdram, car, CAR_VELOCITY + axis) * step_seconds;
         store(rdram, CAR_MOTION, axis, (float)((double)step * 10.0));
     }
 }
@@ -218,7 +218,7 @@ static int is_car_moving(uint8_t* rdram) {
 
 static AeroVector push_off_triangle(uint8_t* rdram, recomp_context* ctx, gpr car, uint32_t index, AeroVector end,
                                     float radius) {
-    const double clearance = 1.01;
+    const double clearance = 1.0 + 0.01 / aero_sim_step.count;
     const gpr plane = ADD32(TRIANGLE_PLANES, index * PLANE_SIZE);
     const gpr normal = ADD32(car, CAR_WALL_NORMAL);
     for (int32_t axis = 0; axis < 12; axis += 4) aero_add_to_field(rdram, normal, axis, load(rdram, plane, axis));
@@ -229,7 +229,7 @@ static AeroVector push_off_triangle(uint8_t* rdram, recomp_context* ctx, gpr car
 
 static void bounce_car(uint8_t* rdram, gpr car) {
     for (int32_t axis = 0; axis < 12; axis += 4) {
-        store(rdram, car, CAR_VELOCITY + axis, (float)((double)(load(rdram, CAR_MOTION, axis) * 30.0f) * 0.1));
+        store(rdram, car, CAR_VELOCITY + axis, (float)((double)(load(rdram, CAR_MOTION, axis) * aero_sim_rate()) * 0.1));
     }
 }
 
@@ -307,20 +307,28 @@ static float height_above_plane(uint8_t* rdram, gpr plane, AeroVector position) 
     return aero_dot(value.normal, position) + value.distance;
 }
 
+static float required_height(uint8_t* rdram, gpr plane, Sphere sphere) {
+    if (aero_sim_step.count == 1) return sphere.radius;
+    const float height = height_above_plane(rdram, plane, sphere.center);
+    if (!(height < sphere.radius)) return sphere.radius;
+    return height + aero_sim_amount(sphere.radius - height);
+}
+
 static int keep_above_plane(uint8_t* rdram, gpr plane, Sphere sphere, gpr velocity, float* height) {
-    const float frame_rate = 30.0f;
-    const double clearance = 0.01;
+    const float step_rate = aero_sim_rate();
+    const double clearance = 0.01 / aero_sim_step.count;
+    const float required = required_height(rdram, plane, sphere);
     const AeroVector speed = aero_guest_load_vector(rdram, velocity, 0);
-    const AeroVector step = {speed.x / frame_rate, speed.y / frame_rate, speed.z / frame_rate};
+    const AeroVector step = {speed.x / step_rate, speed.y / step_rate, speed.z / step_rate};
     AeroVector position = aero_add_vectors(sphere.center, step);
     *height = height_above_plane(rdram, plane, position);
-    if (!(*height < sphere.radius)) return 0;
+    if (!(*height < required)) return 0;
 
-    const float depth = (float)((double)(sphere.radius - *height) + clearance);
+    const float depth = (float)((double)(required - *height) + clearance);
     const AeroVector normal = aero_guest_load_vector(rdram, plane, 0);
     position = aero_add_vectors(position, aero_scale_vector(normal, depth));
     aero_guest_store_vector(rdram, velocity, 0,
-                            aero_scale_vector(aero_subtract_vectors(position, sphere.center), frame_rate));
+                            aero_scale_vector(aero_subtract_vectors(position, sphere.center), step_rate));
     *height = height_above_plane(rdram, plane, position);
     return 1;
 }

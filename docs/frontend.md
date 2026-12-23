@@ -33,7 +33,7 @@ The shared frontend has these pages:
 | Page | Options | Save behavior |
 | --- | --- | --- |
 | Graphics | Display (window, aspect ratio, frame rate), Graphics quality, and Track visibility. Show advanced settings reveals resolution, supersampling, anti-aliasing, colour precision, distant craft detail, HUD position, and troubleshooting options | Apply saves the edited graphics fields. Discard restores the page snapshot. Graphics API, the developer overlay, and the texture dump folder take effect after restart. |
-| Gameplay | Easy Turbo for each player, and the Player 1 cheats | Immediate. The port saves Easy Turbo in `enhancements.json`; cheats are session-only. See [Cheats](cheats.md). |
+| Gameplay | Easy Turbo for each player, simulation rate, and the Player 1 cheats | Immediate. The port saves Easy Turbo and the simulation rate in `enhancements.json`; cheats are session-only. See [Cheats](cheats.md). |
 | Audio | Volume and Mute | Immediate; the port saves them in `enhancements.json`. The volume slider is disabled while muted. |
 | Controls | Assign up to two players and edit each player's keyboard or controller profile for driving and menu actions | The frontend saves bindings to `controls.json` when the page closes. |
 | Rumble & Motion | Rumble strength and tilt steering for each player. Show advanced settings reveals collision and Turbo rumble strength and the tilt dead zone | Immediate; the port saves them in `enhancements.json`. |
@@ -153,6 +153,7 @@ disabled when one is present, and its help text names the variable:
 - AERO_FORCE_FULL_LOD
 - AERO_EASY_TURBO
 - AERO_EASY_TURBO_P2
+- AERO_SIM_RATE
 - AERO_DRAW_DISTANCE_SCALE
 - AERO_MASTER_VOLUME
 

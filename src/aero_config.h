@@ -64,6 +64,9 @@ bool easy_turbo_boost();
 void set_easy_turbo_boost(bool enabled);
 bool easy_turbo_boost_player2();
 void set_easy_turbo_boost_player2(bool enabled);
+inline constexpr int kRetailSimulationRate = 30;
+int simulation_rate();
+void set_simulation_rate(int rate);
 
 haptics::Settings rumble_settings(int player);
 void set_rumble_settings(int player, haptics::Settings settings);
@@ -82,6 +85,7 @@ extern "C" {
 #endif
 int aero_easy_turbo_enabled(void);
 int aero_easy_turbo_enabled_for_player(int player);
+int aero_sim_steps_per_frame(void);
 #ifdef __cplusplus
 }
 #endif

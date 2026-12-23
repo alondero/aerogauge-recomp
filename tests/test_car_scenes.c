@@ -42,6 +42,8 @@ static void stop(const char* problem, uint32_t value) {
     exit(1);
 }
 
+int aero_sim_steps_per_frame(void) { return 1; }
+
 uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
     const uint32_t offset = (uint32_t)address & (RAM_BYTES - 1);
     if ((uint32_t)address >> 23 != 0x100 || offset % size != 0) stop("bad address", (uint32_t)address);

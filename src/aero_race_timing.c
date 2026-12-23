@@ -1,5 +1,7 @@
 #include "aero_guest_math.h"
+#include "aero_port_seams.h"
 #include "aero_race.h"
+#include "aero_sim_rate.h"
 
 #define GATE_TABLE       AERO_GUEST(0x8016C470u, 0x80169470u)
 #define FRAME_CYCLES     AERO_GUEST(0x8016C4E0u, 0x801694E0u)
@@ -389,16 +391,35 @@ static void update_wrecked_car(uint8_t* rdram, gpr car, int32_t index) {
     }
 }
 
+static int32_t car_steps_per_frame(uint8_t* rdram) {
+    switch (aero_race_mode(rdram)) {
+    case MODE_1:
+    case MODE_2:
+    case MODE_3:
+    case MODE_4:
+    case MODE_VERSUS: return aero_sim_steps_per_frame();
+    default: return 1;
+    }
+}
+
+static void update_car(uint8_t* rdram, recomp_context* ctx, gpr published_flags, int32_t index) {
+    aero_guest_call(rdram, ctx, AERO_ADDR(0x80058114u, 0x80058308u), published_flags, aero_car(index), 0, 0);
+}
+
 void aero_update_race_cars(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x60, CAR_FLAGS_SLOT = 0x54 };
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     const gpr published_flags = ADD32(ctx->r29, CAR_FLAGS_SLOT);
+    for (aero_sim_begin_frame(car_steps_per_frame(rdram)); !aero_sim_is_last_step(); aero_sim_next_step()) {
+        for (int32_t i = 0; i < MEM_BU(RACE_CAR_COUNT, RACE_STATE); ++i) update_car(rdram, ctx, published_flags, i);
+    }
     for (int32_t i = 0; i < MEM_BU(RACE_CAR_COUNT, RACE_STATE); ++i) {
         const gpr car = aero_car(i);
-        aero_guest_call(rdram, ctx, AERO_ADDR(0x80058114u, 0x80058308u), published_flags, car, 0, 0);
+        update_car(rdram, ctx, published_flags, i);
         const uint32_t flags = MEM_W(0, published_flags);
         if (i == 0 || (i == 1 && aero_race_mode(rdram) == MODE_VERSUS)) set_player_warning(rdram, i, flags);
         if ((flags & CAR_FLAG_WRECKED) != 0) update_wrecked_car(rdram, car, i);
     }
+    aero_sim_begin_frame(1);
     ctx->r29 = caller_stack;
 }

@@ -237,6 +237,10 @@ player/event gains, simultaneous collisions and Turbo, event mutes, global
 gates, and clearing pending feedback. frontend_settings and frontend_settings_jp
 also verify queued per-player rumble edits, persistence/reload, menu refresh,
 and missing, invalid, and out-of-range configuration fields.
+sim_rate drives the recovered car physics at 30, 60, and 120 Hz without a ROM.
+It compares speed, turn rate, lean, heat, boost length, and wall pushes with
+the 30 Hz result, and checks that frame work runs once and that a contact or
+section change lasts for its frame.
 multiplayer_rom_input_us and multiplayer_rom_input_jp
 run the ROM's own pad reader to verify neutral ports preserve player order.
 

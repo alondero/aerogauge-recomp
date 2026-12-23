@@ -62,6 +62,8 @@ Developers need clear build steps, evidence, and ownership.
   ROM-specific addresses used by the port.
 - [Runtime reference](reference/runtime.md) records runtime services, memory,
   threads, callbacks, and shutdown limits.
+- [Simulation timing reference](reference/simulation-timing.md) lists every
+  30 Hz assumption in the race code and the optional higher simulation rate.
 - [Renderer reference](reference/renderer.md) separates RT64 capabilities
   from AeroGauge behavior.
 - [Audio reference](reference/audio.md) records audio and save-device

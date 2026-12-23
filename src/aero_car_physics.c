@@ -48,21 +48,19 @@ static float car_setting(uint8_t* rdram, gpr car, int32_t setting) {
 }
 
 static void approach_wreck_drag(uint8_t* rdram, recomp_context* ctx, gpr car, int32_t drag) {
-    aero_guest_call(rdram, ctx, APPROACH_IN_STEPS, ADD32(car, drag), aero_float_to_word(0.2f), WRECK_DRAG_STEPS,
-                    ctx->r7);
+    aero_sim_approach(rdram, ctx, ADD32(car, drag), 0.2f, WRECK_DRAG_STEPS);
 }
 
 static float approach_side_drag(uint8_t* rdram, gpr car) {
     const int grounded = (car_flags(rdram, car) & CAR_FLAG_GROUNDED) != 0;
     const float target = (float)((double)car_setting(rdram, car, SETTINGS_SIDE_DRAG) * (grounded ? 1.2 : 1.0));
     const float drag = aero_car_f32(rdram, car, CAR_SIDE_DRAG);
-    const double change = (double)drag * DRAG_RATE;
     if (drag < target) {
-        const float raised = (float)((double)drag + change);
+        const float raised = (float)((double)drag + (double)drag * aero_sim_growth(DRAG_RATE));
         return target < raised ? target : raised;
     }
     if (!(target < drag)) return drag;
-    const float lowered = (float)((double)drag - change);
+    const float lowered = (float)((double)drag + (double)drag * aero_sim_growth(-DRAG_RATE));
     return lowered < target ? target : lowered;
 }
 
@@ -165,6 +163,7 @@ static float target_thrust(uint8_t* rdram, gpr car) {
 
 static void run_boost(uint8_t* rdram, gpr car, float thrust) {
     aero_guest_store_f32(rdram, car, CAR_THRUST, thrust);
+    if (!aero_sim_is_last_step()) return;
     MEM_B(CAR_BOOST_TIMER, car) = MEM_BU(CAR_BOOST_TIMER, car) - 1;
     float heat = aero_car_f32(rdram, car, CAR_HEAT) + car_setting(rdram, car, SETTINGS_HEAT_RATE);
     if (80.0f < heat) {
@@ -175,6 +174,7 @@ static void run_boost(uint8_t* rdram, gpr car, float thrust) {
 }
 
 static void cool_down(uint8_t* rdram, gpr car) {
+    if (!aero_sim_is_last_step()) return;
     const float heat = aero_car_f32(rdram, car, CAR_HEAT);
     if (!(0.0f < heat)) return;
     float cooling = car_setting(rdram, car, SETTINGS_HEAT_RATE) * car_setting(rdram, car, SETTINGS_COOLING);
@@ -186,10 +186,12 @@ static void cool_down(uint8_t* rdram, gpr car) {
 static float approach_thrust(uint8_t* rdram, gpr car, float target) {
     float thrust = aero_car_f32(rdram, car, CAR_THRUST);
     if (MEM_BU(CAR_ACCELERATING, car) != 0 && thrust <= target) {
-        thrust = MEM_BU(CAR_AIR_BRAKE, car) != 0 ? (float)((double)thrust + THRUST_RISE_AIR) : thrust + THRUST_RISE;
+        thrust = MEM_BU(CAR_AIR_BRAKE, car) != 0
+                     ? (float)((double)thrust + THRUST_RISE_AIR / (double)aero_sim_step.count)
+                     : thrust + aero_sim_amount(THRUST_RISE);
         if (target < thrust) thrust = target;
     } else {
-        thrust = thrust - THRUST_FALL;
+        thrust = thrust - aero_sim_amount(THRUST_FALL);
         if (thrust < 0.0f) thrust = 0.0f;
     }
     aero_guest_store_f32(rdram, car, CAR_THRUST, thrust);
@@ -304,15 +306,17 @@ static void add_cornering_force(uint8_t* rdram, gpr car, AeroMotion* motion) {
 }
 
 static void add_wall_push(uint8_t* rdram, gpr car, AeroMotion* motion) {
+    if (!aero_sim_is_first_step()) return;
     const uint32_t flags = car_flags(rdram, car);
     if (has_front_contact(rdram, car)) {
         const float strength = 1029.6982f;
         const int is_wrecked = (flags & CAR_FLAG_WRECKED) != 0;
-        push(rdram, car, motion, CAR_WALL_NORMAL, is_wrecked ? (float)((double)strength * 3.0) : strength);
+        push(rdram, car, motion, CAR_WALL_NORMAL,
+             aero_sim_impulse(is_wrecked ? (float)((double)strength * 3.0) : strength));
     } else if ((flags >> SIDE_CONTACT_SHIFT & CONTACT_MASK) != 0) {
-        push(rdram, car, motion, CAR_OTHER_CAR_NORMAL, 514.8491f);
+        push(rdram, car, motion, CAR_OTHER_CAR_NORMAL, aero_sim_impulse(514.8491f));
     } else if ((flags & CAR_FLAG_NEAR_WALL) != 0) {
-        push(rdram, car, motion, CAR_SECTION_NORMAL, 257.42456f);
+        push(rdram, car, motion, CAR_SECTION_NORMAL, aero_sim_impulse(257.42456f));
     }
 }
 
@@ -335,6 +339,7 @@ static float wall_turn(uint8_t* rdram, gpr car, AeroVector along) {
 }
 
 static void add_wall_turn(uint8_t* rdram, gpr car, AeroMotion* motion) {
+    if (!aero_sim_is_first_step()) return;
     if (!has_front_contact(rdram, car) && (car_flags(rdram, car) & CAR_FLAG_NEAR_WALL) == 0) return;
     const AeroVector normal = aero_guest_load_vector(rdram, car, CAR_CONTACT_NORMAL);
     const AeroVector up = aero_guest_load_vector(rdram, car, CAR_UP_AXIS);
@@ -345,7 +350,7 @@ static void add_wall_turn(uint8_t* rdram, gpr car, AeroMotion* motion) {
     if (length == 0.0f) return;
     along = (AeroVector){along.x / length, along.y / length, along.z / length};
     const float turn = aero_clamp_unit(wall_turn(rdram, car, along));
-    motion->torque.y = motion->torque.y + (float)((double)turn * 20.0 * 360.0);
+    motion->torque.y = motion->torque.y + aero_sim_impulse((float)((double)turn * 20.0 * 360.0));
 }
 
 void aero_apply_car_forces(uint8_t* rdram, recomp_context* ctx) {

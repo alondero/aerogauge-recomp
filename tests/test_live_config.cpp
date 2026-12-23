@@ -66,6 +66,7 @@ int main() {
     set_environment("AERO_FULL_TRACK", nullptr);
     set_environment("AERO_FORCE_FULL_LOD", nullptr);
     set_environment("AERO_EASY_TURBO", nullptr);
+    set_environment("AERO_SIM_RATE", nullptr);
     set_environment("AERO_MASTER_VOLUME", nullptr);
     set_environment("AERO_CONFIG_WRITE_DEBOUNCE_MS", "60000");
 
@@ -82,6 +83,8 @@ int main() {
            "draw distance defaults to 100x");
     expect(!aero::config::force_full_lod(), "full LOD defaults off");
     expect(!aero::config::easy_turbo_boost(), "turbo assist defaults off");
+    expect(aero::config::simulation_rate() == 30 && aero::config::aero_sim_steps_per_frame() == 1,
+           "the simulation defaults to the retail rate");
     expect(aero::config::master_volume() == 100, "master volume defaults to 100");
     expect(!aero::config::master_muted(), "master mute defaults off");
     expect(aero::config::master_gain() == 1.0f, "the default master gain is unity");
@@ -147,6 +150,12 @@ int main() {
     expect(!aero::config::full_track(), "full-track menu toggle updates live");
     expect(aero::config::force_full_lod(), "full-LOD menu toggle updates live");
     expect(aero::config::easy_turbo_boost(), "turbo assist menu toggle updates live");
+    aero::config::set_simulation_rate(45);
+    expect(aero::config::aero_sim_steps_per_frame() == 1, "an unsupported simulation rate falls back to retail");
+    aero::config::set_simulation_rate(60);
+    expect(aero::config::aero_sim_steps_per_frame() == 2, "60 Hz runs two steps a frame");
+    aero::config::set_simulation_rate(120);
+    expect(aero::config::aero_sim_steps_per_frame() == 4, "120 Hz runs four steps a frame");
     expect(aero::config::window_size().width == 1920 && aero::config::window_size().height == 1080,
            "window-size menu selection updates live");
     expect(aero::config::texture_pack_path() == "menu-texture-pack" &&
@@ -190,6 +199,8 @@ int main() {
            "turbo assist is not serialized into graphics.json");
     expect(persisted_enhancements.at("easy_turbo_boost") == true,
            "turbo assist selection persists in enhancements.json");
+    expect(persisted_enhancements.at("simulation_rate") == 120,
+           "the simulation rate persists in enhancements.json");
     expect(persisted_enhancements.at("master_volume") == 40,
            "the master volume persists in enhancements.json");
     expect(persisted_enhancements.at("master_muted") == false,
@@ -215,6 +226,8 @@ int main() {
            "full-LOD selection survives a reload through graphics.json");
     expect(aero::config::easy_turbo_boost(),
            "turbo assist selection survives a reload through enhancements.json");
+    expect(aero::config::simulation_rate() == 120,
+           "the simulation rate survives a reload through enhancements.json");
     expect(aero::config::window_size().width == 1920 && aero::config::window_size().height == 1080,
            "window size survives a reload through graphics.json");
     expect(aero::config::master_volume() == 40 && !aero::config::master_muted(),

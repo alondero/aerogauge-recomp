@@ -43,6 +43,7 @@ std::atomic_bool g_full_track{true};
 std::atomic_bool g_force_full_lod{false};
 
 std::atomic_bool g_easy_turbo_boost{false}, g_easy_turbo_boost_player2{false};
+std::atomic_int g_simulation_rate{aero::config::kRetailSimulationRate};
 std::array<aero::haptics::Settings, 2> g_rumble;
 constexpr const char* kRumbleKeys[] = {"rumble_player1", "rumble_player2"};
 
@@ -50,6 +51,10 @@ std::atomic_int g_master_volume{100};
 std::atomic_bool g_master_muted{false};
 constexpr int kMasterVolumeMin = 0;
 constexpr int kMasterVolumeMax = 100;
+
+int sanitize_simulation_rate(int rate) {
+    return rate == 60 || rate == 120 ? rate : aero::config::kRetailSimulationRate;
+}
 
 int clamp_master_volume(int percent) {
     return std::clamp(percent, kMasterVolumeMin, kMasterVolumeMax);
@@ -227,6 +232,9 @@ ReadResult read_enhancements_file(const std::filesystem::path& path, bool& easy_
         if (!j.is_object()) return ReadResult::Unparseable;
         from_or_default(j, "easy_turbo_boost", easy_turbo);
         from_or_default(j, "easy_turbo_boost_player2", player2);
+        int simulation_rate = aero::config::kRetailSimulationRate;
+        from_or_default(j, "simulation_rate", simulation_rate);
+        g_simulation_rate.store(sanitize_simulation_rate(simulation_rate));
         for (int player = 0; player < 2; ++player) {
             auto it = j.find(kRumbleKeys[player]);
             if (it == j.end() || !it->is_object()) continue;
@@ -449,6 +457,7 @@ void queue_enhancements_document(nlohmann::json document) {
 
 nlohmann::json enhancements_json(bool easy_turbo) {
     nlohmann::json result{{"easy_turbo_boost", easy_turbo}, {"easy_turbo_boost_player2", g_easy_turbo_boost_player2.load()}};
+    result["simulation_rate"] = g_simulation_rate.load();
     result["master_volume"] = g_master_volume.load();
     result["master_muted"] = g_master_muted.load();
     for (int player = 0; player < 2; ++player) {
@@ -766,6 +775,24 @@ void set_gyro_settings(int player, gyro::Settings settings) {
 void set_easy_turbo_boost_player2(bool enabled) {
     g_easy_turbo_boost_player2.store(enabled);
     save_enhancements(g_easy_turbo_boost.load());
+}
+
+int simulation_rate() {
+    static const int env_override = []() {
+        const char* value = std::getenv("AERO_SIM_RATE");
+        if (value == nullptr || value[0] == '\0') return 0;
+        return sanitize_simulation_rate(std::atoi(value));
+    }();
+    return env_override != 0 ? env_override : g_simulation_rate.load();
+}
+
+void set_simulation_rate(int rate) {
+    g_simulation_rate.store(sanitize_simulation_rate(rate));
+    save_enhancements(g_easy_turbo_boost.load());
+}
+
+extern "C" int aero_sim_steps_per_frame(void) {
+    return simulation_rate() / kRetailSimulationRate;
 }
 
 haptics::Settings rumble_settings(int player) {
