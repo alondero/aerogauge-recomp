@@ -50,8 +50,6 @@ LIBULTRA_NAMES = {
 }
 
 NATIVE_NAMES = {
-    0x8000757C: "aeroRegisterTrackSections",
-    0x80007758: "aeroRegisterZoneObjects",
     0x8006C234: "aero_pak_status",
     0x80075260: "aero_pak_read",
     0x80077FE0: "aero_pak_write",

@@ -233,8 +233,30 @@ The current complete behavioral replacements are:
   `func_8001CF48` (race order and rank changes).
 - **rcp-schedule** ([aero_rcp_schedule.c](../src/aero_rcp_schedule.c)):
   `func_80065240` (libultra `__scSchedule`).
+- **scene-lifecycle** ([aero_scene_lifecycle.c](../src/aero_scene_lifecycle.c)):
+  `func_80015D70`, `func_80015F2C`, `func_80015FD0`, `func_80016238`,
+  `func_800162C0`, `func_80016B58`, and `func_80016B7C` (race runner, phase
+  entry, pause, and setup).
+- **vehicle-controls**
+  ([aero_vehicle_controls.c](../src/aero_vehicle_controls.c)): `func_80010628`,
+  `func_8005C9E4`, `func_8005CB50`, `func_8005CC48`, `func_8005CD40`,
+  `func_8005CED4`, `func_8005D04C`, and `func_8005D14C` (control mapper, control
+  modes, and gauge publication).
+- **render-nodes** ([aero_render_nodes.c](../src/aero_render_nodes.c)):
+  `func_80018EA0`, `func_80020EA8`, `func_80021674`, `func_800216E0`,
+  `func_800222C0`, `func_800226AC`, `func_80022788`, `func_80022B40`,
+  `func_80022C30`, and `func_80022FD0` (render-node matrices, drawing, and layer
+  overlays).
+- **course-registry** ([aero_course_registry.c](../src/aero_course_registry.c)):
+  `func_800062A0`, `func_8000631C`, `func_80007150`, `func_80007310`,
+  `func_800077B4`, `func_800078A8`, `func_8000791C`, `func_800204E0`, and
+  `func_80020504` (retail course section and object registration).
+- **frame-render** ([aero_frame_render.c](../src/aero_frame_render.c)):
+  `func_8001E4E0`, `func_8001E540`, `func_8001E8D8`, `func_8001EB1C`,
+  `func_8001EC78`, `func_8001F150`, `func_8001F174`, `func_8001F2BC`, and
+  `func_8001F2E8` (frame arenas, scene render dispatch, and task packaging).
 
-The last seven units are verified by `rom_equivalence_us` and
+The units from scene-driver onward are verified by `rom_equivalence_us` and
 `rom_equivalence_jp`.
 
 These are behavioral source reconstructions, not byte-matched preservation.
@@ -265,22 +287,23 @@ percentage:
 
 - **Port seams** such as `aero_hud_widescreen.c`,
   `aero_turbo_boost.c`, `aero_warp.c`, `aero_savestate.c`,
-  `aero_cheats_runtime.cpp`, `aero_haptics.cpp`, and `aero_audio_sched.c`
+  `aero_cheats_runtime.cpp`, `aero_haptics.cpp`, `aero_full_track.cpp`, and
+  `aero_audio_sched.c`
   are enhancements. Recovered functions call them at the points listed in the
   [ROM reference](reference/rom.md#port-seams).
 - **Ignored or native runtime entries** (`aero_pak_status`, `aero_pak_read`,
-  `aero_pak_write`, `guPerspectiveF`, `aeroRegisterTrackSections`,
-  `aeroRegisterZoneObjects`) are reported separately as ignored/native rather
-  than counted as decompiled game source.
+  `aero_pak_write`, and `guPerspectiveF`) are reported separately as
+  ignored/native rather than counted as decompiled game source.
 - **Transitional guest-memory bridges** (full-course geometry, widescreen HUD
   post-processing, and save-state loading) are documented in
   [architecture](architecture.md#guest-memory-writes-are-transitional) and
   remain targets for cleaner ownership.
 
 High-value future candidates are the callees that the recovered functions
-still reach by address: the car update helpers and track probes, the HUD object
-handlers, the semantic input mapper at `0x8005C9E4`, course section/object
-registration, and race-launch state ownership. Recovering those lets the
+still reach by address: the race-phase body at `0x80002180`, the car update
+helpers and track probes, the material table at `0x800217F4`, the texture
+generator at `0x800230C8`, the remaining HUD object handlers, and the menu code
+that owns the race-launch stores. Recovering those lets the
 source functions call each other by name and share recovered structures.
 Fixed-address runtime plumbing should not be migrated merely to
 raise the percentage; it needs a scheduler, threading, or host-service design

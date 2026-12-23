@@ -14,8 +14,8 @@ namespace aero::config {
 bool full_track() { return full_track_enabled; }
 }
 
-extern "C" void aeroRegisterTrackSections(uint8_t*, recomp_context*);
-extern "C" void aeroRegisterZoneObjects(uint8_t*, recomp_context*);
+extern "C" void aero_register_course_sections(uint8_t*, recomp_context*);
+extern "C" void aero_register_course_objects(uint8_t*, recomp_context*);
 
 namespace {
 alignas(8) std::array<uint8_t, 0x800000> ram;
@@ -105,8 +105,8 @@ void test_sparse_zones() {
     const std::vector<uint8_t> zones{0, 10, 29, 31};
     setup(2, zones, false);
     full_track_enabled = true;
-    call(aeroRegisterTrackSections);
-    assert(call(aeroRegisterZoneObjects) == zones.size() + 3);
+    call(aero_register_course_sections);
+    assert(call(aero_register_course_objects) == zones.size() + 3);
     for (uint8_t zone : zones) {
         assert(std::count(section_dls.begin(), section_dls.end(), section_dl(zone)) == 1);
         assert(std::count(object_entries[0].begin(), object_entries[0].end(),
@@ -115,7 +115,7 @@ void test_sparse_zones() {
 
     object_entries[0].clear();
     full_track_enabled = false;
-    assert(call(aeroRegisterZoneObjects) == 6);
+    assert(call(aero_register_course_objects) == 6);
     assert((object_entries[0] == std::vector<uint32_t>{
         object_group(0), object_group(10), object_group(31)}));
 }
@@ -127,13 +127,13 @@ void test_dense_landmarks() {
         put_half(object_group(0) + i * 0x28 + 4, (i & 1) ? 8 : 0);
     }
     full_track_enabled = true;
-    assert(call(aeroRegisterZoneObjects) == 153);
+    assert(call(aero_register_course_objects) == 153);
     assert(object_entries[0].size() == 150);
     for (uint32_t i = 0; i < 150; ++i)
         assert(object_entries[0][i] == object_group(0) + i * 0x28);
 
     object_entries[0].clear();
-    assert(call(aeroRegisterZoneObjects) == 153);
+    assert(call(aero_register_course_objects) == 153);
     assert(object_entries[0].back() == object_group(0) + 149 * 0x28);
 }
 
@@ -149,7 +149,7 @@ ptrdiff_t registered(uint32_t dl) {
 void register_from(uint8_t zone) {
     section_dls.clear();
     put_byte(map, zone);
-    call(aeroRegisterTrackSections);
+    call(aero_register_course_sections);
 }
 
 void test_overlapping_sections(uint8_t track, const std::vector<Overlap>& overlaps) {

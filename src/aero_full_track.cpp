@@ -10,6 +10,7 @@
 #include "aero_config.h"
 #include "aero_full_track_policy.h"
 #include "aero_log.h"
+#include "aero_port_seams.h"
 
 #define register_section LOOKUP_FUNC(AERO_ADDR(0x800077B4u, 0x80007C38u))
 #define reset_sections LOOKUP_FUNC(AERO_ADDR(0x800078A8u, 0x80007D38u))
@@ -47,11 +48,6 @@ constexpr uint32_t RES_END      = 0x80800000;
 constexpr uint32_t BANK_SPAN    = (RES_END - RES_FAKES) / 2;
 
 constexpr int MAX_ZONES = 64;
-
-enum class SectionFilter : uint8_t {
-    All,
-    PvsGatedOnly,
-};
 
 bool is_env_knob_enabled(const char* name) {
     const char* v = std::getenv(name);
@@ -300,10 +296,9 @@ void ensure_side_init(uint8_t* rdram, recomp_context* ctx, int cslot, int list) 
     g_course.side_inited[cslot][list] = true;
 }
 
-void register_pvs_sections(uint8_t* rdram, recomp_context* ctx,
-                           uint32_t craft, const CourseKey& k,
-                           uint8_t zone, uint32_t c0, uint32_t c1,
-                           SectionFilter filter) {
+void register_pvs_gated_sections(uint8_t* rdram, recomp_context* ctx,
+                                 uint32_t craft, const CourseKey& k,
+                                 uint8_t zone, uint32_t c0, uint32_t c1) {
     for (int i = 0; i < 3; i++) {
         uint8_t z = rbu(rdram, k.vis + (uint32_t)zone * 3 + (uint32_t)i);
         uint32_t g = rw(rdram, k.dlgroups + (uint32_t)z * 4);
@@ -313,8 +308,7 @@ void register_pvs_sections(uint8_t* rdram, recomp_context* ctx,
             if (idx > 0 && rw(rdram, e) == 0) break;
             uint32_t dl = rw(rdram, e);
             uint16_t hw4 = rhu(rdram, e + 4);
-            if (filter == SectionFilter::PvsGatedOnly &&
-                !aero::full_track::pvs_gated_section(
+            if (!aero::full_track::pvs_gated_section(
                     static_cast<uint8_t>(k.track), z, dl, hw4)) continue;
             uint16_t t = hw4 & 0xF;
             if (t == 0 || t == 8)
@@ -355,89 +349,56 @@ void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t craft, int cs
 }
 
 
-extern "C" void aeroRegisterTrackSections(uint8_t* rdram, recomp_context* ctx) {
+extern "C" int aero_full_track_sections(uint8_t* rdram, recomp_context* ctx) {
+    static const bool dbg_sections = is_env_knob_enabled("AERO_FT_SECTIONS");
+    if (!aero::config::full_track() || !dbg_sections || !ensure_course(rdram)) return 0;
+
     uint32_t self = (uint32_t)ctx->r4;
     uint32_t craft = rw(rdram, self + 8);
     uint32_t c0 = RES_COUNTERS, c1 = RES_COUNTERS + 4;
     ww(rdram, c0, 0);
     ww(rdram, c1, 0);
 
-    static const bool dbg_sections = is_env_knob_enabled("AERO_FT_SECTIONS");
-    bool full = aero::config::full_track() && dbg_sections && ensure_course(rdram);
-    if (full) {
-        for (auto& b : g_course.buckets)
-            call3(rdram, ctx, register_section,
-                  b.list == 0 ? c0 : c1,
-                  craft + (b.list == 0 ? 0xC4 : 0x2BE4),
-                  b.fake_entry);
-        CourseKey k = read_key(rdram);
-        uint32_t sect = rhu(rdram, craft + 4);
-        uint8_t zone = rbu(rdram, k.map + sect);
-        register_pvs_sections(rdram, ctx, craft, k, zone, c0, c1,
-                              SectionFilter::PvsGatedOnly);
-    } else {
-        CourseKey k = read_key(rdram);
-        uint32_t sect = rhu(rdram, craft + 4);
-        uint8_t zone = rbu(rdram, k.map + sect);
-        register_pvs_sections(rdram, ctx, craft, k, zone, c0, c1,
-                              SectionFilter::All);
-    }
+    for (auto& b : g_course.buckets)
+        call3(rdram, ctx, register_section,
+              b.list == 0 ? c0 : c1,
+              craft + (b.list == 0 ? 0xC4 : 0x2BE4),
+              b.fake_entry);
+    CourseKey k = read_key(rdram);
+    uint32_t sect = rhu(rdram, craft + 4);
+    uint8_t zone = rbu(rdram, k.map + sect);
+    register_pvs_gated_sections(rdram, ctx, craft, k, zone, c0, c1);
 
     uint32_t n0 = rw(rdram, c0), n1 = rw(rdram, c1);
     if (n0 == 0) call1(rdram, ctx, reset_sections, craft + 0xC4);
     if (n1 == 0) call1(rdram, ctx, reset_sections, craft + 0x2BE4);
     ctx->r2 = A(n0 + n1);
+    return 1;
 }
 
-extern "C" void aeroRegisterZoneObjects(uint8_t* rdram, recomp_context* ctx) {
+extern "C" int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx) {
+    static const bool dbg_objects = is_env_knob_enabled("AERO_FT_OBJECTS");
+    if (!aero::config::full_track() || !dbg_objects || !ensure_course(rdram)) return 0;
+
     uint32_t self = (uint32_t)ctx->r4;
-    if (rw(rdram, COURSE_PTR) == 0) {
-        ctx->r2 = 0;
-        return;
-    }
     uint32_t craft = rw(rdram, self + 8);
     uint32_t table = rw(rdram, COURSE_PTR);
     uint32_t cA = RES_COUNTERS + 8, cB = RES_COUNTERS + 12, cC = RES_COUNTERS + 16;
     ww(rdram, cA, 1);
     ww(rdram, cB, 1);
     ww(rdram, cC, 1);
+    int cslot = craft_slot(craft);
 
-    static const bool dbg_objects = is_env_knob_enabled("AERO_FT_OBJECTS");
-    bool full = aero::config::full_track() && dbg_objects && ensure_course(rdram);
-    CourseKey k = read_key(rdram);
-    uint32_t sect = rhu(rdram, craft + 4);
-    uint8_t zone = rbu(rdram, k.map + sect);
-    int cslot = full ? craft_slot(craft) : -1;
-
-    uint8_t zone_ids[MAX_ZONES];
-    int nz;
-    if (full) {
-        nz = g_course.zones;
-        for (int z = 0; z < nz; z++) zone_ids[z] = g_course.zone_ids[z];
-    } else {
-        nz = 3;
-        for (int i = 0; i < 3; i++)
-            zone_ids[i] = rbu(rdram, k.vis + (uint32_t)zone * 3 + (uint32_t)i);
-    }
-
-    for (int zi = 0; zi < nz; zi++) {
-        if (full && !zone_enabled(zone_ids[zi])) continue;
-        uint32_t o = rw(rdram, table + (uint32_t)zone_ids[zi] * 4);
+    for (int zi = 0; zi < g_course.zones; zi++) {
+        uint8_t zone = g_course.zone_ids[zi];
+        if (!zone_enabled(zone)) continue;
+        uint32_t o = rw(rdram, table + (uint32_t)zone * 4);
         if (o == 0 || rw(rdram, o) == 0) continue;
         for (uint32_t e = o; ; e += 0x28) {
             uint16_t t = rhu(rdram, e + 4) & 0xF;
-            if (t < 9) {
-                if (t == 0 || t == 8) {
-                    if (full) register_object(rdram, ctx, craft, cslot, 0, cA, e);
-                    else call3(rdram, ctx, rom_register_object, cA, craft + 0x5704, e);
-                } else if (t == 2 || t == 4) {
-                    if (full) register_object(rdram, ctx, craft, cslot, 1, cB, e);
-                    else call3(rdram, ctx, rom_register_object, cB, craft + 0x8224, e);
-                } else if (t == 1) {
-                    if (full) register_object(rdram, ctx, craft, cslot, 2, cC, e);
-                    else call3(rdram, ctx, rom_register_object, cC, craft + 0xAD44, e);
-                }
-            }
+            if (t == 0 || t == 8) register_object(rdram, ctx, craft, cslot, 0, cA, e);
+            else if (t == 2 || t == 4) register_object(rdram, ctx, craft, cslot, 1, cB, e);
+            else if (t == 1) register_object(rdram, ctx, craft, cslot, 2, cC, e);
             if (rw(rdram, e + 0x28) == 0) break;
         }
     }
@@ -447,4 +408,5 @@ extern "C" void aeroRegisterZoneObjects(uint8_t* rdram, recomp_context* ctx) {
     if (nB == 1) call1(rdram, ctx, reset_node, craft + OBJ_EMPTY[1]);
     if (nC == 1) call1(rdram, ctx, reset_node, craft + OBJ_EMPTY[2]);
     ctx->r2 = A(nA + nB + nC);
+    return 1;
 }

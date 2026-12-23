@@ -165,6 +165,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_car_update.c
         src/aero_standings.c
         src/aero_rcp_schedule.c
+        src/aero_scene_lifecycle.c
+        src/aero_vehicle_controls.c
+        src/aero_render_nodes.c
+        src/aero_course_registry.c
+        src/aero_frame_render.c
         src/aero_replay.cpp
         src/aero_replay_runtime.cpp
         src/aero_harness_report.cpp
@@ -230,6 +235,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         -ggdb
     )
     set_source_files_properties(src/aero_car_lod.c src/aero_car_update.c src/aero_standings.c
+        src/aero_render_nodes.c src/aero_vehicle_controls.c
         PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
         target_compile_options(aerogauge_modern PRIVATE -march=nehalem)
@@ -423,10 +429,22 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         if(TARGET RecompiledFuncsJP)
             aero_add_rom_reference(jp ROM_REFERENCE_jp aerogauge.jp.syms.toml)
         endif()
-        set(ROM_FUNCTIONS_us 80015C8C 80022408 8001C030 8001AB94 8001AC64 80019508
-            8001A020 8005C750 8005C878 80058114 8001CF48 80065240)
-        set(ROM_FUNCTIONS_jp 800165FC 80022E38 8001C7C0 8001B628 8001B6FC 80019FB4
-            8001AA6C 8005CCD0 8005CDF4 80058308 8001D720 80065BE8)
+        set(ROM_FUNCTIONS_us
+            80015C8C 80022408 8001C030 8001AB94 8001AC64 80019508 8001A020 8005C750
+            8005C878 80058114 8001CF48 80065240 80015D70 80015F2C 80015FD0 80016238
+            800162C0 80016B58 80016B7C 80010628 8005C9E4 8005CB50 8005CC48 8005CD40
+            8005CED4 8005D04C 8005D14C 80018EA0 80020EA8 80021674 800216E0 800222C0
+            800226AC 80022788 80022B40 80022C30 80022FD0 800062A0 8000631C 80007150
+            80007310 800077B4 800078A8 8000791C 800204E0 80020504 8001E4E0 8001E540
+            8001E8D8 8001EB1C 8001EC78 8001F150 8001F174 8001F2BC 8001F2E8)
+        set(ROM_FUNCTIONS_jp
+            800165FC 80022E38 8001C7C0 8001B628 8001B6FC 80019FB4 8001AA6C 8005CCD0
+            8005CDF4 80058308 8001D720 80065BE8 800166E4 800168A0 80016940 80016BCC
+            80016C58 80017500 80017524 80010B8C 8005CF60 8005D0E4 8005D228 8005D36C
+            8005D520 8005D6A8 8005D7BC 80019930 80021888 80022064 800220D8 80022CE0
+            800230F4 800231DC 800235FC 80023700 80023ADC 80006580 80006604 8000757C
+            80007758 80007C38 80007D38 80007DA8 80020E30 80020E54 8001ED60 8001EDC0
+            8001F178 8001F3C8 8001F524 8001F9F0 8001FA14 8001FB5C 8001FB88)
         set(ROM_FILE_us "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64")
         set(ROM_FILE_jp "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (Japan) (Rev A).z64")
         foreach(region IN ITEMS us jp)
@@ -446,7 +464,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             add_executable(test_rom_equivalence_${region} tests/test_rom_equivalence.c
                 src/aero_scene_frame.c src/aero_hud_layers.c src/aero_race_messages.c
                 src/aero_vehicle_input.c src/aero_car_update.c src/aero_standings.c
-                src/aero_rcp_schedule.c ${rom_functions})
+                src/aero_rcp_schedule.c src/aero_scene_lifecycle.c
+                src/aero_vehicle_controls.c src/aero_render_nodes.c
+                src/aero_course_registry.c src/aero_frame_render.c ${rom_functions})
             target_include_directories(test_rom_equivalence_${region} PRIVATE src ${N64MR}/N64Recomp/include)
             target_compile_definitions(test_rom_equivalence_${region} PRIVATE AERO_JAPAN_SUPPORT)
             if(region STREQUAL "jp")
@@ -617,7 +637,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_link_libraries(test_hud_messages PRIVATE aero_log)
     add_test(NAME hud_messages COMMAND test_hud_messages)
     add_executable(test_full_track_registration
-        tests/test_full_track_registration.cpp src/aero_full_track.cpp)
+        tests/test_full_track_registration.cpp src/aero_full_track.cpp
+        src/aero_course_registry.c)
     target_include_directories(test_full_track_registration PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src ${N64MR}/N64Recomp/include
         ${N64MR}/ultramodern/include ${N64MR}/thirdparty)

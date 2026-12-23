@@ -15,6 +15,8 @@ void aero_haptics_race_tick(uint8_t* rdram, gpr car);
 float aero_cheat_damage(uint8_t* rdram, gpr car, float collision);
 void aero_cheat_standings(uint8_t* rdram);
 void aero_audio_sched_schedule(uint8_t* rdram, gpr scheduler);
+int aero_full_track_sections(uint8_t* rdram, recomp_context* ctx);
+int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx);
 void aero_ws_hud_scan_begin(uint8_t* rdram);
 void aero_ws_hud_frame_end(uint8_t* rdram);
 void aero_ws_message_begin(uint8_t* rdram, gpr cursor);

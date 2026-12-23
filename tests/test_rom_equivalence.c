@@ -24,17 +24,21 @@ int aero_japan = 0;
 #define OBJECTS 0x80220000u
 #define CALLBACK_ONE 0x80210000u
 #define CALLBACK_TWO 0x80210010u
+#define CALLBACK_THREE 0x80210020u
+#define VIEW 0x80200000u
 #define MAX_CALLS 1024
 #define MAX_SEAMS 8
+#define STACK_VALUES 16
 
 enum {
     CURSOR = 1, HOLDER = 2, SPLIT = 4, FORMAT = 8, SQRT = 16, VECTOR = 32, TEXT = 64,
-    TRACK = 128,
+    TRACK = 128, F12 = 256, F14 = 512, FLOAT_OUTPUT = 1024,
 };
 
 typedef struct {
     uint32_t us, jp;
     unsigned args, stack_args, flags;
+    uint8_t input_words[4], output_words[4];
 } Callee;
 
 static const Callee k_callees[] = {
@@ -74,17 +78,75 @@ static const Callee k_callees[] = {
     {0x8005D260, 0x8005D924, 1, 0, 0}, {0x8005A034, 0x8005A38C, 1, 0, 0},
     {0x80059DB0, 0x8005A0F0, 1, 0, 0}, {0x8005A2D4, 0x8005A660, 1, 0, 0},
     {0x800118B4, 0x80011E98, 1, 0, 0}, {0x8006ADF0, 0x8006B880, 0, 0, SQRT},
+
+    {CALLBACK_THREE, CALLBACK_THREE, 3, 0, 0},
+    {0x80000610, 0x8000060C, 1, 0, 0}, {0x80064B8C, 0x800654F0, 2, 0, 0},
+    {0x80064B3C, 0x8006549C, 3, 0, 0}, {0x8001E6FC, 0x8001EF8C, 1, 0, 0},
+    {0x80065704, 0x800661C4, 2, 0, 0}, {0x80065690, 0x80066150, 3, 0, 0},
+    {0x8001D7F0, 0x8001E02C, 0, 0, 0}, {0x80016B58, 0x80017500, 0, 0, 0},
+    {0x800162C0, 0x80016C58, 0, 0, 0}, {0x80002180, 0x800022C0, 0, 0, 0},
+    {0x8001D218, 0x8001D9F8, 0, 0, 0}, {0x80018C40, 0x800196C8, 0, 0, 0},
+    {0x80018968, 0x800193A4, 2, 0, 0}, {0x80018C84, 0x80019710, 0, 0, 0},
+    {0x80016464, 0x80016DE8, 0, 0, 0}, {0x8001745C, 0x80017E30, 1, 0, 0},
+    {0x800176B4, 0x800180A0, 1, 0, 0}, {0x80016B7C, 0x80017524, 0, 0, 0},
+    {0x8001E340, 0x8001EBB4, 0, 0, 0}, {0x80017454, 0x80017E28, 0, 0, 0},
+    {0x80018A58, 0x800194A8, 0, 0, 0}, {0x8001BAD4, 0, 0, 0, 0},
+    {0x8001E1C0, 0x8001EA30, 0, 0, 0}, {0x80016D44, 0x80017708, 0, 0, 0},
+    {0x800177A0, 0x80018194, 0, 0, 0}, {0x8001787C, 0x80018270, 0, 0, 0},
+    {0x8001CE30, 0x8001D600, 0, 0, 0}, {0x80015E04, 0x80016778, 1, 0, 0},
+    {0x8000991C, 0x80009EDC, 1, 0, 0}, {0x8001145C, 0x800119F8, 1, 0, 0},
+    {0x80020260, 0x80020BB0, 1, 0, 0}, {0x80018008, 0x80018A50, 1, 0, 0},
+    {0x80018BA0, 0x80019624, 0, 0, 0}, {0x80017EE0, 0x80018910, 0, 0, 0},
+    {0x800187A8, 0x80019214, 1, 0, 0}, {0x80018944, 0x80019384, 2, 0, 0},
+    {0x8001C910, 0x8001D0D0, 0, 0, 0}, {0x80010160, 0x800106C0, 0, 0, 0},
+
+    {0x8005CB50, 0x8005D0E4, 2, 0, 0, {1}, {1}}, {0x8005CC48, 0x8005D228, 2, 0, 0, {1}, {1}},
+    {0x80057F78, 0x8005816C, 1, 0, 0}, {0x80057FF8, 0x800581EC, 1, 0, 0},
+    {0x800152FC, 0x80015C34, 1, 0, 0},
+
+    {0x800216E0, 0x800220D8, 1, 0, HOLDER}, {0x800217F4, 0x800221EC, 1, 0, HOLDER},
+    {0x8006C230, 0x8006CFF0, 2, 0, 0, {16}}, {0x800226AC, 0x800230F4, 2, 0, 0, {16}},
+    {0x80020190, 0x80020AB0, 4, 12, 0}, {0x8006C330, 0x8006D0F0, 1, 0, 0, {0}, {16}},
+    {0x800241F0, 0x80024D90, 2, 0, 0, {16}, {0, 16}},
+    {0x80024370, 0x80024F00, 3, 0, 0, {16, 16}, {0, 0, 16}},
+    {0x80024240, 0x80024DE0, 1, 0, FLOAT_OUTPUT, {3}, {3}},
+    {0x80023C90, 0x80024800, 0, 0, F12}, {0x80023E7C, 0x800249FC, 0, 0, F12 | F14},
+    {0x80024E60, 0x80025A70, 4, 0, 0}, {0x8006B7F0, 0x8006C630, 4, 1, 0},
+    {0x80020EA8, 0x80021888, 2, 0, 0}, {0x800230C8, 0x80023BD8, 1, 0, HOLDER},
+    {0x80022FD0, 0x80023ADC, 1, 0, HOLDER}, {0x8006ABB0, 0x8006B640, 4, 0, 0, {0}, {16}},
+    {0x8006B750, 0x8006C590, 4, 0, 0, {0}, {16}},
+    {0x8006C0C0, 0x8006CE80, 3, 0, 0, {16, 16}, {0, 0, 16}},
+    {0x8001BE50, 0x8001C5F0, 2, 0, CURSOR}, {0x80019630, 0x8001A0B0, 1, 0, CURSOR},
+
+    {0x800077B4, 0x80007C38, 3, 0, 0, {1}, {1}}, {0x8000791C, 0x80007DA8, 3, 0, 0, {1}, {1}},
+    {0x800078A8, 0x80007D38, 1, 0, 0}, {0x80020504, 0x80020E54, 1, 0, 0},
+    {0x800063D0, 0x800066B0, 1, 0, 0}, {0x8000644C, 0x80006730, 1, 0, 0},
+    {0x80006564, 0x80006844, 1, 0, 0}, {0x80007150, 0x8000757C, 1, 0, 0},
+    {0x80007310, 0x80007758, 1, 0, 0}, {0x80006888, 0x80006B60, 1, 0, 0},
+    {0x80006704, 0x800069E0, 1, 0, 0}, {0x80006FE0, 0x800073E0, 1, 0, 0},
+    {0x80007538, 0x80007980, 1, 0, 0},
+
+    {0x80067EB0, 0x80068940, 1, 0, 0}, {0x800686D0, 0x80069160, 3, 0, 0},
+    {0x8006CAA0, 0x8006DB80, 1, 0, 0}, {0x8001E4E0, 0x8001ED60, 0, 0, 0},
+    {0x8001F150, 0x8001F9F0, 2, 0, 0}, {0x8001E8D8, 0x8001F178, 1, 0, 0},
+    {0x8001EB1C, 0x8001F3C8, 3, 0, 0}, {0x8001F174, 0x8001FA14, 1, 0, HOLDER},
+    {0x8001F01C, 0x8001F8C4, 0, 0, HOLDER}, {0x8001F040, 0x8001F8E8, 1, 0, HOLDER},
+    {0x8001F0B4, 0x8001F95C, 0, 0, HOLDER}, {0x8001F0D8, 0x8001F980, 0, 0, HOLDER},
+    {0x80022408, 0x80022E38, 1, 0, HOLDER}, {0x8001F10C, 0x8001F9B4, 0, 0, HOLDER},
+    {0x80060C20, 0x80061590, 3, 0, HOLDER}, {0x8004EE50, 0x80050190, 3, 0, HOLDER},
+    {0x80061D00, 0x80062640, 1, 0, HOLDER}, {0x80062154, 0x80062A98, 0, 0, 0},
+    {0x8001F2BC, 0x8001FB5C, 1, 0, HOLDER}, {0x8006CCD0, 0x8006DDB0, 0, 0, 0},
 };
 
 typedef struct {
     uint32_t address;
-    uint64_t sp, args[4], values[7], digest;
+    uint64_t sp, args[4], values[STACK_VALUES], digest;
 } Call;
 
 typedef enum {
     SEAM_HAPTICS_FRAME, SEAM_WARP, SEAM_SAVESTATE, SEAM_TURBO, SEAM_HAPTICS_RACE,
     SEAM_CHEAT_DAMAGE, SEAM_CHEAT_STANDINGS, SEAM_AUDIO, SEAM_HUD_BEGIN, SEAM_HUD_END,
-    SEAM_MESSAGE_BEGIN, SEAM_MESSAGE_END,
+    SEAM_MESSAGE_BEGIN, SEAM_MESSAGE_END, SEAM_COURSE_SECTIONS, SEAM_COURSE_OBJECTS,
 } SeamId;
 
 typedef struct {
@@ -179,12 +241,17 @@ static uint32_t comparable(uint32_t word) {
     return canonical_nans && (word & 0x7FFFFFFFu) > 0x7F800000u ? 0x7FC00000u : word;
 }
 
+static uint64_t digest_words(uint64_t hash, gpr address, unsigned words) {
+    for (unsigned i = 0; i < words; ++i) {
+        hash = (hash ^ comparable((uint32_t)MEM_W(i * 4, address))) * 1099511628211ull;
+    }
+    return hash;
+}
+
 static uint64_t digest_windows(void) {
     uint64_t hash = 14695981039346656037ull;
     for (unsigned i = 0; i < window_count; ++i) {
-        for (unsigned offset = 0; offset < windows[i].size; offset += 4) {
-            hash = (hash ^ comparable((uint32_t)MEM_W(offset, windows[i].address))) * 1099511628211ull;
-        }
+        hash = digest_words(hash, windows[i].address, windows[i].size / 4);
     }
     return hash;
 }
@@ -255,7 +322,12 @@ static void recorded_call(uint8_t* memory, recomp_context* ctx) {
     if ((callee->flags & FORMAT) && args[1] == GUEST(0x80096C78u, 0x80094558u)) {
         call->values[1] = (uint32_t)MEM_W(0x14, ctx->r29);
     }
+    if (callee->flags & F12) call->values[12] = comparable(ctx->f12.u32l);
+    if (callee->flags & F14) call->values[13] = comparable(ctx->f14.u32l);
     call->digest = digest_windows();
+    for (unsigned i = 0; i < 4; ++i) {
+        call->digest = digest_words(call->digest, args[i], callee->input_words[i]);
+    }
     if (calls == native_calls) {
         REQUIRE(call_count < rom_call_count);
         const Call* expected = &rom_calls[call_count];
@@ -266,7 +338,7 @@ static void recorded_call(uint8_t* memory, recomp_context* ctx) {
                 fprintf(stderr, "  a%u %016llX %016llX\n", i, (unsigned long long)expected->args[i],
                         (unsigned long long)call->args[i]);
             }
-            for (unsigned i = 0; i < 7; ++i) {
+            for (unsigned i = 0; i < STACK_VALUES; ++i) {
                 fprintf(stderr, "  v%u %08X %08X\n", i, (unsigned)expected->values[i],
                         (unsigned)call->values[i]);
             }
@@ -285,6 +357,13 @@ static void recorded_call(uint8_t* memory, recomp_context* ctx) {
 
     if (callee->flags & CURSOR) append_commands(args[0]);
     if (callee->flags & HOLDER) append_commands(GUEST(0x8016C508u, 0x80169508u));
+    for (unsigned i = 0; i < 4; ++i) {
+        for (unsigned word = 0; word < callee->output_words[i]; ++word) {
+            const uint32_t value = next_random(&stub_state);
+            MEM_W(word * 4, args[i]) = (int32_t)(callee->flags & FLOAT_OUTPUT
+                ? float_bits(((int32_t)(value % 2001) - 1000) / 1000.0f) : value);
+        }
+    }
     if (callee->flags & SPLIT) {
         for (unsigned i = 0; i < 3; ++i) MEM_W(0, args[i]) = (int32_t)next_random(&stub_state);
     }
@@ -312,6 +391,12 @@ recomp_func_t* get_function(int32_t address) {
     pending_callee = (uint32_t)address;
     return recorded_call;
 }
+
+#define LIBULTRA(name, us, jp) \
+    void name##_recomp(uint8_t* memory, recomp_context* ctx) { get_function((int32_t)AERO_ADDR(us, jp))(memory, ctx); }
+LIBULTRA(osVirtualToPhysical, 0x80067EB0u, 0x80068940u)
+LIBULTRA(osSendMesg, 0x800686D0u, 0x80069160u)
+LIBULTRA(osViSetSpecialFeatures, 0x8006CAA0u, 0x8006DB80u)
 
 void switch_error(const char* function, uint32_t vram, uint32_t table) {
     fprintf(stderr, "Unexpected jump in %s at %08X, table %08X\n", function, vram, table);
@@ -344,6 +429,17 @@ void aero_ws_hud_scan_begin(uint8_t* memory) { (void)memory; record_seam(SEAM_HU
 void aero_ws_hud_frame_end(uint8_t* memory) { (void)memory; record_seam(SEAM_HUD_END, 0); }
 void aero_ws_message_begin(uint8_t* memory, gpr cursor) { (void)memory; record_seam(SEAM_MESSAGE_BEGIN, cursor); }
 void aero_ws_message_end(uint8_t* memory, gpr cursor) { (void)memory; record_seam(SEAM_MESSAGE_END, cursor); }
+
+int aero_full_track_sections(uint8_t* memory, recomp_context* ctx) {
+    (void)memory;
+    record_seam(SEAM_COURSE_SECTIONS, ctx->r4);
+    return 0;
+}
+int aero_full_track_objects(uint8_t* memory, recomp_context* ctx) {
+    (void)memory;
+    record_seam(SEAM_COURSE_OBJECTS, ctx->r4);
+    return 0;
+}
 
 static void expect_seam(unsigned index, SeamId id, unsigned call, gpr value) {
     REQUIRE(index < seam_count);
@@ -713,6 +809,14 @@ static void prepare_car(recomp_context* ctx) {
     mutate(car + 0x14C + below(6) * 4, 4, random_float);
 }
 
+static void no_seams(void) { REQUIRE(seam_count == 0); }
+
+#include "rom_cases_scene.h"
+#include "rom_cases_vehicle.h"
+#include "rom_cases_nodes.h"
+#include "rom_cases_course.h"
+#include "rom_cases_frame.h"
+
 #define DECLARE(us, jp, name) \
     extern recomp_func_t name; \
     extern recomp_func_t ROM_NAME(us, jp)
@@ -733,7 +837,8 @@ static void prepare_car(recomp_context* ctx) {
     X(8005C878, 8005CDF4, aero_player2_vehicle_input, prepare_input, input_seams, 400, 0) \
     X(8001CF48, 8001D720, aero_update_standings, prepare_standings, standings_seams, 1500, 0) \
     X(80065240, 80065BE8, aero_schedule_rcp_tasks, prepare_scheduler, scheduler_seams, 2000, 1) \
-    X(80058114, 80058308, aero_update_car, prepare_car, car_seams, 6000, 0)
+    X(80058114, 80058308, aero_update_car, prepare_car, car_seams, 6000, 0) \
+    SCENE_CASES(X) VEHICLE_CASES(X) NODE_CASES(X) COURSE_CASES(X) FRAME_CASES(X)
 
 #define DECLARE_CASE(us, jp, name, prepare, check, count, returns) DECLARE(us, jp, name);
 FUNCTIONS(DECLARE_CASE)
@@ -753,6 +858,7 @@ static void load_rom(const char* path) {
     fclose(file);
     rdram = base_ram;
     for (unsigned i = 0; i < ROM_SIZE; ++i) MEM_B(i, FIXED(0x80000400u)) = (int8_t)bytes[i];
+    MEM_W(0, GUEST(0x8016C508u, 0x80169508u)) = (int32_t)DISPLAY_LIST;
     free(bytes);
 }
 
@@ -841,7 +947,7 @@ int main(int argc, char** argv) {
     }
     assert(executed != 0);
     for (unsigned i = 0; argc == 2 && i < sizeof(k_callees) / sizeof(k_callees[0]); ++i) {
-        if (callee_hits[i] == 0) {
+        if (AERO_ADDR(k_callees[i].us, k_callees[i].jp) != 0 && callee_hits[i] == 0) {
             fprintf(stderr, "callee %08X was never reached\n", AERO_ADDR(k_callees[i].us, k_callees[i].jp));
             return 1;
         }
