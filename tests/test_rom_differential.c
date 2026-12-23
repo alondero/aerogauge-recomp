@@ -22,7 +22,8 @@ enum {
     ARENA = 0x400000, ARENA_BYTES = 0x300000,
     STACK_LOW = 0x3E0000, STACK_TOP = 0x3F0000, STACK_ARGUMENTS = STACK_TOP + 0x10,
     STACK_END = STACK_TOP + 0x100,
-    MAX_MUTATIONS = 48, MAX_PROBES = 32, MAX_CORPUS = 512, MAX_EVENTS = 4096,
+    MAX_MUTATIONS = 48, MAX_PROBES = 32, MAX_CORPUS = 512, MAX_UNFINISHED = 64, MAX_EVENTS = 256,
+    EXTENSION = 8,
     MAX_TOUCHED = 1 << 18, MAP_SIZE = 1 << 16, EDGE_BUDGET = 150000, MAX_BLOCKS = 4096,
 };
 
@@ -37,7 +38,7 @@ typedef struct {
 } Input;
 typedef struct { uint32_t address, arguments[4], floats[2], stack[8]; uint64_t digest; } Event;
 typedef struct { uint32_t word, old, size; } Touch;
-typedef enum { FINISHED = 0, TRAPPED, EXHAUSTED, CRASHED } Outcome;
+typedef enum { FINISHED = 0, TRAPPED, EXHAUSTED, CRASHED, PAUSED, ENDLESS } Outcome;
 
 static uint8_t* rdram;
 static uint8_t touched_size[RAM_WORDS];
@@ -47,8 +48,9 @@ uint32_t differential_blocks[RAM_WORDS], differential_generation;
 static Touch touches[MAX_TOUCHED], rom_touches[MAX_TOUCHED];
 static unsigned touch_count, rom_touch_count;
 static Event events[MAX_EVENTS], rom_events[MAX_EVENTS];
-static unsigned event_count, rom_event_count;
+static unsigned event_count, rom_event_count, event_limit, deepest_touch;
 static uint8_t coverage[MAP_SIZE], run_map[MAP_SIZE];
+static uint8_t partial_coverage[MAP_SIZE];
 static uint16_t run_edges[MAP_SIZE];
 static unsigned run_edge_count;
 static uintptr_t previous_pc;
@@ -61,6 +63,8 @@ static const DifferentialFunction* subject;
 static uint32_t pending_unknown;
 static Input corpus[MAX_CORPUS], candidate;
 static unsigned corpus_count;
+static Input unfinished[MAX_UNFINISHED];
+static unsigned unfinished_count;
 static Touch pool[4096];
 static unsigned pool_count;
 
@@ -87,6 +91,7 @@ static void touch(uint32_t word, unsigned size) {
 
 uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
     if (memory != rdram) siglongjmp(escape, CRASHED);
+    if (((uint32_t)address & 0xDF800000u) != 0x80000000u) siglongjmp(escape, TRAPPED);
     const uint32_t offset = physical(address);
     if (offset & (size - 1)) siglongjmp(escape, TRAPPED);
     if (offset > RAM_BYTES - 8) siglongjmp(escape, TRAPPED);
@@ -98,7 +103,7 @@ uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
 void __sanitizer_cov_trace_pc(void) {
     if (!running) return;
     if (--budget < 0) siglongjmp(escape, EXHAUSTED);
-    const uintptr_t pc = (uintptr_t)__builtin_return_address(0);
+    const uintptr_t pc = (uintptr_t)__builtin_return_address(0) - (uintptr_t)&__sanitizer_cov_trace_pc;
     const uint16_t edge = (uint16_t)((pc * 0x9E3779B1u) >> 12 ^ previous_pc);
     previous_pc = (pc * 0x9E3779B1u) >> 13;
     if (run_map[edge] == 0) run_edges[run_edge_count++] = edge;
@@ -192,7 +197,7 @@ static int points_to_stack(const recomp_context* ctx, unsigned flags) {
 }
 
 static void record(const recomp_context* ctx, uint32_t address, unsigned flags, unsigned stack_words) {
-    if (event_count >= MAX_EVENTS) siglongjmp(escape, EXHAUSTED);
+    if (event_count >= event_limit) siglongjmp(escape, ENDLESS);
     Event* event = &events[event_count++];
     memset(event, 0, sizeof(*event));
     event->address = address;
@@ -210,7 +215,14 @@ static void record(const recomp_context* ctx, uint32_t address, unsigned flags, 
     event->digest = hash;
 }
 
-static void stub(recomp_context* ctx) {
+static void stub(recomp_context* ctx, unsigned flags) {
+    const gpr pointers[] = {ctx->r4, ctx->r5, ctx->r6, ctx->r7};
+    for (unsigned i = 0; i < 4; ++i) {
+        const uint32_t address = (uint32_t)pointers[i] - 0x80000000u;
+        const uint32_t choice = next_random(&stub_state);
+        const uint32_t value = choice % 4 == 0 ? pick_value(&stub_state, 0, 4) : 0x80000000u + ARENA + choice % (ARENA_BYTES / 16) * 8;
+        if ((flags >> i & 1) && address >= STACK_LOW && address < STACK_TOP && address % 4 == 0) raw_store(address, 4, value);
+    }
     for (unsigned changes = next_random(&stub_state) % 3; changes > 0 && active->probe_count > 0; --changes) {
         const uint32_t address = active->probes[next_random(&stub_state) % active->probe_count];
         raw_store(address, 4, pick_value(&stub_state, raw_load(address, 4), 4));
@@ -233,14 +245,14 @@ void differential_call(uint8_t* memory, recomp_context* ctx, unsigned index) {
         return;
     }
     record(ctx, function->address, function->flags, function->stack_words);
-    stub(ctx);
+    stub(ctx, function->flags);
 }
 
 static void unknown_call(uint8_t* memory, recomp_context* ctx) {
     (void)memory;
     unknown_seen = 1;
     record(ctx, pending_unknown, 1, 0);
-    stub(ctx);
+    stub(ctx, 0);
 }
 
 recomp_func_t* get_function(int32_t address) {
@@ -260,7 +272,7 @@ void switch_error(const char* function, uint32_t vram, uint32_t table) {
     siglongjmp(escape, TRAPPED);
 }
 void do_break(uint32_t vram) { (void)vram; siglongjmp(escape, TRAPPED); }
-void pause_self(uint8_t* memory) { (void)memory; siglongjmp(escape, TRAPPED); }
+void pause_self(uint8_t* memory) { (void)memory; siglongjmp(escape, PAUSED); }
 void cop0_status_write(recomp_context* ctx, gpr value) { (void)ctx; (void)value; }
 gpr cop0_status_read(recomp_context* ctx) { (void)ctx; return 0; }
 void recomp_syscall_handler(uint8_t* memory, recomp_context* ctx, int32_t vram) {
@@ -274,6 +286,10 @@ static void undo(void) {
         --touch_count;
         ((uint32_t*)rdram)[touches[touch_count].word] = touches[touch_count].old;
     }
+}
+
+static int comparable_outcome(Outcome outcome) {
+    return outcome == FINISHED || outcome == PAUSED || outcome == ENDLESS;
 }
 
 static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* ctx, int64_t limit) {
@@ -300,6 +316,7 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
     ctx->f12.u32l = input->f12;
     ctx->f14.u32l = input->f14;
     stub_state = input->stub_seed;
+    event_limit = MAX_EVENTS >> input->stub_seed % 5 * 2;
     for (unsigned i = 0; i < input->mutation_count; ++i) {
         raw_store(input->mutations[i].address, input->mutations[i].size, input->mutations[i].value);
     }
@@ -311,18 +328,17 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
         body(rdram, ctx);
     }
     running = 0;
-    for (unsigned i = 0; i < run_edge_count; ++i) if (outcome != FINISHED) run_map[run_edges[i]] = 0;
     return outcome;
 }
 
-static unsigned take_coverage(void) {
+static unsigned take_coverage(uint8_t* seen) {
     unsigned found = 0;
     for (unsigned i = 0; i < run_edge_count; ++i) {
         const uint16_t edge = run_edges[i];
         const unsigned count = run_map[edge];
         const uint8_t bucket = count == 1 ? 1 : count == 2 ? 2 : count == 3 ? 4 : count < 8 ? 8 : count < 32 ? 16 : 32;
-        if ((coverage[edge] & bucket) == 0) {
-            coverage[edge] |= bucket;
+        if ((seen[edge] & bucket) == 0) {
+            seen[edge] |= bucket;
             ++found;
         }
         run_map[edge] = 0;
@@ -408,26 +424,30 @@ static unsigned check_memory(uint32_t rom_generation) {
 }
 
 static void make_candidate(uint64_t iteration) {
-    if (corpus_count == 0 || next_random(&random_state) % 16 == 0) {
+    if (corpus_count + unfinished_count == 0 || next_random(&random_state) % 16 == 0) {
         memset(&candidate, 0, sizeof(candidate));
         for (unsigned i = 0; i < 4; ++i) {
-            candidate.arguments[i] = next_random(&random_state) % 2
+            candidate.arguments[i] = next_random(&random_state) % 4
                 ? 0x80000000u + ARENA + next_random(&random_state) % (ARENA_BYTES / 16) * 8
                 : pick_value(&random_state, 0, 4);
         }
+    } else if (unfinished_count > 0 && (corpus_count == 0 || next_random(&random_state) % 4 == 0)) {
+        candidate = unfinished[next_random(&random_state) % unfinished_count];
     } else {
         const unsigned recent = corpus_count > 8 && next_random(&random_state) % 2 ? corpus_count - 8 : 0;
         candidate = corpus[recent + next_random(&random_state) % (corpus_count - recent)];
     }
-    if (iteration == 0) return;
     for (unsigned i = 0; i < 4; ++i) {
         if ((subject->flags >> i & 1) && next_random(&random_state) % 8 == 0) {
             candidate.arguments[i] = pick_value(&random_state, candidate.arguments[i], 4);
         }
     }
+    if (candidate.stub_seed == 0 || next_random(&random_state) % 2 == 0) {
+        candidate.stub_seed = (uint64_t)next_random(&random_state) << 32 | next_random(&random_state);
+    }
+    if (corpus_count == 0 && pool_count == 0) return;
     if (next_random(&random_state) % 3 == 0) candidate.f12 = float_word(nice_float(&random_state));
     if (next_random(&random_state) % 3 == 0) candidate.f14 = float_word(nice_float(&random_state));
-    candidate.stub_seed = (uint64_t)next_random(&random_state) << 32 | next_random(&random_state);
     if (pool_count == 0) return;
     for (unsigned count = 1 + next_random(&random_state) % 5; count > 0; --count) {
         const Touch* target = &pool[next_random(&random_state) % pool_count];
@@ -472,31 +492,42 @@ static void add_to_pool(void) {
 }
 
 static uint8_t reached[MAX_BLOCKS];
+static unsigned reached_count;
 
-static void take_blocks(uint32_t rom_generation) {
+static unsigned take_blocks(uint32_t rom_generation) {
+    unsigned found = 0;
     for (unsigned i = 0; i < subject->block_count && i < MAX_BLOCKS; ++i) {
-        if (differential_blocks[physical(subject->blocks[i]) / 4] == rom_generation) reached[i] = 1;
+        if (differential_blocks[physical(subject->blocks[i]) / 4] != rom_generation || reached[i] != 0) continue;
+        reached[i] = 1;
+        ++found;
     }
+    reached_count += found;
+    return found;
 }
 
 static void report_blocks(int list) {
-    unsigned count = 0;
-    for (unsigned i = 0; i < subject->block_count && i < MAX_BLOCKS; ++i) count += reached[i];
-    printf("%u/%u blocks", count, subject->block_count);
+    printf("%u/%u blocks", reached_count, subject->block_count);
     for (unsigned i = 0; list && i < subject->block_count && i < MAX_BLOCKS; ++i) {
         if (reached[i] == 0) printf(" %08X", subject->blocks[i]);
     }
     printf("\n");
 }
 
+static void forget_inputs(void) {
+    memset(coverage, 0, sizeof(coverage));
+    memset(partial_coverage, 0, sizeof(partial_coverage));
+    corpus_count = unfinished_count = pool_count = deepest_touch = 0;
+}
+
 static int run_function(unsigned long iterations, int list) {
     memset(reached, 0, sizeof(reached));
+    reached_count = 0;
     recomp_context rom_ctx, native_ctx;
     unsigned completed = 0, trapped = 0, exhausted = 0, edges = 0, calls = 0, overlapped = 0;
-    memset(coverage, 0, sizeof(coverage));
-    corpus_count = pool_count = 0;
     random_state = subject->address;
-    for (unsigned long iteration = 0; iteration < iterations; ++iteration) {
+    unsigned long iteration = 0;
+    for (; iteration < iterations || (iteration < iterations * EXTENSION && reached_count < subject->block_count); ++iteration) {
+        if (iteration % iterations == 0) forget_inputs();
         make_candidate(iteration);
         const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, EDGE_BUDGET);
         const uint32_t rom_generation = differential_generation;
@@ -508,26 +539,31 @@ static int run_function(unsigned long iterations, int list) {
             rom_value[touches[i].word] = ((uint32_t*)rdram)[touches[i].word];
         }
         undo();
-        if (outcome != FINISHED) {
+        if (!comparable_outcome(outcome)) {
             if (outcome == EXHAUSTED) ++exhausted;
             else ++trapped;
-            if (corpus_count == 0 && pool_count < 4096) add_to_pool();
+            const int deeper = rom_touch_count > deepest_touch;
+            if (deeper) deepest_touch = rom_touch_count;
+            if (take_coverage(partial_coverage) > 0 || deeper) {
+                unfinished[unfinished_count < MAX_UNFINISHED ? unfinished_count++ : next_random(&random_state) % MAX_UNFINISHED] = candidate;
+                add_to_pool();
+            }
             if (exhausted > 400 && exhausted > completed * 4) break;
             continue;
         }
-        const unsigned found = take_coverage();
-        take_blocks(rom_generation);
+        const unsigned found = take_coverage(coverage);
+        const unsigned new_blocks = take_blocks(rom_generation);
         rom_event_count = event_count;
         memcpy(rom_events, events, event_count * sizeof(events[0]));
         const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, EDGE_BUDGET * 8ll);
         for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
         unsigned errors = 0;
         quiet = aliased;
-        if (native_outcome != FINISHED) {
+        if (native_outcome != outcome) {
             complain("  native stopped with outcome %d\n", native_outcome);
             ++errors;
         } else {
-            errors = check_registers(&rom_ctx, &native_ctx) + check_events() + check_memory(rom_generation);
+            errors = (outcome == FINISHED ? check_registers(&rom_ctx, &native_ctx) : 0) + check_events() + check_memory(rom_generation);
         }
         if (errors != 0 && aliased) {
             ++overlapped;
@@ -543,14 +579,14 @@ static int run_function(unsigned long iterations, int list) {
         undo();
         ++completed;
         calls += event_count;
-        if (found > 0) {
+        if (found > 0 && (!aliased || new_blocks > 0)) {
             edges += found;
             if (corpus_count < MAX_CORPUS) corpus[corpus_count++] = candidate;
             else corpus[next_random(&random_state) % MAX_CORPUS] = candidate;
             add_to_pool();
         }
     }
-    const int inconclusive = completed < iterations / 20 || overlapped > completed / 50;
+    const int inconclusive = completed < iteration / 20 || overlapped > completed / 50;
     printf("%s %s: %u compared, %u features, %u inputs kept, %u calls, %u trapped, %u unbounded, %u overlapped, ",
            inconclusive ? "FAIL (too few usable comparisons)" : "PASS", subject->name, completed, edges, corpus_count,
            calls, trapped, exhausted, overlapped);

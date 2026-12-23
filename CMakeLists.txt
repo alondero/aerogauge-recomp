@@ -133,7 +133,10 @@ set(AERO_DIFFERENTIAL_SOURCES
     src/aero_controller.c
     src/aero_math.c
     src/aero_scene_setup.c
-    src/aero_utility.c)
+    src/aero_utility.c
+    src/aero_boot.c
+    src/aero_rcp_tasks.c
+    src/aero_audio_bank.c)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set(AERO_SOURCES

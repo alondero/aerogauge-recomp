@@ -273,6 +273,12 @@ The units below are verified by `rom_differential_us_*` and
   full-screen fills.
 - **guest-utility** ([aero_utility.c](../src/aero_utility.c)): 8 functions;
   value easing, strings, bit lookup, and sorting.
+- **boot** ([aero_boot.c](../src/aero_boot.c)): 11 functions; boot options,
+  thread creation, cartridge reads, and the main message loop.
+- **rcp-tasks** ([aero_rcp_tasks.c](../src/aero_rcp_tasks.c)): 4 functions;
+  scheduler task queues, task start, yield, and completion.
+- **audio-bank** ([aero_audio_bank.c](../src/aero_audio_bank.c)): 6 functions;
+  audio heap, sound bank relocation, and sequencer bank selection.
 
 These are behavioral source reconstructions, not byte-matched preservation.
 
