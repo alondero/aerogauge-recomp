@@ -1,10 +1,10 @@
 #include "aero_guest_sdk.h"
 
-#define PAK_STATUS     0x800742F0u
-#define PAK_READ       0x80075290u
-#define PAK_WRITE      0x80077260u
-#define ACQUIRE_SERIAL 0x800740F0u
-#define RELEASE_SERIAL 0x80074134u
+#define PAK_STATUS     AERO_ADDR(0x800742F0u, 0x8006C234u)
+#define PAK_READ       AERO_ADDR(0x80075290u, 0x80075260u)
+#define PAK_WRITE      AERO_ADDR(0x80077260u, 0x80077FE0u)
+#define ACQUIRE_SERIAL AERO_ADDR(0x800740F0u, 0x80074410u)
+#define RELEASE_SERIAL AERO_ADDR(0x80074134u, 0x80074454u)
 
 enum {
     PAK_FLAGS = 0x00,
@@ -99,20 +99,23 @@ static int32_t bank_count(Pak pak) {
     return MEM_BU(PAK_BANK_COUNT, pak.file);
 }
 
+static gpr block_argument(uint32_t block) { return aero_japan ? (uint16_t)block : S32(block); }
+
 static int32_t read_block(Pak pak, uint32_t block, gpr buffer) {
     return (int32_t)aero_guest_result(pak.rdram, pak.ctx, PAK_READ, pak_word(pak, PAK_QUEUE),
-                                      pak_word(pak, PAK_CHANNEL), S32(block), buffer);
+                                      pak_word(pak, PAK_CHANNEL), block_argument(block), buffer);
 }
 
 static int32_t write_block(Pak pak, uint32_t block, gpr buffer, int32_t allow_id_area) {
     uint8_t* rdram = pak.rdram;
     MEM_W(0x10, pak.ctx->r29) = allow_id_area;
     return (int32_t)aero_guest_result(rdram, pak.ctx, PAK_WRITE, pak_word(pak, PAK_QUEUE),
-                                      pak_word(pak, PAK_CHANNEL), S32(block), buffer);
+                                      pak_word(pak, PAK_CHANNEL), block_argument(block), buffer);
 }
 
 static int32_t select_active_bank(Pak pak) {
-    enum { FRAME = 0x48, BUFFER = 0x28 };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x48, 0x58);
+    const int32_t BUFFER = (int32_t)AERO_ADDR(0x28, 0x38);
     uint8_t* rdram = pak.rdram;
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr buffer = ADD32(pak.ctx->r29, BUFFER);
@@ -179,7 +182,8 @@ static void copy_bytes(uint8_t* rdram, gpr target, gpr source, int32_t count) {
 }
 
 static int32_t check_id(Pak pak) {
-    enum { FRAME = 0x40, BUFFER = 0x1C };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x40, 0x50);
+    const int32_t BUFFER = (int32_t)AERO_ADDR(0x1C, 0x2C);
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr buffer = ADD32(pak.ctx->r29, BUFFER);
     int32_t error = return_to_first_bank(pak);
@@ -200,7 +204,8 @@ static int32_t check_ready(Pak pak) {
 }
 
 static int32_t restore_id_from_copy(Pak pak, gpr id) {
-    enum { FRAME = 0x38, SUM = 0x2A, INVERTED_SUM = 0x28 };
+    const int32_t SUM = (int32_t)AERO_ADDR(0x2A, 0x52);
+    const int32_t INVERTED_SUM = (int32_t)AERO_ADDR(0x28, 0x50);
     uint8_t* rdram = pak.rdram;
     const gpr stack = pak.ctx->r29;
     int32_t error = return_to_first_bank(pak);
@@ -253,7 +258,8 @@ static int32_t count_banks(Pak pak, gpr pattern, gpr readback, int32_t* banks) {
 }
 
 static int32_t rebuild_id(Pak pak, gpr damaged, gpr id) {
-    enum { PATTERN = 0x54, READBACK = 0x34 };
+    const int32_t PATTERN = (int32_t)AERO_ADDR(0x54, 0x7C);
+    const int32_t READBACK = (int32_t)AERO_ADDR(0x34, 0x5C);
     uint8_t* rdram = pak.rdram;
     const gpr pattern = ADD32(pak.ctx->r29, PATTERN);
     int32_t banks;
@@ -279,14 +285,14 @@ static int32_t rebuild_id(Pak pak, gpr damaged, gpr id) {
 }
 
 static int32_t restore_id(Pak pak, gpr id) {
-    const gpr caller_stack = aero_guest_enter(pak.ctx, 0x38);
+    const gpr caller_stack = aero_guest_enter(pak.ctx, AERO_ADDR(0x38, 0x60));
     const int32_t error = restore_id_from_copy(pak, id);
     pak.ctx->r29 = caller_stack;
     return error;
 }
 
 static int32_t repair_id(Pak pak, gpr damaged, gpr id) {
-    const gpr caller_stack = aero_guest_enter(pak.ctx, 0x78);
+    const gpr caller_stack = aero_guest_enter(pak.ctx, AERO_ADDR(0x78, 0xA0));
     const int32_t error = rebuild_id(pak, damaged, id);
     pak.ctx->r29 = caller_stack;
     return error;
@@ -311,11 +317,10 @@ typedef struct {
     gpr id, repaired, sum, inverted_sum;
 } IdBuffers;
 
-static int32_t load_id(Pak pak, IdBuffers buffers, int rebuild_damaged) {
+static int32_t accept_id(Pak pak, IdBuffers buffers, int rebuild_damaged) {
     uint8_t* rdram = pak.rdram;
     gpr id = buffers.id;
-    int32_t error = read_block(pak, ID_BLOCK, id);
-    if (error != PAK_OK) return error;
+    int32_t error;
     sum_id(rdram, id, buffers.sum, buffers.inverted_sum);
     if (MEM_HU(ID_SUM, id) != MEM_HU(0, buffers.sum) ||
         MEM_HU(ID_INVERTED_SUM, id) != MEM_HU(0, buffers.inverted_sum)) {
@@ -335,8 +340,17 @@ static int32_t load_id(Pak pak, IdBuffers buffers, int rebuild_damaged) {
     return apply_id(pak, id);
 }
 
+static int32_t load_id(Pak pak, IdBuffers buffers, int rebuild_damaged) {
+    const int32_t error = read_block(pak, ID_BLOCK, buffers.id);
+    return error != PAK_OK ? error : accept_id(pak, buffers, rebuild_damaged);
+}
+
 static int32_t reload_id(Pak pak) {
-    enum { FRAME = 0x68, REPAIRED = 0x20, ID = 0x40, INVERTED_SUM = 0x60, SUM = 0x62 };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x68, 0x88);
+    const int32_t REPAIRED = (int32_t)AERO_ADDR(0x20, 0x40);
+    const int32_t ID = (int32_t)AERO_ADDR(0x40, 0x60);
+    const int32_t INVERTED_SUM = (int32_t)AERO_ADDR(0x60, 0x80);
+    const int32_t SUM = (int32_t)AERO_ADDR(0x62, 0x82);
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr stack = pak.ctx->r29;
     int32_t error = return_to_first_bank(pak);
@@ -387,7 +401,7 @@ static int32_t transfer_index(Pak pak, gpr index, uint8_t mode, uint8_t bank) {
 }
 
 static int32_t access_index(Pak pak, gpr index, uint8_t mode, uint8_t bank) {
-    const gpr caller_stack = aero_guest_enter(pak.ctx, 0x38);
+    const gpr caller_stack = aero_guest_enter(pak.ctx, AERO_ADDR(0x38, 0x50));
     const int32_t error = transfer_index(pak, index, mode, bank);
     pak.ctx->r29 = caller_stack;
     return error;
@@ -415,7 +429,9 @@ static int32_t map_bank_references(Pak pak, gpr map, gpr index, uint8_t bank) {
 }
 
 static int32_t map_references(Pak pak, gpr map) {
-    enum { FRAME = 0x130, INDEX = 0x20, NOTHING_LOADED = 0xFF };
+    enum { NOTHING_LOADED = 0xFF };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x130, 0x168);
+    const int32_t INDEX = (int32_t)AERO_ADDR(0x20, 0x58);
     uint8_t* rdram = pak.rdram;
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr index = ADD32(pak.ctx->r29, INDEX);
@@ -430,7 +446,8 @@ static int32_t map_references(Pak pak, gpr map) {
 }
 
 static int32_t count_links_to(Pak pak, uint16_t target, gpr map) {
-    enum { FRAME = 0x30, MANY = 2 };
+    enum { MANY = 2 };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x30, 0x38);
     uint8_t* rdram = pak.rdram;
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr slot = ADD32(map, reference_slot(target));
@@ -454,14 +471,12 @@ static int32_t count_links_to(Pak pak, uint16_t target, gpr map) {
     return count;
 }
 
-enum {
-    CHECK_FRAME = 0x488,
-    CHECK_MAP = 0x38,
-    CHECK_STARTS = 0x23C,
-    CHECK_NOTE = 0x25C,
-    CHECK_INDEX = 0x27C,
-    CHECK_NEW_INDEX = 0x37C,
-};
+#define CHECK_FRAME     ((int32_t)AERO_ADDR(0x488u, 0x4C8u))
+#define CHECK_MAP       ((int32_t)AERO_ADDR(0x38u, 0x78u))
+#define CHECK_STARTS    ((int32_t)AERO_ADDR(0x23Cu, 0x27Cu))
+#define CHECK_NOTE      ((int32_t)AERO_ADDR(0x25Cu, 0x29Cu))
+#define CHECK_INDEX     ((int32_t)AERO_ADDR(0x27Cu, 0x2BCu))
+#define CHECK_NEW_INDEX ((int32_t)AERO_ADDR(0x37Cu, 0x3BCu))
 
 static int32_t follow_note(Pak pak, uint16_t link, int* intact) {
     const gpr index = ADD32(pak.ctx->r29, CHECK_INDEX);
@@ -585,29 +600,51 @@ static int32_t repair_files(Pak pak) {
     return error;
 }
 
-static int32_t open_pak(Pak pak, gpr queue, gpr channel) {
-    enum { REPAIRED = 0x18, ID = 0x3C, INVERTED_SUM = 0x5C, SUM = 0x5E };
+static int32_t connect_pak(Pak pak, gpr queue, gpr channel) {
     uint8_t* rdram = pak.rdram;
-    const gpr stack = pak.ctx->r29;
     LOOKUP_FUNC(ACQUIRE_SERIAL)(rdram, pak.ctx);
     pak.ctx->r4 = queue;
     pak.ctx->r5 = channel;
     LOOKUP_FUNC(PAK_STATUS)(rdram, pak.ctx);
-    int32_t error = (int32_t)pak.ctx->r2;
+    const int32_t error = (int32_t)pak.ctx->r2;
     LOOKUP_FUNC(RELEASE_SERIAL)(rdram, pak.ctx);
     if (error != PAK_OK) return error;
     MEM_W(PAK_QUEUE, pak.file) = (int32_t)queue;
     MEM_W(PAK_CHANNEL, pak.file) = (int32_t)channel;
     MEM_W(PAK_FLAGS, pak.file) = 0;
-    error = switch_bank(pak, 0);
+    return PAK_OK;
+}
+
+static int32_t finish_opening(Pak pak) {
+    uint8_t* rdram = pak.rdram;
+    const int32_t error = repair_files(pak);
+    MEM_W(PAK_FLAGS, pak.file) = pak_word(pak, PAK_FLAGS) | FLAG_READY;
+    return error;
+}
+
+static int32_t open_pak(Pak pak, gpr queue, gpr channel) {
+    const int32_t REPAIRED = (int32_t)AERO_ADDR(0x18, 0x38);
+    const int32_t ID = (int32_t)AERO_ADDR(0x3C, 0x5C);
+    const int32_t INVERTED_SUM = (int32_t)AERO_ADDR(0x5C, 0x7C);
+    const int32_t SUM = (int32_t)AERO_ADDR(0x5E, 0x7E);
+    const gpr stack = pak.ctx->r29;
+    int32_t error = connect_pak(pak, queue, channel);
+    if (error == PAK_OK) error = switch_bank(pak, 0);
     if (error != PAK_OK) return error;
     const IdBuffers buffers = {ADD32(stack, ID), ADD32(stack, REPAIRED), ADD32(stack, SUM),
                                ADD32(stack, INVERTED_SUM)};
-    error = load_id(pak, buffers, 0);
+    error = aero_japan ? accept_id(pak, buffers, 0) : load_id(pak, buffers, 0);
+    return error != PAK_OK ? error : finish_opening(pak);
+}
+
+static int32_t mount_pak(Pak pak, gpr queue, gpr channel) {
+    enum { UNKNOWN_BANK = 0xFF };
+    uint8_t* rdram = pak.rdram;
+    int32_t error = connect_pak(pak, queue, channel);
     if (error != PAK_OK) return error;
-    error = repair_files(pak);
-    MEM_W(PAK_FLAGS, pak.file) = pak_word(pak, PAK_FLAGS) | FLAG_READY;
-    return error;
+    MEM_B(PAK_ACTIVE_BANK, pak.file) = (int8_t)UNKNOWN_BANK;
+    error = reload_id(pak);
+    return error != PAK_OK ? error : finish_opening(pak);
 }
 
 typedef struct {
@@ -624,7 +661,8 @@ static int note_matches(uint8_t* rdram, gpr note, NoteQuery query) {
 }
 
 static int32_t find_note(Pak pak, NoteQuery query) {
-    enum { FRAME = 0x48, NOTE = 0x20 };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x48, 0x78);
+    const int32_t NOTE = (int32_t)AERO_ADDR(0x20, 0x50);
     uint8_t* rdram = pak.rdram;
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr note = ADD32(pak.ctx->r29, NOTE);
@@ -648,7 +686,7 @@ static int32_t begin_operation(Pak pak) {
 }
 
 static int32_t count_notes(Pak pak, gpr capacity, gpr used) {
-    enum { NOTE = 0x20 };
+    const int32_t NOTE = (int32_t)AERO_ADDR(0x20, 0x30);
     uint8_t* rdram = pak.rdram;
     const gpr note = ADD32(pak.ctx->r29, NOTE);
     int32_t count = 0;
@@ -665,7 +703,8 @@ static int32_t count_notes(Pak pak, gpr capacity, gpr used) {
 }
 
 static int32_t count_free_bytes(Pak pak, gpr result) {
-    enum { FRAME = 0x130, INDEX = 0x28 };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x130, 0x150);
+    const int32_t INDEX = (int32_t)AERO_ADDR(0x28, 0x48);
     uint8_t* rdram = pak.rdram;
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr index = ADD32(pak.ctx->r29, INDEX);
@@ -697,10 +736,8 @@ static int32_t measure_note(Pak pak, gpr note, gpr index, gpr last_link, int32_t
         while (bank == loaded && is_data_link(pak, link)) {
             ++*pages;
             link = get_link(rdram, index, link_page(link));
-            if (link_bank(link) != loaded) {
-                bank = link_bank(link);
-                page = link_page(link);
-            }
+            if (aero_japan || link_bank(link) != loaded) page = link_page(link);
+            bank = link_bank(link);
         }
         MEM_H(0, last_link) = (int16_t)link;
         if (link == LINK_END) break;
@@ -709,7 +746,9 @@ static int32_t measure_note(Pak pak, gpr note, gpr index, gpr last_link, int32_t
 }
 
 static int32_t describe_note(Pak pak, int32_t number, gpr description) {
-    enum { LAST_LINK = 0x24, NOTE = 0x28, INDEX = 0x48 };
+    const int32_t LAST_LINK = (int32_t)AERO_ADDR(0x24, 0x44);
+    const int32_t NOTE = (int32_t)AERO_ADDR(0x28, 0x48);
+    const int32_t INDEX = (int32_t)AERO_ADDR(0x48, 0x68);
     enum { BYTES = 0x00, GAME = 0x04, COMPANY = 0x08, EXTENSION = 0x0A, NAME = 0x0E };
     uint8_t* rdram = pak.rdram;
     const gpr stack = pak.ctx->r29;
@@ -732,7 +771,8 @@ static int32_t describe_note(Pak pak, int32_t number, gpr description) {
 }
 
 static int32_t sum_page(Pak pak, uint8_t page, gpr sum, uint8_t bank) {
-    enum { FRAME = 0x40, BUFFER = 0x18 };
+    const int32_t FRAME = (int32_t)AERO_ADDR(0x40, 0x60);
+    const int32_t BUFFER = (int32_t)AERO_ADDR(0x18, 0x38);
     uint8_t* rdram = pak.rdram;
     const gpr caller_stack = aero_guest_enter(pak.ctx, FRAME);
     const gpr buffer = ADD32(pak.ctx->r29, BUFFER);
@@ -771,20 +811,25 @@ static int32_t release_pages(Pak pak, PageChain chain) {
             error = sum_page(pak, page, chain.sum, chain.bank);
             if (error != PAK_OK) return error;
         } while (link_bank(link) == chain.bank && is_data_link(pak, link));
+        if (aero_japan && is_data_link(pak, link)) set_link(rdram, chain.index, link_page(link), LINK_FREE);
     }
     MEM_H(0, chain.next) = (int16_t)link;
     return PAK_OK;
 }
 
 static int32_t release_chain(Pak pak, PageChain chain) {
-    const gpr caller_stack = aero_guest_enter(pak.ctx, 0x28);
+    const gpr caller_stack = aero_guest_enter(pak.ctx, AERO_ADDR(0x28, 0x50));
     const int32_t error = release_pages(pak, chain);
     pak.ctx->r29 = caller_stack;
     return error;
 }
 
 static int32_t delete_note(Pak pak, NoteQuery query) {
-    enum { NEXT = 0x30, SUM = 0x32, NOTE = 0x34, INDEX = 0x54, NUMBER = 0x15C };
+    const int32_t NEXT = (int32_t)AERO_ADDR(0x30, 0x50);
+    const int32_t SUM = (int32_t)AERO_ADDR(0x32, 0x52);
+    const int32_t NOTE = (int32_t)AERO_ADDR(0x34, 0x54);
+    const int32_t INDEX = (int32_t)AERO_ADDR(0x54, 0x74);
+    const int32_t NUMBER = (int32_t)AERO_ADDR(0x15C, 0x17C);
     uint8_t* rdram = pak.rdram;
     const gpr stack = pak.ctx->r29;
     const gpr note = ADD32(stack, NOTE);
@@ -847,7 +892,9 @@ typedef struct {
 } NoteTransfer;
 
 static int32_t transfer_blocks(Pak pak, NoteTransfer transfer, uint16_t start) {
-    enum { LOADED_BANK = 0x23, LINK = 0x30, INDEX = 0x34 };
+    const int32_t LOADED_BANK = (int32_t)AERO_ADDR(0x23, 0x43);
+    const int32_t LINK = (int32_t)AERO_ADDR(0x30, 0x50);
+    const int32_t INDEX = (int32_t)AERO_ADDR(0x34, 0x54);
     uint8_t* rdram = pak.rdram;
     const gpr stack = pak.ctx->r29;
     const gpr loaded_bank = ADD32(stack, LOADED_BANK);
@@ -882,7 +929,7 @@ static int32_t transfer_blocks(Pak pak, NoteTransfer transfer, uint16_t start) {
 }
 
 static int32_t transfer_note(Pak pak, NoteTransfer transfer) {
-    enum { NOTE = 0x134 };
+    const int32_t NOTE = (int32_t)AERO_ADDR(0x134, 0x154);
     uint8_t* rdram = pak.rdram;
     const gpr note = ADD32(pak.ctx->r29, NOTE);
     if (transfer.note >= pak_word(pak, PAK_NOTE_COUNT) || transfer.note < 0) return PAK_INVALID;
@@ -891,7 +938,7 @@ static int32_t transfer_note(Pak pak, NoteTransfer transfer) {
     int32_t error = begin_operation(pak);
     if (error == PAK_OK) error = read_block(pak, note_block(pak, transfer.note), note);
     if (error != PAK_OK) return error;
-    if (MEM_HU(NOTE_COMPANY, note) == 0 || MEM_W(NOTE_GAME, note) == 0) return PAK_INVALID;
+    if (!aero_japan && (MEM_HU(NOTE_COMPANY, note) == 0 || MEM_W(NOTE_GAME, note) == 0)) return PAK_INVALID;
     const uint16_t start = MEM_HU(NOTE_START_BANK, note);
     if (!is_stored_page(pak, start)) return start == LINK_END ? PAK_INVALID : PAK_INCONSISTENT;
     if (!transfer.writing && (MEM_BU(NOTE_STATUS, note) & NOTE_WRITTEN) == 0) return PAK_BAD_DATA;
@@ -905,7 +952,7 @@ static int32_t transfer_note(Pak pak, NoteTransfer transfer) {
 }
 
 static int32_t clear_page(Pak pak, int32_t page, gpr zeros, uint8_t bank) {
-    const gpr caller_stack = aero_guest_enter(pak.ctx, 0x28);
+    const gpr caller_stack = aero_guest_enter(pak.ctx, AERO_ADDR(0x28, 0x38));
     int32_t error = switch_bank(pak, bank);
     if (error == PAK_OK) {
         for (int32_t i = 0; i < BLOCKS_PER_PAGE; ++i) {
@@ -924,7 +971,7 @@ typedef struct {
 } PageRequest;
 
 static int32_t reserve_pages(Pak pak, PageRequest request) {
-    enum { ZEROS = 0x24 };
+    const int32_t ZEROS = (int32_t)AERO_ADDR(0x24, 0x54);
     uint8_t* rdram = pak.rdram;
     const gpr zeros = ADD32(pak.ctx->r29, ZEROS);
     int32_t page = first_page(pak, request.bank);
@@ -957,22 +1004,26 @@ static int32_t reserve_pages(Pak pak, PageRequest request) {
 }
 
 static int32_t allocate_pages(Pak pak, PageRequest request) {
-    const gpr caller_stack = aero_guest_enter(pak.ctx, 0x50);
+    const gpr caller_stack = aero_guest_enter(pak.ctx, AERO_ADDR(0x50, 0x80));
     const int32_t error = reserve_pages(pak, request);
     pak.ctx->r29 = caller_stack;
     return error;
 }
 
-enum {
-    CREATE_FRAME = 0x278,
-    CREATE_FREE_BYTES = 0x30,
-    CREATE_NOTE = 0x3C,
-    CREATE_LINKED_INDEX = 0x5C,
-    CREATE_INDEX = 0x15C,
-    CREATE_UNFINISHED = 0x26C,
-    CREATE_RESERVED = 0x270,
-    CREATE_FIRST = 0x274,
-};
+#define CREATE_FRAME        ((int32_t)AERO_ADDR(0x278u, 0x2A8u))
+#define CREATE_FREE_BYTES   ((int32_t)AERO_ADDR(0x30u, 0x60u))
+#define CREATE_NOTE         ((int32_t)AERO_ADDR(0x3Cu, 0x6Cu))
+#define CREATE_LINKED_INDEX ((int32_t)AERO_ADDR(0x5Cu, 0x8Cu))
+#define CREATE_INDEX        ((int32_t)AERO_ADDR(0x15Cu, 0x18Cu))
+#define CREATE_UNFINISHED   ((int32_t)AERO_ADDR(0x26Cu, 0x29Cu))
+#define CREATE_RESERVED     ((int32_t)AERO_ADDR(0x270u, 0x2A0u))
+#define CREATE_FIRST        ((int32_t)AERO_ADDR(0x274u, 0x2A4u))
+
+static void keep_unfinished_page(Pak pak, int32_t page) {
+    enum { LAST_UNFINISHED = 0x298 };
+    uint8_t* rdram = pak.rdram;
+    if (aero_japan) MEM_W(LAST_UNFINISHED, pak.ctx->r29) = page;
+}
 
 static int32_t reserve_note_pages(Pak pak, int32_t pages, uint16_t* start) {
     uint8_t* rdram = pak.rdram;
@@ -999,6 +1050,7 @@ static int32_t reserve_note_pages(Pak pak, int32_t pages, uint16_t* start) {
         }
         for (int32_t i = 0; i < PAGES_PER_BANK; ++i) set_link(rdram, linked, i, get_link(rdram, request.index, i));
         unfinished = MEM_W(0, request.unfinished);
+        keep_unfinished_page(pak, unfinished);
         linked_bank = request.bank;
         const int32_t reserved = MEM_W(0, request.reserved);
         request.pages = reserved < request.pages ? request.pages - reserved : 0;
@@ -1016,6 +1068,7 @@ static int32_t create_note(Pak pak, NoteQuery query, int32_t bytes) {
     const gpr note = ADD32(stack, CREATE_NOTE);
     const int32_t pages = (int32_t)((uint32_t)bytes + PAGE_BYTES - 1) / PAGE_BYTES;
     uint16_t start = 0;
+    keep_unfinished_page(pak, 0);
     if (query.company == 0 || query.game == 0) return PAK_INVALID;
     int32_t error = check_ready(pak);
     if (error != PAK_OK) return error;
@@ -1049,8 +1102,17 @@ void aero_open_pak(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak = {rdram, ctx, ctx->r5};
     const gpr queue = ctx->r4;
     const gpr channel = ctx->r6;
-    const gpr caller_stack = aero_guest_enter(ctx, 0x68);
+    const gpr caller_stack = aero_guest_enter(ctx, AERO_ADDR(0x68, 0x88));
     ctx->r2 = open_pak(pak, queue, channel);
+    ctx->r29 = caller_stack;
+}
+
+void aero_mount_pak(uint8_t* rdram, recomp_context* ctx) {
+    const Pak pak = {rdram, ctx, ctx->r5};
+    const gpr queue = ctx->r4;
+    const gpr channel = ctx->r6;
+    const gpr caller_stack = aero_guest_enter(ctx, 0x28);
+    ctx->r2 = mount_pak(pak, queue, channel);
     ctx->r29 = caller_stack;
 }
 
@@ -1062,7 +1124,7 @@ void aero_count_pak_notes(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak = opened_pak(rdram, ctx);
     const gpr capacity = ctx->r5;
     const gpr used = ctx->r6;
-    const gpr caller_stack = aero_guest_enter(ctx, 0x48);
+    const gpr caller_stack = aero_guest_enter(ctx, AERO_ADDR(0x48, 0x58));
     ctx->r2 = count_notes(pak, capacity, used);
     ctx->r29 = caller_stack;
 }
@@ -1075,7 +1137,7 @@ void aero_describe_pak_note(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak = opened_pak(rdram, ctx);
     const int32_t number = (int32_t)ctx->r5;
     const gpr description = ctx->r6;
-    const gpr caller_stack = aero_guest_enter(ctx, 0x150);
+    const gpr caller_stack = aero_guest_enter(ctx, AERO_ADDR(0x150, 0x170));
     ctx->r2 = describe_note(pak, number, description);
     ctx->r29 = caller_stack;
 }
@@ -1086,7 +1148,7 @@ void aero_reload_pak_id(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = reload_
 void aero_delete_pak_note(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak = opened_pak(rdram, ctx);
     const NoteQuery query = note_query(rdram, ctx, 0);
-    const gpr caller_stack = aero_guest_enter(ctx, 0x160);
+    const gpr caller_stack = aero_guest_enter(ctx, AERO_ADDR(0x160, 0x180));
     ctx->r2 = delete_note(pak, query);
     ctx->r29 = caller_stack;
 }
@@ -1110,7 +1172,7 @@ void aero_transfer_pak_note(uint8_t* rdram, recomp_context* ctx) {
     const Pak pak = opened_pak(rdram, ctx);
     const NoteTransfer transfer = {(int32_t)ctx->r5, (int32_t)ctx->r7, MEM_W(0x10, ctx->r29), MEM_W(0x14, ctx->r29),
                                    (uint8_t)ctx->r6};
-    const gpr caller_stack = aero_guest_enter(ctx, 0x158);
+    const gpr caller_stack = aero_guest_enter(ctx, AERO_ADDR(0x158, 0x178));
     ctx->r2 = transfer_note(pak, transfer);
     ctx->r29 = caller_stack;
 }

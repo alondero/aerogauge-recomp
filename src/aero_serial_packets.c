@@ -2,15 +2,15 @@
 
 #define CONTROLLER_BLOCK AERO_GUEST(0x801AAB90u, 0x801A7BB0u)
 #define EEPROM_BLOCK     AERO_GUEST(0x801AAC30u, 0x801A7C60u)
-#define PAK_BLOCK        ((gpr)(int32_t)0x801AD350u)
+#define PAK_BLOCK        AERO_GUEST(0x801AD350u, 0x801AA0F0u)
 #define LAST_COMMAND     AERO_GUEST(0x801AABD0u, 0x801A7BF0u)
 #define CONTROLLER_COUNT AERO_GUEST(0x801AABD1u, 0x801A7BF1u)
 #define SERIAL_DMA       AERO_ADDR(0x80074240u, 0x80074560u)
 #define ADDRESS_CHECKSUM AERO_ADDR(0x80077E20u, 0x8007A3F0u)
-#define PACK_REQUEST     0x80077C80u
-#define PARSE_STATUS     0x80077D50u
-#define ACQUIRE_SERIAL   0x800740F0u
-#define RELEASE_SERIAL   0x80074134u
+#define PACK_REQUEST     AERO_ADDR(0x80077C80u, 0x800761D4u)
+#define PARSE_STATUS     AERO_ADDR(0x80077D50u, 0x800762B4u)
+#define ACQUIRE_SERIAL   AERO_ADDR(0x800740F0u, 0x80074410u)
+#define RELEASE_SERIAL   AERO_ADDR(0x80074134u, 0x80074454u)
 
 enum {
     BLOCK_WORDS = 15,
@@ -51,6 +51,11 @@ static void fill_block(uint8_t* rdram, gpr block, int32_t words, int32_t value) 
     MEM_W(BLOCK_STATUS, block) = 1;
 }
 
+static void begin_pak_block(uint8_t* rdram) {
+    if (aero_japan) fill_block(rdram, PAK_BLOCK, BLOCK_WORDS, 0);
+    MEM_W(BLOCK_STATUS, PAK_BLOCK) = 1;
+}
+
 static gpr put_bytes(uint8_t* rdram, gpr target, const uint8_t* bytes, int32_t count) {
     for (int32_t i = 0; i < count; ++i) MEM_B(i, target) = (int8_t)bytes[i];
     return ADD32(target, count);
@@ -83,7 +88,7 @@ void aero_pack_button_read(uint8_t* rdram, recomp_context* ctx) {
 void aero_pack_pak_request(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t command = (uint8_t)ctx->r4;
     MEM_B(0, LAST_COMMAND) = (int8_t)command;
-    MEM_W(BLOCK_STATUS, PAK_BLOCK) = 1;
+    begin_pak_block(rdram);
     put_for_each_controller(rdram, PAK_BLOCK, request_packet(command));
 }
 
@@ -240,15 +245,21 @@ static void put_pak_packet(uint8_t* rdram, gpr block, int32_t channel, gpr packe
     MEM_B(PAK_PACKET_SIZE, target) = (int8_t)END_OF_PACKETS;
 }
 
-static void pack_pak_write(uint8_t* rdram, recomp_context* ctx, gpr block) {
-    const int32_t channel = (int32_t)ctx->r4;
-    const uint16_t address = (uint16_t)ctx->r5;
-    const gpr data = ctx->r6;
+typedef struct {
+    gpr block, data;
+    int32_t channel;
+    uint16_t address;
+} PakWrite;
+
+static PakWrite pak_write_arguments(recomp_context* ctx, gpr block) {
+    return (PakWrite){block, ctx->r6, (int32_t)ctx->r4, (uint16_t)ctx->r5};
+}
+
+static void pack_pak_write(uint8_t* rdram, recomp_context* ctx, PakWrite write) {
     const gpr caller_stack = aero_guest_enter(ctx, PAK_FRAME);
-    MEM_W(BLOCK_STATUS, block) = 1;
-    const gpr packet = begin_pak_packet(rdram, ctx, COMMAND_WRITE_PAK, address);
-    for (int32_t i = 0; i < PAK_DATA_SIZE; ++i) MEM_B(PAK_DATA + i, packet) = MEM_B(i, data);
-    put_pak_packet(rdram, block, channel, packet);
+    const gpr packet = begin_pak_packet(rdram, ctx, COMMAND_WRITE_PAK, write.address);
+    for (int32_t i = 0; i < PAK_DATA_SIZE; ++i) MEM_B(PAK_DATA + i, packet) = MEM_B(i, write.data);
+    put_pak_packet(rdram, write.block, write.channel, packet);
     ctx->r29 = caller_stack;
 }
 
@@ -256,7 +267,7 @@ void aero_pack_pak_read(uint8_t* rdram, recomp_context* ctx) {
     const int32_t channel = (int32_t)ctx->r4;
     const uint16_t address = (uint16_t)ctx->r5;
     const gpr caller_stack = aero_guest_enter(ctx, PAK_FRAME);
-    MEM_W(BLOCK_STATUS, PAK_BLOCK) = 1;
+    begin_pak_block(rdram);
     const gpr packet = begin_pak_packet(rdram, ctx, COMMAND_READ_PAK, address);
     for (int32_t i = 0; i < PAK_DATA_SIZE; ++i) MEM_B(PAK_DATA + i, packet) = (int8_t)PADDING;
     put_pak_packet(rdram, PAK_BLOCK, channel, packet);
@@ -276,12 +287,24 @@ void aero_parse_channel_status(uint8_t* rdram, recomp_context* ctx) {
     parse_reply(rdram, ADD32(PAK_BLOCK, (channel > 0 ? channel : 0) - 1), ctx->r5);
 }
 
-void aero_pack_pak_write(uint8_t* rdram, recomp_context* ctx) { pack_pak_write(rdram, ctx, PAK_BLOCK); }
+void aero_pack_pak_write(uint8_t* rdram, recomp_context* ctx) {
+    begin_pak_block(rdram);
+    pack_pak_write(rdram, ctx, pak_write_arguments(ctx, PAK_BLOCK));
+}
+
+static PakWrite take_register_arguments(uint8_t* rdram, recomp_context* ctx) {
+    const PakWrite write = {ctx->r5, ctx->r17, (int32_t)ctx->r18, (uint16_t)ctx->r19};
+    MEM_W(4, ctx->r29) = (int32_t)ctx->r19;
+    ctx->r16 = ADD32(write.block, (write.channel > 0 ? write.channel : 0) + PAK_PACKET_SIZE);
+    ctx->r17 = ADD32(write.data, PAK_DATA_SIZE);
+    ctx->r19 = write.address;
+    return write;
+}
 
 void aero_pack_pak_write_block(uint8_t* rdram, recomp_context* ctx) {
-    const gpr block = ctx->r7;
-    fill_block(rdram, block, BLOCK_WORDS, 0);
-    pack_pak_write(rdram, ctx, block);
+    const PakWrite write = aero_japan ? take_register_arguments(rdram, ctx) : pak_write_arguments(ctx, ctx->r7);
+    fill_block(rdram, write.block, BLOCK_WORDS, 0);
+    pack_pak_write(rdram, ctx, write);
 }
 
 void aero_pak_address_checksum(uint8_t* rdram, recomp_context* ctx) {

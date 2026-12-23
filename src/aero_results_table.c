@@ -174,14 +174,21 @@ static void choose_panel(uint8_t* rdram, recomp_context* ctx) {
     else if (direction == DIRECTION_RIGHT && !names) begin_panel_slide(rdram, ctx, 1, 0xA6, 0x22, 23.0f);
 }
 
+static void draw_heading(uint8_t* rdram, recomp_context* ctx, uint32_t draw, gpr holder, const AeroSprite* sprite) {
+    enum { HOLDER_AFTER_RECORD = 0x14 };
+    const gpr record = ADD32(holder, -HOLDER_AFTER_RECORD);
+    aero_store_sprite(rdram, record, sprite);
+    aero_menu_call(rdram, ctx, draw, holder, record, 0);
+}
+
 static void slide_panels(uint8_t* rdram, recomp_context* ctx, gpr holder) {
     AeroSprite points = k_points_heading;
     AeroSprite names = k_names_heading;
     points.x = MEM_H(0, POINTS_PANEL_X) - 1;
-    aero_draw_sprite(rdram, ctx, DRAW_TILE, holder, &points);
+    draw_heading(rdram, ctx, DRAW_TILE, holder, &points);
     draw_points(rdram, ctx, holder, MEM_H(0, POINTS_PANEL_X), aero_guest_load_f32(rdram, POINTS_COLUMN, 0));
     names.x = MEM_H(0, NAMES_PANEL_X) + 1;
-    aero_draw_sprite(rdram, ctx, DRAW_SPRITE, holder, &names);
+    draw_heading(rdram, ctx, DRAW_SPRITE, holder, &names);
     draw_names(rdram, ctx, holder, MEM_H(0, NAMES_PANEL_X));
 
     const int32_t direction = MEM_BU(0, NAMES_SHOWN) != 0 ? 1 : -1;
@@ -202,10 +209,10 @@ void aero_draw_standings_panel(uint8_t* rdram, recomp_context* ctx) {
     if (MEM_BU(0, PANEL_SLIDE_FRAME) < SLIDE_FRAMES) {
         slide_panels(rdram, ctx, list.holder);
     } else if (MEM_BU(0, NAMES_SHOWN) == 0) {
-        aero_draw_sprite(rdram, ctx, DRAW_TILE, list.holder, &k_points_heading);
+        draw_heading(rdram, ctx, DRAW_TILE, list.holder, &k_points_heading);
         draw_points(rdram, ctx, list.holder, PANEL_REST_X + 1, k_points_rest_column);
     } else {
-        aero_draw_sprite(rdram, ctx, DRAW_SPRITE, list.holder, &k_names_heading);
+        draw_heading(rdram, ctx, DRAW_SPRITE, list.holder, &k_names_heading);
         draw_names(rdram, ctx, list.holder, PANEL_REST_X - 1);
     }
     aero_guest_emit(rdram, list.holder, 0xED000020u, 0x004FC39Cu);

@@ -274,7 +274,7 @@ The units below are verified by `rom_differential_us_*` and
   full-screen fills.
 - **guest-utility** ([aero_utility.c](../src/aero_utility.c)): 13 functions;
   value easing, strings, bit lookup, and sorting.
-- **boot** ([aero_boot.c](../src/aero_boot.c)): 12 functions; boot options,
+- **boot** ([aero_boot.c](../src/aero_boot.c)): 13 functions; boot options,
   thread creation, cartridge reads, and the main message loop.
 - **rcp-tasks** ([aero_rcp_tasks.c](../src/aero_rcp_tasks.c)): 4 functions;
   scheduler task queues, task start, yield, and completion.
@@ -325,7 +325,7 @@ The units below are verified by `rom_differential_us_*` and
 - **title-screens** ([aero_title_screens.c](../src/aero_title_screens.c)): 11
   functions; boot logos, title screen, mode menu, and controller pak prompts.
 - **results-screen** ([aero_results_screen.c](../src/aero_results_screen.c)):
-  11 functions; results page layout, input, transitions, and scene exits.
+  12 functions; results page layout, input, transitions, and scene exits.
 - **results-panels** ([aero_results_panels.c](../src/aero_results_panels.c)):
   20 functions; results backdrops, race times, craft models, and place panels.
 - **results-table** ([aero_results_table.c](../src/aero_results_table.c)): 5
@@ -378,7 +378,7 @@ The units below are verified by `rom_differential_us_*` and
 - **hud-panels** ([aero_hud_panels.c](../src/aero_hud_panels.c)): 10 functions;
   race hud panels: clock, course markers, sprites, speed, rank, view selector
   and energy gauge.
-- **hud-text** ([aero_hud_text.c](../src/aero_hud_text.c)): 11 functions; text
+- **hud-text** ([aero_hud_text.c](../src/aero_hud_text.c)): 12 functions; text
   cursor state and drawing, pause menu, round results and championship points
   pages.
 - **scene-lifecycle**
@@ -445,6 +445,64 @@ The units below are verified by `rom_differential_us_*` and
   menu shown after a time trial.
 - **options-menu** ([aero_options_menu.c](../src/aero_options_menu.c)): 4
   functions; options menu and record formatting.
+- **aero-menu-tiles** ([aero_menu_tiles.c](../src/aero_menu_tiles.c)): 21
+  functions; menu fades, flashing colours, tile and sprite drawing, background
+  tiles and fill rectangles.
+- **aero-menu-setup** ([aero_menu_setup.c](../src/aero_menu_setup.c)): 12
+  functions; options menu, footer and border setup, menu pad input, record
+  reset and controller pak notices.
+- **aero-car-setup** ([aero_car_setup.c](../src/aero_car_setup.c)): 14
+  functions; car initialisation and reset, support and ground searches, angles,
+  rotation, model placement and speeds.
+- **aero-car-physics** ([aero_car_physics.c](../src/aero_car_physics.c)): 2
+  functions; car drag, thrust, boost heat, hover, steering and wall contact
+  forces.
+- **car-motion** ([aero_car_motion.c](../src/aero_car_motion.c)): 8 functions;
+  car lean and nose attitude, force and speed limits, grid placement, bearings,
+  control playback, and route planes.
+- **car-lighting** ([aero_car_lighting.c](../src/aero_car_lighting.c)): 14
+  functions; per-course car light colors and directions, special light
+  sections, and over-water marks.
+- **car-collision** ([aero_car_collision.c](../src/aero_car_collision.c)): 8
+  functions; sphere-triangle wall collision, impact levels, and section
+  boundary planes.
+- **early-disk-interrupt**
+  ([aero_early_disk_interrupt.c](../src/aero_early_disk_interrupt.c)): 0
+  functions; Disk drive interrupt, reset and cartridge event of the older SDK
+  in the Japanese ROM.
+- **stopwatch** ([aero_stopwatch.c](../src/aero_stopwatch.c)): 0 functions;
+  Unused time measurements left in the Japanese ROM.
+- **car-separation** ([aero_car_separation.c](../src/aero_car_separation.c)): 1
+  functions; car-to-car contact test, push direction, and impact grading.
+- **pak-access** ([aero_pak_access.c](../src/aero_pak_access.c)): 8 functions;
+  Controller Pak session setup, note listing, pak queries and repair, and the
+  rumble test.
+- **ghost-pak** ([aero_ghost_pak.c](../src/aero_ghost_pak.c)): 8 functions;
+  saved ghosts on the Controller Pak: note creation, headers, checksums,
+  saving, and loading.
+- **save-file** ([aero_save_file.c](../src/aero_save_file.c)): 10 functions;
+  EEPROM save format, default records, checksums, verification, and unlock
+  validation.
+- **pak-text** ([aero_pak_text.c](../src/aero_pak_text.c)): 7 functions;
+  Controller Pak font text, numbers, note names, and the stick pointer.
+- **pak-menu** ([aero_pak_menu.c](../src/aero_pak_menu.c)): 3 functions;
+  Controller Pak manager opened with start held: note list, deletion, and pak
+  repair.
+- **scheduler** ([aero_scheduler.c](../src/aero_scheduler.c)): 9 functions; RCP
+  scheduler creation, thread, clients, and retrace and completion events.
+- **championship-reset**
+  ([aero_championship_reset.c](../src/aero_championship_reset.c)): 1 functions;
+  championship progress reset.
+- **controller-setup**
+  ([aero_controller_setup.c](../src/aero_controller_setup.c)): 22 functions;
+  controller setup pages and their steering demonstration.
+- **ghost-select** ([aero_ghost_select.c](../src/aero_ghost_select.c)): 6
+  functions; ghost selection page state and input.
+- **ghost-select-drawing**
+  ([aero_ghost_select_drawing.c](../src/aero_ghost_select_drawing.c)): 13
+  functions; ghost selection page drawing.
+- **record-entry** ([aero_record_entry.c](../src/aero_record_entry.c)): 7
+  functions; record name entry page.
 
 These are behavioral source reconstructions, not byte-matched preservation.
 

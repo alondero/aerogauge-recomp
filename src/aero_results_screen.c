@@ -248,7 +248,7 @@ void aero_draw_player_result_page(uint8_t* rdram, recomp_context* ctx) {
     ctx->r29 = list.caller_stack;
 }
 
-static void draw_standings_page(uint8_t* rdram, recomp_context* ctx) {
+void aero_draw_standings_page(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x28 };
     static const ResultsPiece k_pieces[] = {
         PIECE(aero_draw_course_badge),
@@ -553,7 +553,7 @@ static void run_race_result(uint8_t* rdram, recomp_context* ctx, const gpr* list
         leave_on_accept(rdram);
     } else if (championship && page == PAGE_STANDINGS) {
         const gpr arguments[] = {lists[0], MEM_BU(0, RESULTS_FADED_IN), MEM_BU(0, RESULTS_ACTIVE)};
-        run_choice_page(rdram, ctx, draw_standings_page, arguments);
+        run_choice_page(rdram, ctx, aero_draw_standings_page, arguments);
         leave_on_accept(rdram);
     }
 }

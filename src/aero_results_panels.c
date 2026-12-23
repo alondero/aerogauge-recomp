@@ -195,9 +195,11 @@ static int is_below_cut(uint8_t* rdram, int row) {
 
 void aero_draw_row_rules(uint8_t* rdram, recomp_context* ctx) {
     enum { RULE_COLOR = 0x7171718C, RULE_ALPHA = 0x8C, TOP = 0x2E, HEIGHT = 5, RIGHT = 293 };
+    enum { SPILLED_S1 = -8 };
     static const AeroRegional k_pixels = RESULTS_ASSET(0x8035A000u);
     const gpr holder = ctx->r4;
     const int championship = (uint8_t)ctx->r5 != 0;
+    MEM_W(SPILLED_S1, ctx->r29) = (int32_t)ctx->r17;
     AeroDisplayList list = begin_drawing(rdram, holder);
     aero_begin_tinted_tile(&list, CLEAR_RENDER_MODE, k_textured_blend, RULE_COLOR);
     aero_gfx(&list, 0xBA000E02u, 0);

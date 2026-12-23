@@ -23,8 +23,8 @@ extern void osViSetSpecialFeatures_recomp(uint8_t* rdram, recomp_context* ctx);
 #define SCENE_CURRENT       AERO_GUEST(0x8013FF80u, 0x8013D000u)
 #define SCENE_REQUESTED     AERO_GUEST(0x8013FF84u, 0x8013D004u)
 #define HUD_STATE           AERO_GUEST(0x8019DDF0u, 0x8019ADF0u)
-#define CREDITS_FINISHED    AERO_GUEST(0x80092D40u, 0x80090CA0u)
-#define CREDITS_STATE       AERO_GUEST(0x8019F008u, 0x8019C008u)
+#define SAVE_CHECKED        AERO_GUEST(0x80092D40u, 0x80090CA0u)
+#define PAK_MENU_STATE      AERO_GUEST(0x8019F008u, 0x8019C008u)
 #define SCHEDULER           AERO_GUEST(0x801A8868u, 0x801A5888u)
 #define SCHEDULER_CLIENT    AERO_GUEST(0x801AAAF8u, 0x801A7B18u)
 #define SCHEDULER_QUEUE     AERO_GUEST(0x801AAAF0u, 0x801A7B10u)
@@ -124,12 +124,12 @@ static void clear_buffers(uint8_t* rdram, recomp_context* ctx, gpr frame) {
     AERO_CALL(0x8001EC78u, 0x8001F524u);
 }
 
-static void draw_credits(uint8_t* rdram, recomp_context* ctx) {
+static void run_pak_menu(uint8_t* rdram, recomp_context* ctx) {
     ctx->r4 = SCHEDULER;
     ctx->r5 = SCHEDULER_CLIENT;
     AERO_CALL(0x80064B8Cu, 0x800654F0u);
     ctx->r4 = DISPLAY_LIST_HOLDER;
-    ctx->r5 = CREDITS_STATE;
+    ctx->r5 = PAK_MENU_STATE;
     ctx->r6 = 0;
     AERO_CALL(0x80060C20u, 0x80061590u);
     ctx->r4 = SCHEDULER;
@@ -138,15 +138,15 @@ static void draw_credits(uint8_t* rdram, recomp_context* ctx) {
     AERO_CALL(0x80064B3Cu, 0x8006549Cu);
 }
 
-static void draw_final_scene(uint8_t* rdram, recomp_context* ctx) {
-    if (MEM_BU(0, CREDITS_FINISHED) != 0) {
+static void run_save_scene(uint8_t* rdram, recomp_context* ctx) {
+    if (MEM_BU(0, SAVE_CHECKED) != 0) {
         AERO_CALL(0x80062154u, 0x80062A98u);
         return;
     }
     ctx->r4 = DISPLAY_LIST_HOLDER;
     AERO_CALL(0x80061D00u, 0x80062640u);
     if (ctx->r2 == 0) {
-        MEM_B(0, CREDITS_FINISHED) = 1;
+        MEM_B(0, SAVE_CHECKED) = 1;
         MEM_W(0, SCENE_REQUESTED) = 0;
     }
 }
@@ -179,7 +179,7 @@ static void draw_scene(uint8_t* rdram, recomp_context* ctx, gpr frame) {
             break;
         case 7:
             clear_buffers(rdram, ctx, frame);
-            draw_credits(rdram, ctx);
+            run_pak_menu(rdram, ctx);
             break;
         case 8:
             clear_buffers(rdram, ctx, frame);
@@ -190,7 +190,7 @@ static void draw_scene(uint8_t* rdram, recomp_context* ctx, gpr frame) {
             break;
         case 9:
             clear_buffers(rdram, ctx, frame);
-            draw_final_scene(rdram, ctx);
+            run_save_scene(rdram, ctx);
             break;
         default:
             break;

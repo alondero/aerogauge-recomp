@@ -12,12 +12,7 @@ extern uint32_t aero_ws_get_output_aspect_bits(void);
 #define GUEST_ADDR(value) ((gpr)(int32_t)(value))
 #define INTRO_ADDR(us, jp) GUEST_ADDR(AERO_ADDR(us, jp))
 
-#define INTRO_CALLEE(us, jp) AERO_BRANCH(func_##us, jp_func_##jp)
-#define DECLARE_PAIR(us, jp) \
-    extern recomp_func_t func_##us; \
-    extern recomp_func_t jp_func_##jp
-
-DECLARE_PAIR(8001F998, 8002025C);
+extern recomp_func_t aero_draw_character;
 extern recomp_func_t aero_draw_championship_results;
 extern recomp_func_t aero_draw_course_markers;
 extern recomp_func_t aero_draw_no_controller;
@@ -191,7 +186,7 @@ static void draw_ticker_text(IntroDraw* draw, gpr text, float extra, int origin)
     for (unsigned ch; (ch = MEM_BU(0, text)) != 0; ++text) {
         int x = MEM_W(0, pen);
         MEM_W(0, holder) = (int32_t)glyph_list;
-        gpr glyph = call_guest(draw, INTRO_CALLEE(8001F998, 8002025C), holder,
+        gpr glyph = call_guest(draw, aero_draw_character, holder,
                                (gpr)x, MEM_W(4, pen), ch, font);
         if (!glyph) {
             continue;

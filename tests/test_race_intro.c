@@ -111,6 +111,7 @@ void aero_format_text(uint8_t* rdram, recomp_context* ctx) {
 ORIGINAL_BODY(aero_set_text_position, 8001F6B4, 8001FF64)
 ORIGINAL_BODY(aero_set_text_color, 8001F75C, 80020014)
 ORIGINAL_BODY(aero_draw_text, 8001F790, 80020048)
+ORIGINAL_BODY(aero_draw_character, 8001F998, 8002025C)
 
 extern recomp_func_t func_8000D670;
 void aero_find_safe_position(uint8_t* rdram, recomp_context* ctx) {

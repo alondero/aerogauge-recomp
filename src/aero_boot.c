@@ -18,6 +18,10 @@
 #define IDLE_ENTRY          AERO_ADDR(0x80065454u, 0x80065E14u)
 #define MAIN_ENTRY          AERO_ADDR(0x800657B0u, 0x80066270u)
 
+#define BOOT_ENTRY          AERO_ADDR(0x800653F0u, 0x80065DB0u)
+
+#define ZEROED_MEMORY       AERO_GUEST(0x800C7CD0u, 0x800C4DC0u)
+#define BOOT_STACK_TOP      AERO_GUEST(0x801A2090u, 0x8019F090u)
 #define IDLE_THREAD         AERO_GUEST(0x801A2090u, 0x8019F090u)
 #define IDLE_STACK_TOP      AERO_GUEST(0x801A4240u, 0x801A1240u)
 #define PI_COMMANDS         AERO_GUEST(0x801A4240u, 0x801A1260u)
@@ -96,6 +100,18 @@ void aero_parse_boot_options(uint8_t* rdram, recomp_context* ctx) {
             default: break;
         }
     }
+}
+
+void aero_start_program(uint8_t* rdram, recomp_context* ctx) {
+    enum { DOUBLE_WORD = 8 };
+    const uint32_t size = AERO_ADDR(0xE81A0u, 0xE8050u);
+    for (uint32_t offset = 0; offset < size; offset += DOUBLE_WORD) {
+        const gpr words = ADD32(ZEROED_MEMORY, offset);
+        MEM_W(0, words) = 0;
+        MEM_W(4, words) = 0;
+    }
+    ctx->r29 = BOOT_STACK_TOP;
+    LOOKUP_FUNC(BOOT_ENTRY)(rdram, ctx);
 }
 
 void aero_boot(uint8_t* rdram, recomp_context* ctx) {

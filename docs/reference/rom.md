@@ -12,7 +12,7 @@ the [README](../../README.md).
 | File name used by the build inputs | AeroGauge (USA).z64 |
 | Size | 8 MiB |
 | XXH3-64 | 89ea0690f3e22201 |
-| CPU entrypoint | 0x80000400 |
+| CPU entrypoint | 0x80000400 (aero_start_program) |
 | CPU text input range | ROM 0x1000 through 0x7C9FF, end exclusive at 0x7CA00; RSP microcode follows |
 | Symbol and recompiler inputs | aerogauge.syms.toml and aerogauge.us.toml |
 

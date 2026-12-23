@@ -17,7 +17,8 @@ pending = ["func_8006B440", "func_8006F040", "func_8006CDE0", "func_8006EC1C", "
            "func_8006D0F0", "func_8006D2D0", "func_8006D5C0", "func_8006D820"]
 if japanese:
     pending = ["jp_func_8006C310", "jp_func_8006F650", "jp_func_8006F060",
-               "jp_func_8006F2E0", "jp_func_8006E0A0"]
+               "jp_func_8006F2E0", "jp_func_8006E0A0", "jp_func_8006C194", "jp_func_8006DF70",
+               "jp_func_8006E250", "jp_func_8006BF90", "jp_func_8006E500"]
 seen = set()
 natives = {"aero_pak_read", "aero_pak_write", "aero_pak_status", "osCreateMesgQueue_recomp",
            "osRecvMesg_recomp", "osSendMesg_recomp", "osGetCount_recomp"}

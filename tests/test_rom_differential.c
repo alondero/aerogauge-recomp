@@ -25,8 +25,10 @@ enum {
     STACK_END = STACK_TOP + 0x100,
     MAX_MUTATIONS = 48, MAX_PROBES = 32, MAX_CORPUS = 512, MAX_UNFINISHED = 64, MAX_OWN_TOUCHES = 96, MAX_COMPARES = 32, FEATURE_COUNT = 1 << 17, MAX_RUN_FEATURES = 4096, MAX_EVENTS = 256,
     EXTENSION = 8, LAST_EXTENSION = 64,
-    MAX_TOUCHED = 1 << 18, MAP_SIZE = 1 << 16, EDGE_BUDGET = 150000, MAX_BLOCKS = 4096,
+    MAX_TOUCHED = 1 << 18, MAP_SIZE = 1 << 16, EDGE_BUDGET = 150000, STARTUP_EDGE_BUDGET = 500000, MAX_BLOCKS = 4096,
 };
+
+#define PROGRAM_START 0x80000400u
 
 typedef struct { uint32_t address, size, value; } Mutation;
 typedef struct { uint32_t word, old, size; } Touch;
@@ -732,13 +734,14 @@ static int run_function(unsigned long iterations, int list) {
     recomp_context rom_ctx, native_ctx;
     unsigned completed = 0, trapped = 0, exhausted = 0, edges = 0, calls = 0, overlapped = 0;
     random_state = subject->address;
+    const long edge_budget = subject->address == PROGRAM_START ? STARTUP_EDGE_BUDGET : EDGE_BUDGET;
     unsigned long iteration = 0;
     for (; iteration < iterations || (iteration < iterations * EXTENSION && reached_count < subject->block_count) ||
            (iteration < iterations * LAST_EXTENSION && (completed < iterations / 20 || blocks_never_matched() > 0));
          ++iteration) {
         if (iteration % iterations == 0) forget_inputs();
         make_candidate(iteration);
-        const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, EDGE_BUDGET);
+        const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, edge_budget);
         const uint32_t rom_generation = differential_generation;
         const int aliased = mixed_sizes || candidate.related;
         rom_touch_count = touch_count;
@@ -767,7 +770,7 @@ static int run_function(unsigned long iterations, int list) {
         note_run_blocks(rom_generation);
         rom_event_count = event_count;
         memcpy(rom_events, events, event_count * sizeof(events[0]));
-        const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, EDGE_BUDGET * 8ll);
+        const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, edge_budget * 8ll);
         for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
         unsigned errors = 0;
         quiet = aliased;

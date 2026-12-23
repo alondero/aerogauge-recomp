@@ -36,7 +36,7 @@ def reference_inputs(config, symbols, root, sources):
                    f'functions = [\n{functions}]\n')
     source = config["input"]
     config_text = (
-        f'[input]\nentrypoint = 0x{source["entrypoint"]:08X}\n'
+        '[input]\n'
         f'output_func_path = {json.dumps(sources.as_posix())}\n'
         f'symbols_file_path = {json.dumps((sources.parent / "reference.syms.toml").as_posix())}\n'
         f'rom_file_path = {json.dumps((root / source["rom_file_path"]).as_posix())}\n\n'

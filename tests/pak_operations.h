@@ -4,7 +4,7 @@
 #include "recomp.h"
 
 typedef struct {
-    recomp_func_t *open, *create, *find, *transfer, *remove, *count, *free_bytes, *describe, *refresh;
+    recomp_func_t *open, *create, *find, *transfer, *remove, *count, *free_bytes, *describe, *refresh, *mount;
 } PakOperations;
 
 extern const PakOperations rom_pak_operations;

@@ -298,7 +298,7 @@ path and a case name to run one function:
 ./build/test_rom_equivalence_us "AeroGauge (USA).z64" aero_update_car
 ~~~
 
-`rom_differential_us_0` to `_11` and `rom_differential_jp_0` to `_11` run 889 functions recovered
+`rom_differential_us_0` to `_11` and `rom_differential_jp_0` to `_11` run 1066 functions recovered
 without hand-written cases. `tests/generate_rom_differential.py` derives every
 argument and result register from the original call graph and translates all
 original bodies with tracked memory. The runner mutates arguments and the memory
@@ -430,7 +430,8 @@ The current CMake file registers these tests:
 | controller_db_sdl | Host | Real SDL2 virtual joystick; checks startup mapping load, `platform:` tag requirement, and override precedence |
 | dev_warp_chord | Host | No ROM or SDL; the developer warp chord requires both modifiers, selects one track per press, and re-arms after a release |
 | controller_pak_rom_filesystem | ROM-backed | Generated functions and the accepted ROM |
-| controller_pak_equivalence_us | ROM-backed | Recovered Controller Pak file code and the original ROM bodies run the same random sequences on a simulated pak with one to three banks, damaged blocks and failed transfers; results, transfers, pak contents and guest memory must match |
+| controller_pak_equivalence_us, controller_pak_equivalence_jp | ROM-backed | Recovered Controller Pak file code and the original ROM bodies run the same random sequences on a simulated pak with one to three banks, damaged blocks and failed transfers; results, transfers, pak contents and guest memory must match |
+| car_scenes_us, car_scenes_jp | ROM-backed | Recovered car attitude, collision, section and lighting code and the original ROM bodies run on 20,000 generated cars, walls and course sections; memory and results must match, and every reachable collision block must run |
 | scene_scissor | ROM-backed | Recovered scene viewport builder compared with the original ROM body |
 | rom_differential_us_0..11 / rom_differential_jp_0..11 | ROM-backed | Recovered functions compared with the original ROM bodies on coverage-guided inputs; needs the matching ROM and is not built on Windows |
 | rom_equivalence_us / rom_equivalence_jp | ROM-backed | Recovered scene, HUD, message, input, car, standings, scheduler, render-node, course and frame functions compared with the original ROM bodies; needs the matching ROM |

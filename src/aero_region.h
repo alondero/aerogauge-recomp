@@ -12,6 +12,7 @@ extern int aero_japan;
 #define AERO_IS_JP (aero_japan != 0)
 #define AERO_BRANCH(us, jp) (AERO_IS_JP ? (jp) : (us))
 #else
+#define aero_japan 0
 #define AERO_IS_JP (0)
 #define AERO_BRANCH(us, jp) (us)
 #endif

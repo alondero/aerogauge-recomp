@@ -46,6 +46,9 @@
 #define STANDING_FORMAT AERO_GUEST(0x80096E74u, 0x80094754u)
 
 #define DRAW_CHARACTER    AERO_ADDR(0x8001F998u, 0x8002025Cu)
+#define FIND_CHARACTER    AERO_ADDR(0x8006CD94u, 0x8006DE94u)
+#define SINGLE_BIT_INDEX  AERO_ADDR(0x80025840u, 0x80026470u)
+#define TEXTURE_FORMATS   AERO_GUEST(0x8008C914u, 0x8008C4B4u)
 #define CHAMPIONSHIP_RANK AERO_ADDR(0x8000FB10u, 0x8000FFE0u)
 #define CHAMPIONSHIP_SUM  AERO_ADDR(0x8000FB90u, 0x80010080u)
 
@@ -99,6 +102,124 @@ static void advance_text(uint8_t* rdram, gpr glyph) {
     enum { GLYPH_WIDTH = 8 };
     const int32_t advance = MEM_W(0, TEXT_ADVANCE);
     MEM_W(0, TEXT_X) = (int32_t)ADD32(MEM_W(0, TEXT_X), advance < 0 ? MEM_H(GLYPH_WIDTH, glyph) : advance);
+}
+
+typedef struct {
+    int32_t left, top, width, height;
+    uint32_t texture_width;
+    uint32_t format, texel_size;
+    float bytes_per_texel;
+    uint32_t sampling;
+    gpr pixels;
+} CharacterTile;
+
+static uint32_t size_mask(uint8_t* rdram, recomp_context* ctx, uint8_t addressing, int32_t size) {
+    enum { CLAMPED = 2 };
+    if (addressing == CLAMPED) return 0;
+    ctx->r4 = size;
+    LOOKUP_FUNC(SINGLE_BIT_INDEX)(rdram, ctx);
+    return ctx->r2 & 0xF;
+}
+
+static CharacterTile load_character_tile(uint8_t* rdram, recomp_context* ctx, gpr glyph) {
+    enum { GLYPH_LEFT = 0x04, GLYPH_TOP = 0x06, GLYPH_WIDTH = 0x08, GLYPH_HEIGHT = 0x0A };
+    enum { TEXTURE_FORMAT = 0x04, TEXTURE_WIDTH = 0x08, TEXTURE_CLAMP_X = 0x14, TEXTURE_CLAMP_Y = 0x15 };
+    enum { FORMAT_RECORD = 12, FORMAT_KIND = 0x04, FORMAT_TEXEL_SIZE = 0x08 };
+    const gpr texture = MEM_W(0, glyph);
+    const uint32_t format_index = MEM_W(TEXTURE_FORMAT, texture);
+    const gpr format = ADD32(TEXTURE_FORMATS, format_index * FORMAT_RECORD);
+    const uint8_t clamp_x = MEM_BU(TEXTURE_CLAMP_X, texture);
+    const uint8_t clamp_y = MEM_BU(TEXTURE_CLAMP_Y, texture);
+    CharacterTile tile = {
+        .left = MEM_H(GLYPH_LEFT, glyph),
+        .top = MEM_H(GLYPH_TOP, glyph),
+        .width = MEM_H(GLYPH_WIDTH, glyph),
+        .height = MEM_H(GLYPH_HEIGHT, glyph),
+        .texture_width = MEM_HU(TEXTURE_WIDTH, texture),
+        .format = (MEM_W(FORMAT_KIND, format) & 7) << 21,
+        .texel_size = (MEM_W(FORMAT_TEXEL_SIZE, format) & 3) << 19,
+        .bytes_per_texel = aero_guest_load_f32(rdram, format, 0),
+    };
+    const uint32_t mask_x = size_mask(rdram, ctx, clamp_x, tile.width);
+    const uint32_t mask_y = size_mask(rdram, ctx, clamp_y, tile.height);
+    tile.sampling = (clamp_y & 3) << 18 | mask_y << 14 | (clamp_x & 3) << 8 | mask_x << 4;
+    return tile;
+}
+
+static uint32_t tile_line(int32_t bytes) { return ((uint32_t)((bytes + 7) >> 3) & 0x1FF) << 9; }
+
+static uint32_t character_tile(const CharacterTile* tile) {
+    return 0xF5000000u | tile->format | tile->texel_size |
+           tile_line(aero_float_to_integer((float)tile->width * tile->bytes_per_texel));
+}
+
+static uint32_t tile_corner(int32_t horizontal_quarters, int32_t y) {
+    return ((uint32_t)horizontal_quarters & 0xFFF) << 12 | ((uint32_t)y * 4 & 0xFFF);
+}
+
+static void upload_character(AeroDisplayList* list, uint8_t* rdram, gpr glyph, const CharacterTile* tile,
+                             int half_byte_texels) {
+    enum { SET_IMAGE = 0xFD000000, SET_TILE = 0xF5000000, SET_SIZE_BYTE = 1 << 19 };
+    enum { LOAD_TILE = 0x07000000, LOAD_SYNC = 0xE6000000, LOAD_RECTANGLE = 0xF4000000 };
+    const uint32_t texel_size = half_byte_texels ? SET_SIZE_BYTE : tile->texel_size;
+    const uint32_t width = half_byte_texels ? tile->texture_width >> 1 : tile->texture_width;
+    const int32_t quarters = half_byte_texels ? 2 : 4;
+    const uint32_t descriptor =
+        half_byte_texels ? SET_TILE | tile->format | SET_SIZE_BYTE | tile_line(tile->width >> 1) : character_tile(tile);
+    aero_gfx(list, SET_IMAGE | tile->format | texel_size | ((width - 1) & 0xFFF), MEM_W(0, MEM_W(0, glyph)));
+    aero_gfx(list, descriptor, LOAD_TILE | tile->sampling);
+    aero_gfx(list, LOAD_SYNC, 0);
+    aero_gfx(list, LOAD_RECTANGLE | tile_corner(tile->left * quarters, tile->top),
+             LOAD_TILE | tile_corner((tile->left + tile->width - 1) * quarters, tile->top + tile->height - 1));
+}
+
+static void upload_supported_character(AeroDisplayList* list, uint8_t* rdram, gpr glyph, const CharacterTile* tile,
+                                       uint32_t format_index) {
+    enum { FORMAT_COUNT = 10, HALF_BYTE_FORMATS = 1 << 4 | 1 << 7 | 1 << 9 };
+    if (format_index < FORMAT_COUNT) {
+        upload_character(list, rdram, glyph, tile, HALF_BYTE_FORMATS >> format_index & 1);
+    }
+}
+
+static uint32_t text_step(uint8_t* rdram) {
+    const double texels = 1024.0;
+    const uint32_t horizontal = aero_double_to_u32(aero_guest_load_f64(rdram, TEXT_STEP_X, 0) * texels);
+    const uint32_t vertical = aero_double_to_u32(aero_guest_load_f64(rdram, TEXT_STEP_Y, 0) * texels);
+    return horizontal << 16 | (vertical & 0xFFFF);
+}
+
+void aero_draw_character(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0xE0, FONT_ARGUMENT = 0x10, FONT_LOOKUP = 0x00, FONT_GLYPHS = 0x04, GLYPH_SIZE = 12 };
+    enum { SET_TILE_SIZE = 0xF2000000, SET_COLOR = 0xFA000000 };
+    const gpr holder = ctx->r4;
+    const int32_t x = (int32_t)ctx->r5;
+    const int32_t y = (int32_t)ctx->r6;
+    const gpr font = MEM_W(FONT_ARGUMENT, ctx->r29);
+    AeroDisplayList list = {rdram, MEM_W(0, holder)};
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    ctx->r4 = MEM_W(FONT_LOOKUP, font);
+    ctx->r5 = ctx->r7 & 0xFF;
+    LOOKUP_FUNC(FIND_CHARACTER)(rdram, ctx);
+    if (ctx->r2 != 0) {
+        const uint32_t index = (uint32_t)ctx->r2 - (uint32_t)MEM_W(FONT_LOOKUP, font);
+        const gpr glyph = ADD32(MEM_W(FONT_GLYPHS, font), index * GLYPH_SIZE);
+        const uint32_t format_index = MEM_W(4, MEM_W(0, glyph));
+        const CharacterTile tile = load_character_tile(rdram, ctx, glyph);
+        aero_gfx(&list, SET_COLOR, aero_rgba(MEM_BU(0, TEXT_COLOR), MEM_BU(4, TEXT_COLOR), MEM_BU(8, TEXT_COLOR),
+                                             MEM_BU(12, TEXT_COLOR)));
+        upload_supported_character(&list, rdram, glyph, &tile, format_index);
+        aero_gfx_pipe_sync(&list);
+        aero_gfx(&list, character_tile(&tile), tile.sampling);
+        aero_gfx(&list, SET_TILE_SIZE | aero_rectangle_corner(tile.left, tile.top),
+                 aero_rectangle_corner(tile.left + tile.width - 1, tile.top + tile.height - 1));
+        aero_gfx_texture_rectangle(&list, x, y, (int32_t)((uint32_t)x + (uint32_t)tile.width),
+                                   (int32_t)((uint32_t)y + (uint32_t)tile.height),
+                                   (uint32_t)tile.left << 21 | ((uint32_t)tile.top << 5 & 0xFFFF), text_step(rdram));
+        aero_gfx_pipe_sync(&list);
+        MEM_W(0, holder) = (int32_t)list.cursor;
+        ctx->r2 = glyph;
+    }
+    ctx->r29 = caller_stack;
 }
 
 void aero_draw_text(uint8_t* rdram, recomp_context* ctx) {

@@ -47,7 +47,7 @@ typedef struct {
     uint32_t result;
 } World;
 
-typedef enum { OPEN, CREATE, FIND, READ, WRITE, REMOVE, COUNT, FREE, DESCRIBE, REFRESH, CORRUPT, OPERATIONS } Operation;
+typedef enum { OPEN, CREATE, FIND, READ, WRITE, REMOVE, COUNT, FREE, DESCRIBE, REFRESH, MOUNT, CORRUPT, OPERATIONS } Operation;
 
 typedef struct {
     Operation kind;
@@ -223,11 +223,12 @@ static void run_step(const PakOperations* operations, const Step* step) {
     for (int i = 0; i < 4; ++i) MEM_B(WORK_EXTENSION + i, WORK) = step->extension[i];
     const gpr result = WORK + WORK_RESULT;
     switch (step->kind) {
+        case MOUNT:
         case OPEN:
             ctx.r4 = QUEUE;
             ctx.r5 = WORK;
             ctx.r6 = PAK_CHANNEL_NUMBER;
-            call(operations->open, &ctx);
+            call(step->kind == MOUNT ? operations->mount : operations->open, &ctx);
             break;
         case CREATE:
             put_arguments(&ctx, step, result, step->bytes);
@@ -307,6 +308,7 @@ int main(int argc, char** argv) {
         begin_scenario(seed);
         for (int number = 0; number < OPERATIONS_PER_SCENARIO; ++number) {
             Step step = draw_step(number);
+            if (step.kind == MOUNT && native_pak_operations.mount == NULL) step.kind = OPEN;
             if (step.kind == DESCRIBE && has_circular_links()) step.kind = OPEN;
             const PakOperations* sides[] = {&rom_pak_operations, &native_pak_operations};
             for (int i = 0; i < 2; ++i) {

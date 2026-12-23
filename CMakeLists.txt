@@ -118,7 +118,6 @@ set(AERO_HAS_JAPAN 0)
 if(JP_FUNC_SOURCES)
     set(AERO_HAS_JAPAN 1)
     add_library(RecompiledFuncsJP STATIC ${JP_FUNC_SOURCES})
-    target_compile_definitions(RecompiledFuncsJP PRIVATE recomp_entrypoint=recomp_entrypoint_jp)
     target_compile_options(RecompiledFuncsJP PRIVATE
         -fno-strict-aliasing -ggdb
         -fpatchable-function-entry=16 -falign-functions=16
@@ -201,7 +200,28 @@ set(AERO_DIFFERENTIAL_SOURCES
     src/aero_ghost_save.c
     src/aero_ghost_save_drawing.c
     src/aero_trial_menu.c
-    src/aero_options_menu.c)
+    src/aero_options_menu.c
+    src/aero_menu_tiles.c
+    src/aero_menu_setup.c
+    src/aero_car_setup.c
+    src/aero_car_physics.c
+    src/aero_car_motion.c
+    src/aero_car_lighting.c
+    src/aero_car_collision.c
+    src/aero_early_disk_interrupt.c
+    src/aero_stopwatch.c
+    src/aero_car_separation.c
+    src/aero_pak_access.c
+    src/aero_ghost_pak.c
+    src/aero_save_file.c
+    src/aero_pak_text.c
+    src/aero_pak_menu.c
+    src/aero_scheduler.c
+    src/aero_championship_reset.c
+    src/aero_controller_setup.c
+    src/aero_ghost_select.c
+    src/aero_ghost_select_drawing.c
+    src/aero_record_entry.c)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set(AERO_SOURCES
@@ -535,6 +555,18 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             target_compile_options(rom_differential_bodies_${region} PRIVATE -fsanitize-coverage=trace-cmp)
             target_link_libraries(${target} PRIVATE rom_differential_bodies_${region}
                 rom_differential_sources_${region} m)
+            add_executable(test_car_scenes_${region} tests/test_car_scenes.c ${directory}/table.c)
+            target_include_directories(test_car_scenes_${region} PRIVATE src tests ${N64MR}/N64Recomp/include)
+            target_compile_definitions(test_car_scenes_${region} PRIVATE AERO_JAPAN_SUPPORT)
+            target_compile_options(test_car_scenes_${region} PRIVATE -fno-strict-aliasing)
+            if(region STREQUAL "jp")
+                target_compile_definitions(test_car_scenes_${region} PRIVATE TEST_JP_ROM)
+            endif()
+            target_link_libraries(test_car_scenes_${region} PRIVATE rom_differential_bodies_${region}
+                rom_differential_sources_${region} m)
+            aero_add_rom_test(car_scenes_${region}
+                COMMAND test_car_scenes_${region} ${ROM_FILE_${region}})
+            set_tests_properties(car_scenes_${region} PROPERTIES TIMEOUT 120)
             foreach(shard RANGE 11)
                 aero_add_rom_test(rom_differential_${region}_${shard}
                     COMMAND ${target} ${ROM_FILE_${region}} ${shard}/12)
@@ -642,17 +674,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 continue()
             endif()
             set(input_funcs "${CMAKE_CURRENT_BINARY_DIR}/multiplayer_input_${region}_funcs.c")
-            if(region STREQUAL "jp")
-                set(input_source "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncsJP")
-                set(input_dependencies ${JP_FUNC_SOURCES})
-            else()
-                set(input_source "${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs")
-                set(input_dependencies ${FUNC_C_SOURCES})
-            endif()
             add_custom_command(OUTPUT ${input_funcs}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_multiplayer_input_test.py
-                        ${input_source} ${input_funcs} ${region}
-                DEPENDS tests/extract_multiplayer_input_test.py ${input_dependencies}
+                        ${ROM_REFERENCE_${region}} ${input_funcs} ${region}
+                DEPENDS tests/extract_multiplayer_input_test.py rom_reference_${region}
+                        ${ROM_REFERENCE_${region}}/../stamp
                 VERBATIM)
             add_executable(test_multiplayer_rom_input_${region} tests/test_multiplayer_rom_input.c ${input_funcs})
             target_include_directories(test_multiplayer_rom_input_${region} PRIVATE src ${N64MR}/N64Recomp/include)
@@ -719,6 +745,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             aero_add_rom_test(controller_pak_rom_filesystem_jp COMMAND test_pfs_rom_jp
                      "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (Japan) (Rev A).z64")
             set_tests_properties(controller_pak_rom_filesystem_jp PROPERTIES TIMEOUT 30)
+            add_executable(test_pak_files_jp tests/test_pak_files.c tests/test_pak_bindings.c src/aero_pak_files.c
+                ${JP_PFS_TEST_FUNCS})
+            target_compile_definitions(test_pak_files_jp PRIVATE AERO_JAPAN_SUPPORT TEST_JP_ROM)
+            target_include_directories(test_pak_files_jp PRIVATE src tests ${N64MR}/N64Recomp/include)
+            target_compile_options(test_pak_files_jp PRIVATE -fno-strict-aliasing)
+            aero_add_rom_test(controller_pak_equivalence_jp COMMAND test_pak_files_jp)
+            set_tests_properties(controller_pak_equivalence_jp PROPERTIES TIMEOUT 60)
         endif()
         foreach(region IN ITEMS us jp)
             if(region STREQUAL "jp")

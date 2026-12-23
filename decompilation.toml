@@ -9361,3 +9361,1773 @@ source = "src/aero_options_menu.c"
 documentation = "docs/reference/rom.md"
 verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
 notes = "USA entry: 0x80051F2C; Japan Rev A entry: 0x80053258"
+
+[[replacement]]
+symbol = "aero_start_program"
+label = "Start program"
+unit = "boot"
+status = "behavioral"
+source = "src/aero_boot.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80000400; Japan Rev A entry: 0x80000400"
+
+[[replacement]]
+symbol = "aero_draw_character"
+label = "Draw character"
+unit = "hud-text"
+status = "behavioral"
+source = "src/aero_hud_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8001F998; Japan Rev A entry: 0x8002025C"
+
+[[replacement]]
+symbol = "aero_fade_color"
+label = "Fade color"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80052E60; Japan Rev A entry: 0x80054190"
+
+[[replacement]]
+symbol = "aero_flash_color"
+label = "Flash color"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80052F84; Japan Rev A entry: 0x800542C8"
+
+[[replacement]]
+symbol = "aero_raise_alpha"
+label = "Raise alpha"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80053238; Japan Rev A entry: 0x800545C0"
+
+[[replacement]]
+symbol = "aero_blink_rect"
+label = "Blink rect"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80053318; Japan Rev A entry: 0x800546B4"
+
+[[replacement]]
+symbol = "aero_draw_background"
+label = "Draw background"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80053394; Japan Rev A entry: 0x80054730"
+
+[[replacement]]
+symbol = "aero_draw_blended_background"
+label = "Draw blended background"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80053788; Japan Rev A entry: 0x80054B5C"
+
+[[replacement]]
+symbol = "aero_draw_background_tile"
+label = "Draw background tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80053B7C; Japan Rev A entry: 0x80054F88"
+
+[[replacement]]
+symbol = "aero_draw_menu_sprite"
+label = "Draw menu sprite"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80053E7C; Japan Rev A entry: 0x800552B4"
+
+[[replacement]]
+symbol = "aero_draw_blended_sprite"
+label = "Draw blended sprite"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80054290; Japan Rev A entry: 0x800556FC"
+
+[[replacement]]
+symbol = "aero_draw_tinted_sprite"
+label = "Draw tinted sprite"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800546A4; absent from Japan Rev A"
+
+[[replacement]]
+symbol = "aero_draw_palette_tile"
+label = "Draw palette tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80054AB8; Japan Rev A entry: 0x80055B44"
+
+[[replacement]]
+symbol = "aero_draw_blended_tile"
+label = "Draw blended tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80054DC8; absent from Japan Rev A"
+
+[[replacement]]
+symbol = "aero_draw_intensity_alpha_tile"
+label = "Draw intensity alpha tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800550D8; Japan Rev A entry: 0x80055E78"
+
+[[replacement]]
+symbol = "aero_draw_intensity_tile"
+label = "Draw intensity tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80055338; absent from Japan Rev A"
+
+[[replacement]]
+symbol = "aero_begin_palette_tile"
+label = "Begin palette tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800555B4; Japan Rev A entry: 0x800560E0"
+
+[[replacement]]
+symbol = "aero_begin_blended_palette_tile"
+label = "Begin blended palette tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80055674; Japan Rev A entry: 0x800561A0"
+
+[[replacement]]
+symbol = "aero_begin_tinted_palette_tile"
+label = "Begin tinted palette tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80055734; absent from Japan Rev A"
+
+[[replacement]]
+symbol = "aero_begin_solid_intensity_tile"
+label = "Begin solid intensity tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800557F4; Japan Rev A entry: 0x80056260"
+
+[[replacement]]
+symbol = "aero_begin_blended_intensity_tile"
+label = "Begin blended intensity tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800558FC; Japan Rev A entry: 0x80056368"
+
+[[replacement]]
+symbol = "aero_fill_rect"
+label = "Fill rect"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80055A04; Japan Rev A entry: 0x80056470"
+
+[[replacement]]
+symbol = "aero_begin_black_intensity_tile"
+label = "Begin black intensity tile"
+unit = "aero-menu-tiles"
+status = "behavioral"
+source = "src/aero_menu_tiles.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057844; Japan Rev A entry: 0x80057A10"
+
+[[replacement]]
+symbol = "aero_read_reset_confirmation"
+label = "Read reset confirmation"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80052294; Japan Rev A entry: 0x800535CC"
+
+[[replacement]]
+symbol = "aero_set_up_options_menu"
+label = "Set up options menu"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800525A4; Japan Rev A entry: 0x800538D8"
+
+[[replacement]]
+symbol = "aero_place_option_sprites"
+label = "Place option sprites"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80052A58; Japan Rev A entry: 0x80053D84"
+
+[[replacement]]
+symbol = "aero_is_any_button"
+label = "Is any button"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80055B14; Japan Rev A entry: 0x80056580"
+
+[[replacement]]
+symbol = "aero_draw_reset_notice"
+label = "Draw reset notice"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80055B80; Japan Rev A entry: 0x800565EC"
+
+[[replacement]]
+symbol = "aero_draw_pak_notice"
+label = "Draw pak notice"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80055DE8; Japan Rev A entry: 0x80056900"
+
+[[replacement]]
+symbol = "aero_draw_pak_error"
+label = "Draw pak error"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800564B0; Japan Rev A entry: 0x80056C2C"
+
+[[replacement]]
+symbol = "aero_draw_pak_prompt"
+label = "Draw pak prompt"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800569BC; absent from Japan Rev A"
+
+[[replacement]]
+symbol = "aero_set_up_menu_footer"
+label = "Set up menu footer"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057200; Japan Rev A entry: 0x800573C0"
+
+[[replacement]]
+symbol = "aero_set_up_menu_border"
+label = "Set up menu border"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057308; Japan Rev A entry: 0x800574C8"
+
+[[replacement]]
+symbol = "aero_read_menu_pads"
+label = "Read menu pads"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057930; Japan Rev A entry: 0x80057B00"
+
+[[replacement]]
+symbol = "aero_keep_menu_direction"
+label = "Keep menu direction"
+unit = "aero-menu-setup"
+status = "behavioral"
+source = "src/aero_menu_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057AA0; Japan Rev A entry: 0x80057C70"
+
+[[replacement]]
+symbol = "aero_initialize_car"
+label = "Initialize car"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057B10; Japan Rev A entry: 0x80057CE0"
+
+[[replacement]]
+symbol = "aero_initialize_car_nodes"
+label = "Initialize car nodes"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057D94; Japan Rev A entry: 0x80057F70"
+
+[[replacement]]
+symbol = "aero_reset_car_orientation"
+label = "Reset car orientation"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057F78; Japan Rev A entry: 0x8005816C"
+
+[[replacement]]
+symbol = "aero_reset_car_state"
+label = "Reset car state"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80057FF8; Japan Rev A entry: 0x800581EC"
+
+[[replacement]]
+symbol = "aero_find_support_plane"
+label = "Find support plane"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80058CDC; Japan Rev A entry: 0x80058F38"
+
+[[replacement]]
+symbol = "aero_measure_car_angles"
+label = "Measure car angles"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80059250; Japan Rev A entry: 0x800594F8"
+
+[[replacement]]
+symbol = "aero_find_ground_below"
+label = "Find ground below"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80059878; Japan Rev A entry: 0x80059B64"
+
+[[replacement]]
+symbol = "aero_update_surface_axes"
+label = "Update surface axes"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80059CA0; Japan Rev A entry: 0x80059FDC"
+
+[[replacement]]
+symbol = "aero_place_car_model"
+label = "Place car model"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80059DB0; Japan Rev A entry: 0x8005A0F0"
+
+[[replacement]]
+symbol = "aero_rotate_car"
+label = "Rotate car"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80059ED8; Japan Rev A entry: 0x8005A230"
+
+[[replacement]]
+symbol = "aero_advance_car_waypoint"
+label = "Advance car waypoint"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005A6FC; Japan Rev A entry: 0x8005AAA0"
+
+[[replacement]]
+symbol = "aero_measure_car_speed"
+label = "Measure car speed"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005A878; Japan Rev A entry: 0x8005AC1C"
+
+[[replacement]]
+symbol = "aero_place_bounding_sphere"
+label = "Place bounding sphere"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005A92C; Japan Rev A entry: 0x8005ACDC"
+
+[[replacement]]
+symbol = "aero_set_brake_drag_limit"
+label = "Set brake drag limit"
+unit = "aero-car-setup"
+status = "behavioral"
+source = "src/aero_car_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005A964; Japan Rev A entry: 0x8005AD14"
+
+[[replacement]]
+symbol = "aero_update_car_drag"
+label = "Update car drag"
+unit = "aero-car-physics"
+status = "behavioral"
+source = "src/aero_car_physics.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005A980; Japan Rev A entry: 0x8005AD34"
+
+[[replacement]]
+symbol = "aero_apply_car_forces"
+label = "Apply car forces"
+unit = "aero-car-physics"
+status = "behavioral"
+source = "src/aero_car_physics.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005ABE4; Japan Rev A entry: 0x8005AFCC"
+
+[[replacement]]
+symbol = "aero_draw_standings_page"
+label = "Draw standings page"
+unit = "results-screen"
+status = "behavioral"
+source = "src/aero_results_screen.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800285B0; Japan Rev A entry: 0x80028E34"
+
+[[replacement]]
+symbol = "aero_step_car_attitude"
+label = "Step car attitude"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005BDA0; Japan Rev A entry: 0x8005C2B8"
+
+[[replacement]]
+symbol = "aero_integrate_car_motion"
+label = "Integrate car motion"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005C1A0; Japan Rev A entry: 0x8005C6DC"
+
+[[replacement]]
+symbol = "aero_place_car_on_grid"
+label = "Place car on grid"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005C354; Japan Rev A entry: 0x8005C8B0"
+
+[[replacement]]
+symbol = "aero_extract_axes"
+label = "Extract axes"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005C410; Japan Rev A entry: 0x8005C988"
+
+[[replacement]]
+symbol = "aero_find_bearing"
+label = "Find bearing"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005C4C0; Japan Rev A entry: 0x8005CA30"
+
+[[replacement]]
+symbol = "aero_play_back_controls"
+label = "Play back controls"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005C95C; Japan Rev A entry: 0x8005CED4"
+
+[[replacement]]
+symbol = "aero_follow_route_section"
+label = "Follow route section"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005E820; Japan Rev A entry: 0x8005F020"
+
+[[replacement]]
+symbol = "aero_clear_controls"
+label = "Clear controls"
+unit = "car-motion"
+status = "behavioral"
+source = "src/aero_car_motion.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005EAB0; Japan Rev A entry: 0x8005F2B0"
+
+[[replacement]]
+symbol = "aero_select_course_light"
+label = "Select course light"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D1B0; Japan Rev A entry: 0x8005D830"
+
+[[replacement]]
+symbol = "aero_reset_car_lights"
+label = "Reset car lights"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D1D0; Japan Rev A entry: 0x8005D850"
+
+[[replacement]]
+symbol = "aero_light_car"
+label = "Light car"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D260; Japan Rev A entry: 0x8005D924"
+
+[[replacement]]
+symbol = "aero_light_car_course_0"
+label = "Light car course 0"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D2F4; Japan Rev A entry: 0x8005D9C0"
+
+[[replacement]]
+symbol = "aero_light_car_course_3"
+label = "Light car course 3"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D480; Japan Rev A entry: 0x8005DB50"
+
+[[replacement]]
+symbol = "aero_light_car_course_1"
+label = "Light car course 1"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D51C; Japan Rev A entry: 0x8005DBE8"
+
+[[replacement]]
+symbol = "aero_light_car_course_2"
+label = "Light car course 2"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D64C; Japan Rev A entry: 0x8005DD20"
+
+[[replacement]]
+symbol = "aero_light_car_course_4"
+label = "Light car course 4"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D720; Japan Rev A entry: 0x8005DDF8"
+
+[[replacement]]
+symbol = "aero_light_car_with_spin"
+label = "Light car with spin"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D7F4; Japan Rev A entry: 0x8005DED0"
+
+[[replacement]]
+symbol = "aero_light_car_from_course"
+label = "Light car from course"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005D960; Japan Rev A entry: 0x8005E07C"
+
+[[replacement]]
+symbol = "aero_light_car_from_below"
+label = "Light car from below"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005DE48; Japan Rev A entry: 0x8005E56C"
+
+[[replacement]]
+symbol = "aero_light_car_red"
+label = "Light car red"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005E1DC; Japan Rev A entry: 0x8005E8FC"
+
+[[replacement]]
+symbol = "aero_light_car_yellow"
+label = "Light car yellow"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005E2A8; Japan Rev A entry: 0x8005E9C4"
+
+[[replacement]]
+symbol = "aero_light_car_with_swinging_pair"
+label = "Light car with swinging pair"
+unit = "car-lighting"
+status = "behavioral"
+source = "src/aero_car_lighting.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005E380; Japan Rev A entry: 0x8005EA9C"
+
+[[replacement]]
+symbol = "aero_collide_with_walls"
+label = "Collide with walls"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005EAF0; Japan Rev A entry: 0x8005F300"
+
+[[replacement]]
+symbol = "aero_does_sphere_hit_triangle"
+label = "Does sphere hit triangle"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005F014; Japan Rev A entry: 0x8005F894"
+
+[[replacement]]
+symbol = "aero_impact_level"
+label = "Impact level"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005F790; Japan Rev A entry: 0x8005FFF4"
+
+[[replacement]]
+symbol = "aero_make_edge_plane"
+label = "Make edge plane"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005F7FC; Japan Rev A entry: 0x80060060"
+
+[[replacement]]
+symbol = "aero_add_planes"
+label = "Add planes"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005F950; Japan Rev A entry: 0x800601B8"
+
+[[replacement]]
+symbol = "aero_subtract_planes"
+label = "Subtract planes"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005FA18; Japan Rev A entry: 0x80060280"
+
+[[replacement]]
+symbol = "aero_stay_inside_section"
+label = "Stay inside section"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8005FAE0; Japan Rev A entry: 0x80060348"
+
+[[replacement]]
+symbol = "aero_keep_above_plane"
+label = "Keep above plane"
+unit = "car-collision"
+status = "behavioral"
+source = "src/aero_car_collision.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800605FC; Japan Rev A entry: 0x80060F64"
+
+[[replacement]]
+symbol = "aero_check_car_contact"
+label = "Check car contact"
+unit = "car-separation"
+status = "behavioral"
+source = "src/aero_car_separation.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80060790; Japan Rev A entry: 0x8006112C"
+
+[[replacement]]
+symbol = "aero_begin_pak_access"
+label = "Begin pak access"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80060970; Japan Rev A entry: 0x80061340"
+
+[[replacement]]
+symbol = "aero_end_pak_access"
+label = "End pak access"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800609B4; Japan Rev A entry: 0x80061384"
+
+[[replacement]]
+symbol = "aero_list_pak_notes"
+label = "List pak notes"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80060A3C; Japan Rev A entry: 0x8006140C"
+
+[[replacement]]
+symbol = "aero_open_listed_pak"
+label = "Open listed pak"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80060B64; Japan Rev A entry: 0x800614D4"
+
+[[replacement]]
+symbol = "aero_test_rumble"
+label = "Test rumble"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063930; Japan Rev A entry: 0x800642A8"
+
+[[replacement]]
+symbol = "aero_check_ghost_pak"
+label = "Check ghost pak"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063C54; Japan Rev A entry: 0x800645B4"
+
+[[replacement]]
+symbol = "aero_query_pak"
+label = "Query pak"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063CFC; Japan Rev A entry: 0x8006465C"
+
+[[replacement]]
+symbol = "aero_repair_save_pak"
+label = "Repair save pak"
+unit = "pak-access"
+status = "behavioral"
+source = "src/aero_pak_access.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063D64; Japan Rev A entry: 0x800646C0"
+
+[[replacement]]
+symbol = "aero_step_ghost_pak"
+label = "Step ghost pak"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063990; Japan Rev A entry: 0x80064310"
+
+[[replacement]]
+symbol = "aero_open_ghost_pak"
+label = "Open ghost pak"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063B78; Japan Rev A entry: 0x800644D0"
+
+[[replacement]]
+symbol = "aero_find_ghosts"
+label = "Find ghosts"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063DCC; Japan Rev A entry: 0x80064724"
+
+[[replacement]]
+symbol = "aero_create_ghosts"
+label = "Create ghosts"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063F50; Japan Rev A entry: 0x800648AC"
+
+[[replacement]]
+symbol = "aero_save_ghost"
+label = "Save ghost"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006410C; Japan Rev A entry: 0x80064A64"
+
+[[replacement]]
+symbol = "aero_load_ghost"
+label = "Load ghost"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800643E4; Japan Rev A entry: 0x80064D34"
+
+[[replacement]]
+symbol = "aero_describe_ghost"
+label = "Describe ghost"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064660; Japan Rev A entry: 0x80064FBC"
+
+[[replacement]]
+symbol = "aero_reset_ghost_headers"
+label = "Reset ghost headers"
+unit = "ghost-pak"
+status = "behavioral"
+source = "src/aero_ghost_pak.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064940; Japan Rev A entry: 0x8006529C"
+
+[[replacement]]
+symbol = "aero_check_save"
+label = "Check save"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80061D00; Japan Rev A entry: 0x80062640"
+
+[[replacement]]
+symbol = "aero_format_save"
+label = "Format save"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80061E8C; Japan Rev A entry: 0x800627CC"
+
+[[replacement]]
+symbol = "aero_read_save_image"
+label = "Read save image"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80062018; Japan Rev A entry: 0x8006295C"
+
+[[replacement]]
+symbol = "aero_load_save"
+label = "Load save"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80062114; Japan Rev A entry: 0x80062A5C"
+
+[[replacement]]
+symbol = "aero_run_save_scene"
+label = "Run save scene"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80062154; Japan Rev A entry: 0x80062A98"
+
+[[replacement]]
+symbol = "aero_write_changed_records"
+label = "Write changed records"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80062210; Japan Rev A entry: 0x80062B58"
+
+[[replacement]]
+symbol = "aero_rewrite_save"
+label = "Rewrite save"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800623E8; Japan Rev A entry: 0x80062D30"
+
+[[replacement]]
+symbol = "aero_pack_default_records"
+label = "Pack default records"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800625C0; Japan Rev A entry: 0x80062F0C"
+
+[[replacement]]
+symbol = "aero_pack_current_records"
+label = "Pack current records"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800627E0; Japan Rev A entry: 0x8006312C"
+
+[[replacement]]
+symbol = "aero_unpack_records"
+label = "Unpack records"
+unit = "save-file"
+status = "behavioral"
+source = "src/aero_save_file.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006299C; Japan Rev A entry: 0x800632EC"
+
+[[replacement]]
+symbol = "aero_begin_pak_text"
+label = "Begin pak text"
+unit = "pak-text"
+status = "behavioral"
+source = "src/aero_pak_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80062E60; Japan Rev A entry: 0x800637D0"
+
+[[replacement]]
+symbol = "aero_set_pak_text_alpha"
+label = "Set pak text alpha"
+unit = "pak-text"
+status = "behavioral"
+source = "src/aero_pak_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80062FA4; Japan Rev A entry: 0x80063914"
+
+[[replacement]]
+symbol = "aero_draw_pak_glyph"
+label = "Draw pak glyph"
+unit = "pak-text"
+status = "behavioral"
+source = "src/aero_pak_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80062FD0; Japan Rev A entry: 0x80063940"
+
+[[replacement]]
+symbol = "aero_draw_pak_text"
+label = "Draw pak text"
+unit = "pak-text"
+status = "behavioral"
+source = "src/aero_pak_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80063274; Japan Rev A entry: 0x80063BE4"
+
+[[replacement]]
+symbol = "aero_draw_pak_note_name"
+label = "Draw pak note name"
+unit = "pak-text"
+status = "behavioral"
+source = "src/aero_pak_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006336C; Japan Rev A entry: 0x80063CE0"
+
+[[replacement]]
+symbol = "aero_draw_pak_number"
+label = "Draw pak number"
+unit = "pak-text"
+status = "behavioral"
+source = "src/aero_pak_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800634EC; Japan Rev A entry: 0x80063E64"
+
+[[replacement]]
+symbol = "aero_draw_stick_pointer"
+label = "Draw stick pointer"
+unit = "pak-text"
+status = "behavioral"
+source = "src/aero_pak_text.c"
+documentation = "docs/reference/renderer.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800636C8; Japan Rev A entry: 0x80064040"
+
+[[replacement]]
+symbol = "aero_run_pak_menu"
+label = "Run pak menu"
+unit = "pak-menu"
+status = "behavioral"
+source = "src/aero_pak_menu.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80060C20; Japan Rev A entry: 0x80061590"
+
+[[replacement]]
+symbol = "aero_open_start_pak"
+label = "Open start pak"
+unit = "pak-menu"
+status = "behavioral"
+source = "src/aero_pak_menu.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80060F20; Japan Rev A entry: 0x80061814"
+
+[[replacement]]
+symbol = "aero_run_note_menu"
+label = "Run note menu"
+unit = "pak-menu"
+status = "behavioral"
+source = "src/aero_pak_menu.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80060FAC; Japan Rev A entry: 0x800618A4"
+
+[[replacement]]
+symbol = "aero_create_scheduler"
+label = "Create scheduler"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064A10; Japan Rev A entry: 0x80065370"
+
+[[replacement]]
+symbol = "aero_add_scheduler_client"
+label = "Add scheduler client"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064B3C; Japan Rev A entry: 0x8006549C"
+
+[[replacement]]
+symbol = "aero_remove_scheduler_client"
+label = "Remove scheduler client"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064B8C; Japan Rev A entry: 0x800654F0"
+
+[[replacement]]
+symbol = "aero_get_scheduler_queue"
+label = "Get scheduler queue"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064C14; Japan Rev A entry: 0x80065580"
+
+[[replacement]]
+symbol = "aero_run_scheduler"
+label = "Run scheduler"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064C1C; Japan Rev A entry: 0x80065588"
+
+[[replacement]]
+symbol = "aero_handle_retrace"
+label = "Handle retrace"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064D40; Japan Rev A entry: 0x800656C0"
+
+[[replacement]]
+symbol = "aero_handle_signal_done"
+label = "Handle signal done"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064E60; Japan Rev A entry: 0x800657F0"
+
+[[replacement]]
+symbol = "aero_handle_display_done"
+label = "Handle display done"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064F54; Japan Rev A entry: 0x800658E0"
+
+[[replacement]]
+symbol = "aero_poll_framebuffer"
+label = "Poll framebuffer"
+unit = "scheduler"
+status = "behavioral"
+source = "src/aero_scheduler.c"
+documentation = "docs/architecture.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80064FDC; Japan Rev A entry: 0x8006596C"
+
+[[replacement]]
+symbol = "aero_reset_championship"
+label = "Reset championship"
+unit = "championship-reset"
+status = "behavioral"
+source = "src/aero_championship_reset.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002E510; Japan Rev A entry: 0x8002EF64"
+
+[[replacement]]
+symbol = "aero_run_controller_setup"
+label = "Run controller setup"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002E5E0; Japan Rev A entry: 0x8002F030"
+
+[[replacement]]
+symbol = "aero_layout_controller_setup"
+label = "Layout controller setup"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002E6A8; Japan Rev A entry: 0x8002F10C"
+
+[[replacement]]
+symbol = "aero_run_single_controller_setup"
+label = "Run single controller setup"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002EB44; Japan Rev A entry: 0x8002F5A8"
+
+[[replacement]]
+symbol = "aero_run_versus_controller_setup"
+label = "Run versus controller setup"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002EDF8; Japan Rev A entry: 0x8002F868"
+
+[[replacement]]
+symbol = "aero_move_layout_cursor"
+label = "Move layout cursor"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002F290; Japan Rev A entry: 0x8002FD10"
+
+[[replacement]]
+symbol = "aero_draw_layout_plates"
+label = "Draw layout plates"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002F3EC; Japan Rev A entry: 0x8002FE74"
+
+[[replacement]]
+symbol = "aero_draw_controllers"
+label = "Draw controllers"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002F7D8; Japan Rev A entry: 0x80030264"
+
+[[replacement]]
+symbol = "aero_draw_button_lines"
+label = "Draw button lines"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002F994; Japan Rev A entry: 0x8003041C"
+
+[[replacement]]
+symbol = "aero_draw_single_layout_list"
+label = "Draw single layout list"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800302E8; Japan Rev A entry: 0x80030DFC"
+
+[[replacement]]
+symbol = "aero_draw_versus_layout_list"
+label = "Draw versus layout list"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800306E0; Japan Rev A entry: 0x800311FC"
+
+[[replacement]]
+symbol = "aero_draw_single_layout_cursor"
+label = "Draw single layout cursor"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80030D44; Japan Rev A entry: 0x8003186C"
+
+[[replacement]]
+symbol = "aero_draw_versus_layout_cursors"
+label = "Draw versus layout cursors"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80030F70; Japan Rev A entry: 0x80031AA0"
+
+[[replacement]]
+symbol = "aero_draw_single_button_labels"
+label = "Draw single button labels"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800313A0; Japan Rev A entry: 0x80031EDC"
+
+[[replacement]]
+symbol = "aero_draw_versus_button_labels"
+label = "Draw versus button labels"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8003150C; Japan Rev A entry: 0x8003204C"
+
+[[replacement]]
+symbol = "aero_blink_list_highlight"
+label = "Blink list highlight"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80031AE8; Japan Rev A entry: 0x80032630"
+
+[[replacement]]
+symbol = "aero_draw_single_rails"
+label = "Draw single rails"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80031B40; Japan Rev A entry: 0x80032690"
+
+[[replacement]]
+symbol = "aero_draw_steering_demo"
+label = "Draw steering demo"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80031E34; Japan Rev A entry: 0x80032990"
+
+[[replacement]]
+symbol = "aero_draw_player1_confirm_corners"
+label = "Draw player1 confirm corners"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80032418; Japan Rev A entry: 0x80032F68"
+
+[[replacement]]
+symbol = "aero_draw_player2_confirm_corners"
+label = "Draw player2 confirm corners"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80032754; Japan Rev A entry: 0x800332A8"
+
+[[replacement]]
+symbol = "aero_apply_player1_layout"
+label = "Apply player1 layout"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80032A90; Japan Rev A entry: 0x800335E8"
+
+[[replacement]]
+symbol = "aero_apply_player2_layout"
+label = "Apply player2 layout"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80032AEC; Japan Rev A entry: 0x80033644"
+
+[[replacement]]
+symbol = "aero_blink_exit_shade"
+label = "Blink exit shade"
+unit = "controller-setup"
+status = "behavioral"
+source = "src/aero_controller_setup.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80032B48; Japan Rev A entry: 0x800336A0"
+
+[[replacement]]
+symbol = "aero_run_ghost_select"
+label = "Run ghost select"
+unit = "ghost-select"
+status = "behavioral"
+source = "src/aero_ghost_select.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80032BB0; Japan Rev A entry: 0x80033710"
+
+[[replacement]]
+symbol = "aero_read_ghost_input"
+label = "Read ghost input"
+unit = "ghost-select"
+status = "behavioral"
+source = "src/aero_ghost_select.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80035FA0; Japan Rev A entry: 0x80036B90"
+
+[[replacement]]
+symbol = "aero_check_ghost_sources"
+label = "Check ghost sources"
+unit = "ghost-select"
+status = "behavioral"
+source = "src/aero_ghost_select.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80036A80; Japan Rev A entry: 0x8003765C"
+
+[[replacement]]
+symbol = "aero_find_pak_ghosts"
+label = "Find pak ghosts"
+unit = "ghost-select"
+status = "behavioral"
+source = "src/aero_ghost_select.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80036AF0; Japan Rev A entry: 0x800376C8"
+
+[[replacement]]
+symbol = "aero_load_staff_ghost"
+label = "Load staff ghost"
+unit = "ghost-select"
+status = "behavioral"
+source = "src/aero_ghost_select.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80036C54; Japan Rev A entry: 0x80037838"
+
+[[replacement]]
+symbol = "aero_layout_ghost_details"
+label = "Layout ghost details"
+unit = "ghost-select"
+status = "behavioral"
+source = "src/aero_ghost_select.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80036D00; Japan Rev A entry: 0x800378E4"
+
+[[replacement]]
+symbol = "aero_draw_ghost_title"
+label = "Draw ghost title"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800335AC; Japan Rev A entry: 0x800340A4"
+
+[[replacement]]
+symbol = "aero_draw_ghost_options"
+label = "Draw ghost options"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80033950; Japan Rev A entry: 0x80034468"
+
+[[replacement]]
+symbol = "aero_draw_ghost_option_arrow"
+label = "Draw ghost option arrow"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80033BF4; Japan Rev A entry: 0x80034728"
+
+[[replacement]]
+symbol = "aero_draw_ghost_sources_frame"
+label = "Draw ghost sources frame"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80033E9C; Japan Rev A entry: 0x800349E4"
+
+[[replacement]]
+symbol = "aero_draw_ghost_button_help"
+label = "Draw ghost button help"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80034100; Japan Rev A entry: 0x80034C54"
+
+[[replacement]]
+symbol = "aero_draw_ghost_sources"
+label = "Draw ghost sources"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800343B0; Japan Rev A entry: 0x80034F1C"
+
+[[replacement]]
+symbol = "aero_draw_missing_ghosts"
+label = "Draw missing ghosts"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8003476C; Japan Rev A entry: 0x80035308"
+
+[[replacement]]
+symbol = "aero_shade_unselected_ghosts"
+label = "Shade unselected ghosts"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80034D08; Japan Rev A entry: 0x800358A8"
+
+[[replacement]]
+symbol = "aero_draw_pak_ghost_list"
+label = "Draw pak ghost list"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80035254; Japan Rev A entry: 0x80035DFC"
+
+[[replacement]]
+symbol = "aero_draw_ghost_confirmation"
+label = "Draw ghost confirmation"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8003561C; Japan Rev A entry: 0x800361E4"
+
+[[replacement]]
+symbol = "aero_draw_tinted_picture"
+label = "Draw tinted picture"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80035844; Japan Rev A entry: 0x80036418"
+
+[[replacement]]
+symbol = "aero_draw_ghost_details"
+label = "Draw ghost details"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80035A98; Japan Rev A entry: 0x80036674"
+
+[[replacement]]
+symbol = "aero_draw_ghost_craft"
+label = "Draw ghost craft"
+unit = "ghost-select-drawing"
+status = "behavioral"
+source = "src/aero_ghost_select_drawing.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80035BA4; Japan Rev A entry: 0x80036784"
+
+[[replacement]]
+symbol = "aero_run_record_page"
+label = "Run record page"
+unit = "record-entry"
+status = "behavioral"
+source = "src/aero_record_entry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80036F40; Japan Rev A entry: 0x80037B20"
+
+[[replacement]]
+symbol = "aero_draw_record_backdrop"
+label = "Draw record backdrop"
+unit = "record-entry"
+status = "behavioral"
+source = "src/aero_record_entry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80037280; Japan Rev A entry: 0x80037E5C"
+
+[[replacement]]
+symbol = "aero_draw_record_strips"
+label = "Draw record strips"
+unit = "record-entry"
+status = "behavioral"
+source = "src/aero_record_entry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800375E8; Japan Rev A entry: 0x800381D0"
+
+[[replacement]]
+symbol = "aero_draw_record_row_labels"
+label = "Draw record row labels"
+unit = "record-entry"
+status = "behavioral"
+source = "src/aero_record_entry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80037870; Japan Rev A entry: 0x8003847C"
+
+[[replacement]]
+symbol = "aero_draw_large_place"
+label = "Draw large place"
+unit = "record-entry"
+status = "behavioral"
+source = "src/aero_record_entry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80037D30; Japan Rev A entry: 0x80038944"
+
+[[replacement]]
+symbol = "aero_draw_large_digits"
+label = "Draw large digits"
+unit = "record-entry"
+status = "behavioral"
+source = "src/aero_record_entry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80037DA0; Japan Rev A entry: 0x800389B8"
+
+[[replacement]]
+symbol = "aero_run_name_entry"
+label = "Run name entry"
+unit = "record-entry"
+status = "behavioral"
+source = "src/aero_record_entry.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80037FC8; Japan Rev A entry: 0x80038BE8"
