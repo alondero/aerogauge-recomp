@@ -136,6 +136,7 @@ Useful checks are:
 | audio_intro_playback | Windows intro/attract playback with a real device |
 | audio_task_crash | The headless generated audio path does not hit the known task failure |
 | audio_sched_backlog | A queued scheduler audio backlog drains instead of persisting |
+| audio_sequence_open | Opening a loaded music sequence reads its track offsets inside RDRAM |
 | AERO_AUDIO_STATS=1 | Device rate, queue, and rebuffer information |
 | AERO_AUDIO_RMS=1 | Whether submitted PCM is non-zero over time |
 

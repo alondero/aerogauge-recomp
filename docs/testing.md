@@ -315,7 +315,9 @@ chosen by the runner, and both bodies must make the same register accesses in th
 same order. The compiler reports each comparison the
 original makes, so the runner also tries values near its limits. A pass covers
 only the blocks the run reached; the output lists the others. The tests use compiler
-coverage and are not built on Windows. Run one function by name, with an optional
+coverage and are not built on Windows. Tracked memory masks guest addresses, so
+`tests/differential.h` rejects at compile time an access whose base and offset add
+up to a 32-bit unsigned value; the port would read it 4 GiB past RDRAM. Run one function by name, with an optional
 iteration count:
 
 ~~~bash
@@ -389,6 +391,7 @@ The current CMake file registers these tests:
 | audio_playback_buffering | Host | SDL2 test libraries; no ROM |
 | audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, one gain per buffer under concurrent changes, an oversize request dropped without being read, and the virtual drain while muted |
 | audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery seam; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
+| audio_sequence_open | Host | N64Recomp headers; no ROM; not built on Windows. Opens a small sequence file with the 4 GiB above RDRAM reserved, so a guest address that loses its sign extension faults on every run |
 | draw_distance | Host | N64Recomp headers; no ROM. Calls the shipped `guPerspectiveF` replacement with synthetic RDRAM: the original frustum, an extended and an unlimited far plane, unchanged fog normalization, and degenerate planes |
 | warp_gating | Host | N64Recomp headers; no ROM. Calls the shipped warp seam with synthetic RDRAM and a stand-in course loader |
 | aspect_overscan and viewproj_decompose | Host | RT64 headers and math sources from the initialized submodule; no ROM or graphics device |

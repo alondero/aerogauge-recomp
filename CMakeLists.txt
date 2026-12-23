@@ -827,6 +827,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_link_libraries(test_audio_sched PRIVATE aero_log)
     add_test(NAME audio_sched_backlog COMMAND test_audio_sched)
 
+    if(NOT WIN32)
+        add_executable(test_audio_sequence tests/test_audio_sequence.c src/aero_audio_sequence.c)
+        target_include_directories(test_audio_sequence PRIVATE src ${N64MR}/N64Recomp/include)
+        target_compile_options(test_audio_sequence PRIVATE -fno-strict-aliasing)
+        target_link_libraries(test_audio_sequence PRIVATE m)
+        add_test(NAME audio_sequence_open COMMAND test_audio_sequence)
+    endif()
+
     add_executable(test_draw_distance tests/test_draw_distance.cpp src/aero_draw_distance.cpp)
     target_include_directories(test_draw_distance PRIVATE src
         ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
