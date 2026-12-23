@@ -279,6 +279,12 @@ The units below are verified by `rom_differential_us_*` and
   scheduler task queues, task start, yield, and completion.
 - **audio-bank** ([aero_audio_bank.c](../src/aero_audio_bank.c)): 6 functions;
   audio heap, sound bank relocation, and sequencer bank selection.
+- **audio-sequence** ([aero_audio_sequence.c](../src/aero_audio_sequence.c)):
+  10 functions; compact sequence reader and sequence player requests.
+- **sound-player** ([aero_sound_player.c](../src/aero_sound_player.c)): 13
+  functions; sound effect allocation, requests, and envelope events.
+- **synthesizer** ([aero_synthesizer.c](../src/aero_synthesizer.c)): 13
+  functions; synthesizer setup, voice lists, and audio command rendering.
 
 These are behavioral source reconstructions, not byte-matched preservation.
 

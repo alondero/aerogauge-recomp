@@ -22,12 +22,13 @@ enum {
     ARENA = 0x400000, ARENA_BYTES = 0x300000,
     STACK_LOW = 0x3E0000, STACK_TOP = 0x3F0000, STACK_ARGUMENTS = STACK_TOP + 0x10,
     STACK_END = STACK_TOP + 0x100,
-    MAX_MUTATIONS = 48, MAX_PROBES = 32, MAX_CORPUS = 512, MAX_UNFINISHED = 64, MAX_EVENTS = 256,
+    MAX_MUTATIONS = 48, MAX_PROBES = 32, MAX_CORPUS = 512, MAX_UNFINISHED = 64, MAX_OWN_TOUCHES = 96, MAX_EVENTS = 256,
     EXTENSION = 8,
     MAX_TOUCHED = 1 << 18, MAP_SIZE = 1 << 16, EDGE_BUDGET = 150000, MAX_BLOCKS = 4096,
 };
 
 typedef struct { uint32_t address, size, value; } Mutation;
+typedef struct { uint32_t word, old, size; } Touch;
 typedef struct {
     uint64_t stub_seed;
     uint32_t arguments[4], f12, f14;
@@ -35,9 +36,10 @@ typedef struct {
     unsigned mutation_count;
     uint32_t probes[MAX_PROBES];
     unsigned probe_count;
+    Touch own[MAX_OWN_TOUCHES];
+    unsigned own_count;
 } Input;
 typedef struct { uint32_t address, arguments[4], floats[2], stack[8]; uint64_t digest; } Event;
-typedef struct { uint32_t word, old, size; } Touch;
 typedef enum { FINISHED = 0, TRAPPED, EXHAUSTED, CRASHED, PAUSED, ENDLESS } Outcome;
 
 static uint8_t* rdram;
@@ -312,6 +314,8 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
     ctx->r16 = 0x16; ctx->r17 = 0x17; ctx->r18 = 0x18; ctx->r19 = 0x19; ctx->r20 = 0x20;
     ctx->r21 = 0x21; ctx->r22 = 0x22; ctx->r23 = 0x23; ctx->r30 = 0x30;
     ctx->f20.u64 = 0x2020; ctx->f22.u64 = 0x2222; ctx->f24.u64 = 0x2424;
+    ctx->r10 = ctx->r18 = ctx->r4;
+    ctx->r11 = ctx->r19 = ctx->r5;
     ctx->r29 = (gpr)(int32_t)(0x80000000u + STACK_TOP);
     ctx->f12.u32l = input->f12;
     ctx->f14.u32l = input->f14;
@@ -450,7 +454,9 @@ static void make_candidate(uint64_t iteration) {
     if (next_random(&random_state) % 3 == 0) candidate.f14 = float_word(nice_float(&random_state));
     if (pool_count == 0) return;
     for (unsigned count = 1 + next_random(&random_state) % 5; count > 0; --count) {
-        const Touch* target = &pool[next_random(&random_state) % pool_count];
+        const Touch* target = candidate.own_count > 0 && next_random(&random_state) % 4 != 0
+            ? &candidate.own[next_random(&random_state) % candidate.own_count]
+            : &pool[next_random(&random_state) % pool_count];
         Mutation mutation = {target->word * 4, target->size, 0};
         if (mutation.size == 1) mutation.address += next_random(&random_state) % 4;
         if (mutation.size == 2) mutation.address += next_random(&random_state) % 2 * 2;
@@ -480,12 +486,19 @@ static int is_float_literal(uint32_t address) {
     return low < k_float_literal_count && k_float_literals[low] == address;
 }
 
-static void add_to_pool(void) {
+static void add_to_pool(Input* input) {
+    input->own_count = 0;
+    unsigned eligible = 0;
     for (unsigned i = 0; i < rom_touch_count && i < 1024; ++i) {
         const uint32_t address = rom_touches[i].word * 4;
         if (address >= STACK_LOW && address < STACK_ARGUMENTS) continue;
         if (is_float_literal(address + 0x80000000u)) continue;
         if (address < STACK_END && address >= STACK_ARGUMENTS + subject->stack_words * 4u) continue;
+        ++eligible;
+        if (input->own_count < MAX_OWN_TOUCHES) input->own[input->own_count++] = rom_touches[i];
+        else if (next_random(&random_state) % eligible < MAX_OWN_TOUCHES) {
+            input->own[next_random(&random_state) % MAX_OWN_TOUCHES] = rom_touches[i];
+        }
         if (pool_count < 4096) pool[pool_count++] = rom_touches[i];
         else pool[next_random(&random_state) % 4096] = rom_touches[i];
     }
@@ -545,8 +558,8 @@ static int run_function(unsigned long iterations, int list) {
             const int deeper = rom_touch_count > deepest_touch;
             if (deeper) deepest_touch = rom_touch_count;
             if (take_coverage(partial_coverage) > 0 || deeper) {
+                add_to_pool(&candidate);
                 unfinished[unfinished_count < MAX_UNFINISHED ? unfinished_count++ : next_random(&random_state) % MAX_UNFINISHED] = candidate;
-                add_to_pool();
             }
             if (exhausted > 400 && exhausted > completed * 4) break;
             continue;
@@ -581,9 +594,9 @@ static int run_function(unsigned long iterations, int list) {
         calls += event_count;
         if (found > 0 && (!aliased || new_blocks > 0)) {
             edges += found;
+            add_to_pool(&candidate);
             if (corpus_count < MAX_CORPUS) corpus[corpus_count++] = candidate;
             else corpus[next_random(&random_state) % MAX_CORPUS] = candidate;
-            add_to_pool();
         }
     }
     const int inconclusive = completed < iteration / 20 || overlapped > completed / 50;
