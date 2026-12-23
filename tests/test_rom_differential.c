@@ -371,8 +371,7 @@ static void stub(recomp_context* ctx, unsigned flags) {
     ctx->f0.u32h = 0;
 }
 
-static int library_subject(void) { return strncmp(subject->name, "sdk_", 4) == 0; }
-static int isolated(void) { return library_subject() && active->stub_seed % 2 == 0; }
+static int isolated(void) { return strncmp(subject->name, "sdk_", 4) == 0 && active->stub_seed % 2 == 0; }
 
 static void answer_isolated_call(recomp_context* ctx) {
     const gpr pointers[] = {ctx->r4, ctx->r5, ctx->r6, ctx->r7};
@@ -398,7 +397,7 @@ void differential_call(uint8_t* memory, recomp_context* ctx, unsigned index) {
                         (function->native == NULL && active->stub_seed % 3 != 0 && next_random(&choice) % 4 != 0 &&
                          !points_to_stack(ctx, function->flags));
     if (!stubbed) {
-        if (library_subject()) ctx->r2 = 0;
+        ctx->r2 = 0;
         function->rom(memory, ctx);
         return;
     }

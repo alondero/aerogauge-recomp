@@ -141,7 +141,7 @@ static uint32_t note_block(Pak pak, int32_t note) { return (uint32_t)pak_word(pa
 static uint8_t link_bank(uint16_t link) { return (uint8_t)(link >> 8); }
 static uint8_t link_page(uint16_t link) { return (uint8_t)link; }
 
-static uint16_t get_link(uint8_t* rdram, gpr index, int32_t page) { return MEM_HU(0, ADD32(index, page * 2)); }
+static uint16_t get_link(uint8_t* rdram, gpr index, int32_t page) { return MEM_HU(0, ADD32(index, (uint32_t)page * 2)); }
 
 static void set_link(uint8_t* rdram, gpr index, int32_t page, uint16_t link) {
     MEM_H(0, ADD32(index, page * 2)) = (int16_t)link;
@@ -414,9 +414,14 @@ static int32_t read_damaged_index(Pak pak, gpr index, uint8_t bank) {
 
 static int32_t reference_slot(uint16_t link) { return link_page(link) / 4 + link_bank(link) % 8 * 32; }
 
+static int32_t scan_start(Pak pak, uint8_t bank) {
+    const int32_t first = first_page(pak, bank);
+    return aero_japan && first < PAGES_PER_BANK ? S32((uint32_t)first * 2) / 2 : first;
+}
+
 static int32_t map_bank_references(Pak pak, gpr map, gpr index, uint8_t bank) {
     uint8_t* rdram = pak.rdram;
-    const int32_t first = first_page(pak, bank);
+    const int32_t first = scan_start(pak, bank);
     const int32_t error = read_damaged_index(pak, index, bank);
     if (error != PAK_OK) return error;
     for (int32_t page = first; page < PAGES_PER_BANK; ++page) {
@@ -453,7 +458,7 @@ static int32_t count_links_to(Pak pak, uint16_t target, gpr map) {
     const gpr slot = ADD32(map, reference_slot(target));
     int32_t count = 0;
     for (uint8_t bank = 0; count < MANY && bank < bank_count(pak); ++bank) {
-        const int32_t first = first_page(pak, bank);
+        const int32_t first = scan_start(pak, bank);
         if (bank != link_bank(target) && (MEM_BU(MAP_REFERENCES, slot) & 1 << bank % 8) == 0) continue;
         if (bank != MEM_BU(MAP_LOADED_BANK, map)) {
             const int32_t error = read_damaged_index(pak, map, bank);

@@ -85,6 +85,8 @@ static gpr pak_status(uint8_t* rdram, recomp_context* ctx, gpr queue, gpr channe
 }
 
 void sdk_aero_pak_status(uint8_t* rdram, recomp_context* ctx) {
+    MEM_W(0x0, ctx->r29) = (int32_t)ctx->r4;
+    MEM_W(0x4, ctx->r29) = (int32_t)ctx->r5;
     const gpr caller_stack = aero_guest_enter(ctx, AERO_ADDR(0x28, 0x40));
     ctx->r2 = pak_status(rdram, ctx, ctx->r4, ctx->r5);
     ctx->r29 = caller_stack;
