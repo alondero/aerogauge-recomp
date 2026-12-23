@@ -131,7 +131,9 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aero_japan_support.txt" "${AERO_HAS_JAPA
 
 set(AERO_DIFFERENTIAL_SOURCES
     src/aero_controller.c
-    src/aero_math.c)
+    src/aero_math.c
+    src/aero_scene_setup.c
+    src/aero_utility.c)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set(AERO_SOURCES

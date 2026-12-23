@@ -76,6 +76,7 @@ AeroMatrix aero_identity_matrix(void);
 AeroMatrix aero_scale_matrix(float x, float y, float z);
 AeroMatrix aero_translation_matrix(float x, float y, float z);
 AeroMatrix aero_rotation_matrix(AeroRotationOrder order, float x, float y, float z);
+AeroMatrix aero_look_at_matrix(AeroVector eye, AeroVector target, AeroVector guide);
 AeroMatrix aero_multiply_matrix(const AeroMatrix* first, const AeroMatrix* second);
 AeroMatrix aero_node_matrix(const AeroVector* position, const AeroVector* rotation, const AeroVector* scale,
                             uint32_t order);

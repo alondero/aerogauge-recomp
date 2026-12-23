@@ -268,6 +268,11 @@ The units below are verified by `rom_differential_us_*` and
 - **guest-math** ([aero_math.c](../src/aero_math.c)): 45 functions;
   trigonometry, random numbers, vectors, and floating-point and fixed-point
   matrices.
+- **scene-setup** ([aero_scene_setup.c](../src/aero_scene_setup.c)): 14
+  functions; scene, layer, fog, light and camera setup, node transforms, and
+  full-screen fills.
+- **guest-utility** ([aero_utility.c](../src/aero_utility.c)): 8 functions;
+  value easing, strings, bit lookup, and sorting.
 
 These are behavioral source reconstructions, not byte-matched preservation.
 

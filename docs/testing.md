@@ -298,7 +298,7 @@ path and a case name to run one function:
 ./build/test_rom_equivalence_us "AeroGauge (USA).z64" aero_update_car
 ~~~
 
-`rom_differential_us_0` to `_3` and `rom_differential_jp_0` to `_3` run 56 functions recovered
+`rom_differential_us_0` to `_3` and `rom_differential_jp_0` to `_3` run 78 functions recovered
 without hand-written cases. `tests/generate_rom_differential.py` derives every
 argument and result register from the original call graph and translates all
 original bodies with tracked memory. The runner mutates arguments and the memory

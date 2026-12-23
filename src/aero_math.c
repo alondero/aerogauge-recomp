@@ -368,15 +368,17 @@ void aero_matrix_rotate_unit_axis(uint8_t* rdram, recomp_context* ctx) {
     aero_guest_store_matrix(rdram, ctx->r4, &out);
 }
 
-static AeroMatrix look_at(uint8_t* rdram, const recomp_context* ctx) {
-    const AeroVector eye = vector_arguments(ctx);
-    const AeroVector at = aero_guest_load_vector(rdram, ctx->r29, 0x10);
-    const AeroVector guide = aero_guest_load_vector(rdram, ctx->r29, 0x1C);
-    const AeroVector back = resized((AeroVector){at.x - eye.x, at.y - eye.y, at.z - eye.z}, -1.0);
+AeroMatrix aero_look_at_matrix(AeroVector eye, AeroVector target, AeroVector guide) {
+    const AeroVector back = resized((AeroVector){target.x - eye.x, target.y - eye.y, target.z - eye.z}, -1.0);
     const AeroVector right = resized(cross(guide, back), 1.0);
     const AeroVector up = resized(cross(back, right), 1.0);
     return (AeroMatrix){{{right.x, up.x, back.x, 0}, {right.y, up.y, back.y, 0}, {right.z, up.z, back.z, 0},
                          {-dot(eye, right), -dot(eye, up), -dot(eye, back), 1}}};
+}
+
+static AeroMatrix look_at(uint8_t* rdram, const recomp_context* ctx) {
+    return aero_look_at_matrix(vector_arguments(ctx), aero_guest_load_vector(rdram, ctx->r29, 0x10),
+                               aero_guest_load_vector(rdram, ctx->r29, 0x1C));
 }
 
 void aero_matrix_look_at(uint8_t* rdram, recomp_context* ctx) {
