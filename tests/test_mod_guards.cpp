@@ -1,6 +1,8 @@
 #undef NDEBUG
 #include <cassert>
+#include <algorithm>
 #include <cstring>
+#include <vector>
 #include "aero_register_overlays.h"
 
 #define EXPECTED_REPLACEMENT(usa, japan, name) extern "C" void name(uint8_t*, recomp_context*) {}
@@ -62,12 +64,19 @@ int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
 #endif
-    constexpr size_t count = std::size(expected_replacements);
+    constexpr uint32_t absent = 0;
+    std::vector<AeroNativeFunction> present;
+    for (const auto& expected : expected_replacements) {
+        const uint32_t address = japanese ? expected.japan : expected.usa;
+        if (address != absent) present.push_back({address, expected.func});
+    }
+    std::sort(present.begin(), present.end(),
+        [](const auto& a, const auto& b) { return a.address < b.address; });
+    const size_t count = present.size();
     assert(natives.size() == count);
     for (size_t i = 0; i < count; ++i) {
-        const auto& expected = expected_replacements[i];
-        assert(natives[i].address == (japanese ? expected.japan : expected.usa));
-        assert(natives[i].func == expected.func);
+        assert(natives[i].address == present[i].address);
+        assert(natives[i].func == present[i].func);
         assert(std::binary_search(guards.begin(), guards.end(), natives[i].address));
     }
 

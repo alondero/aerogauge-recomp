@@ -2,8 +2,12 @@
 import argparse
 import re
 import struct
+import sys
 import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from gen_syms_toml import ABSENT, NATIVE_REPLACEMENTS
 
 TEXT_VRAM, TEXT_ROM = 0x80000400, 0x1000
 LITERALS, LITERALS_END = 0x80080000, 0x800A0000
@@ -19,10 +23,10 @@ def registers(word):
     function = word & 63
     use = define = 0
     if op == 0:
-        if function in (8, 17, 19):
+        if function in (8, 9, 17, 19):
             use = 1 << rs
-        elif function == 9:
-            use = 1 << rs
+        elif function in (12, 13, 15):
+            pass
         elif function in (16, 18):
             define = 1 << rd
         elif function in (0, 2, 3) or function >= 56:
@@ -184,12 +188,19 @@ def constants(words):
     return sorted(values)[:64]
 
 
+def skips_delay_slot(word):
+    """Report whether a branch runs its delay slot only when taken."""
+    op, rs, rt = word >> 26, word >> 21 & 31, word >> 16 & 31
+    return 20 <= op <= 23 or (op == 1 and rt & 2 != 0) or (op == 17 and rs == 8 and rt & 2 != 0)
+
+
 def literal_pool(bodies):
     """Find float words loaded from fixed addresses that no instruction stores."""
     loaded, stored = set(), set()
     for body in bodies.values():
-        known = {}
+        known, before_slot = {}, None
         for word in body.words:
+            after_slot, before_slot = before_slot, dict(known) if skips_delay_slot(word) else None
             op, rs, rt, immediate = word >> 26, word >> 21 & 31, word >> 16 & 31, word & 0xFFFF
             signed = immediate - (immediate & 0x8000) * 2
             if op in (49, 53, 57, 61, 40, 41, 43) and rs in known:
@@ -204,6 +215,8 @@ def literal_pool(bodies):
                 for register in range(1, 32):
                     if registers(word)[1] >> register & 1:
                         known.pop(register, None)
+            if after_slot is not None:
+                known = after_slot
     return sorted(address for address in loaded - stored if LITERALS <= address < LITERALS_END)
 
 
@@ -246,7 +259,8 @@ def main():
     pool = literal_pool(bodies)
     entries = {name for path in args.sources for name in NATIVE_ENTRY.findall(path.read_text(encoding="utf-8"))}
     natives = {f["vram"]: f["name"] for f in replaced["functions"] if f["name"] in entries}
-    if missing := sorted(entries - set(natives.values())):
+    single_region = {name for us, jp, name in NATIVE_REPLACEMENTS if ABSENT in (us, jp)}
+    if missing := sorted(entries - set(natives.values()) - single_region):
         raise SystemExit("Entries absent from the symbol table: " + ", ".join(missing))
 
     args.output.mkdir(parents=True, exist_ok=True)

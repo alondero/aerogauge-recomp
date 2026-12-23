@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include <assert.h>
+#include <fenv.h>
 #include <math.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -23,7 +24,7 @@ enum {
     STACK_LOW = 0x3E0000, STACK_TOP = 0x3F0000, STACK_ARGUMENTS = STACK_TOP + 0x10,
     STACK_END = STACK_TOP + 0x100,
     MAX_MUTATIONS = 48, MAX_PROBES = 32, MAX_CORPUS = 512, MAX_UNFINISHED = 64, MAX_OWN_TOUCHES = 96, MAX_COMPARES = 32, FEATURE_COUNT = 1 << 17, MAX_RUN_FEATURES = 4096, MAX_EVENTS = 256,
-    EXTENSION = 8,
+    EXTENSION = 8, LAST_EXTENSION = 64,
     MAX_TOUCHED = 1 << 18, MAP_SIZE = 1 << 16, EDGE_BUDGET = 150000, MAX_BLOCKS = 4096,
 };
 
@@ -316,7 +317,7 @@ static void stub(recomp_context* ctx, unsigned flags) {
     }
     for (unsigned changes = next_random(&stub_state) % 3; changes > 0 && active->probe_count > 0; --changes) {
         const uint32_t address = active->probes[next_random(&stub_state) % active->probe_count];
-        raw_store(address, 4, pick_value(&stub_state, raw_load(address, 4), 4));
+        raw_store(address, 4, pick_value(&stub_state, comparable(raw_load(address, 4)), 4));
     }
     ctx->r2 = (gpr)(int32_t)pick_value(&stub_state, 0, 4);
     ctx->r3 = (gpr)(int32_t)next_random(&stub_state);
@@ -404,7 +405,10 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
     ctx->r21 = 0x21; ctx->r22 = 0x22; ctx->r23 = 0x23; ctx->r30 = 0x30;
     ctx->f20.u64 = 0x2020; ctx->f22.u64 = 0x2222; ctx->f24.u64 = 0x2424;
     ctx->r10 = ctx->r18 = ctx->r4;
-    ctx->r11 = ctx->r17 = ctx->r19 = ctx->r5;
+    ctx->r16 = ctx->r6;
+    ctx->r8 = ADD32(ctx->r6, 0x40);
+    ctx->r20 = ctx->r21 = ctx->r7;
+    ctx->r11 = ctx->r17 = ctx->r19 = ctx->r22 = ctx->r5;
     ctx->r29 = (gpr)(int32_t)(0x80000000u + STACK_TOP);
     ctx->f12.u32l = input->f12;
     ctx->f14.u32l = input->f14;
@@ -415,6 +419,7 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
         raw_store(input->mutations[i].address, input->mutations[i].size, input->mutations[i].value);
     }
     budget = limit;
+    fesetround(FE_TONEAREST);
     const Outcome outcome = (Outcome)sigsetjmp(escape, 1);
     if (outcome == FINISHED) {
         mixed_sizes = 0;
@@ -682,7 +687,9 @@ static int run_function(unsigned long iterations, int list) {
     unsigned completed = 0, trapped = 0, exhausted = 0, edges = 0, calls = 0, overlapped = 0;
     random_state = subject->address;
     unsigned long iteration = 0;
-    for (; iteration < iterations || (iteration < iterations * EXTENSION && reached_count < subject->block_count); ++iteration) {
+    for (; iteration < iterations || (iteration < iterations * EXTENSION && reached_count < subject->block_count) ||
+           (iteration < iterations * LAST_EXTENSION && (completed < iterations / 20 || blocks_never_matched() > 0));
+         ++iteration) {
         if (iteration % iterations == 0) forget_inputs();
         make_candidate(iteration);
         const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, EDGE_BUDGET);
@@ -706,7 +713,7 @@ static int run_function(unsigned long iterations, int list) {
                 add_to_pool(&candidate, compare_count);
                 unfinished[unfinished_count < MAX_UNFINISHED ? unfinished_count++ : next_random(&random_state) % MAX_UNFINISHED] = candidate;
             }
-            if (exhausted > 400 && exhausted > completed * 4) break;
+            if (exhausted > 2000 && exhausted > completed * 4) break;
             continue;
         }
         note_results(&rom_ctx, rom_generation);

@@ -90,3 +90,18 @@ void aero_init_audio_events(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(QUEUE_FREE + LIST_PREVIOUS, queue) = 0;
     for (int32_t i = 0; i < count; ++i) aero_list_insert_after(rdram, ADD32(events, i * EVENT_SIZE), queue);
 }
+
+void aero_discard_audio_events(uint8_t* rdram, recomp_context* ctx) {
+    const gpr queue = ctx->r4;
+    const gpr caller_stack = aero_guest_enter(ctx, 0x38);
+    const gpr mask = aero_guest_result(rdram, ctx, SET_INTERRUPT_MASK, 1, 0, 0, 0);
+    gpr event = MEM_W(QUEUE_PENDING, queue);
+    while (event != 0) {
+        const gpr next = MEM_W(LIST_NEXT, event);
+        aero_list_unlink(rdram, event);
+        aero_list_insert_after(rdram, event, queue);
+        event = next;
+    }
+    aero_guest_call(rdram, ctx, SET_INTERRUPT_MASK, mask, 0, 0, 0);
+    ctx->r29 = caller_stack;
+}

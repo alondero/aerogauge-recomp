@@ -6,6 +6,7 @@ import tempfile
 import tomllib
 import unittest
 
+from scripts.gen_syms_toml import region_replacements
 from tools.build_decompilation_progress import (
     ROOT,
     ReportError,
@@ -29,9 +30,11 @@ class RegistryTests(unittest.TestCase):
                 self.assertIn(entry["status"], {"behavioral", "matching"})
 
     def test_both_regions_dispatch_every_replacement_natively_without_hooks(self):
-        registered = sorted(replacement_symbol_list(CONFIG))
-        for name in ("aerogauge.us.toml", "aerogauge.jp.toml"):
+        documented = set(replacement_symbol_list(CONFIG))
+        self.assertEqual(documented, set(region_replacements(False).values()))
+        for name, japanese in (("aerogauge.us.toml", False), ("aerogauge.jp.toml", True)):
             with self.subTest(config=name):
+                registered = sorted(region_replacements(japanese).values())
                 patches = tomllib.loads((ROOT / name).read_text(encoding="utf-8"))["patches"]
                 self.assertNotIn("hook", patches)
                 self.assertNotIn("instruction", patches)

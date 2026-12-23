@@ -361,11 +361,20 @@ void aero_matrix_rotate_fixed(uint8_t* rdram, recomp_context* ctx) {
     aero_store_fixed_matrix(rdram, ctx->r4, &out);
 }
 
-void aero_matrix_rotate_unit_axis(uint8_t* rdram, recomp_context* ctx) {
+static AeroMatrix unit_axis_rotation(uint8_t* rdram, const recomp_context* ctx) {
     const AeroVector axis = {aero_word_to_float(ctx->r6), aero_word_to_float(ctx->r7),
                              aero_guest_load_f32(rdram, ctx->r29, 0x10)};
-    const AeroMatrix out = axis_rotation(aero_word_to_float(ctx->r5) * AERO_RADIANS_PER_DEGREE, axis);
+    return axis_rotation(aero_word_to_float(ctx->r5) * AERO_RADIANS_PER_DEGREE, axis);
+}
+
+void aero_matrix_rotate_unit_axis(uint8_t* rdram, recomp_context* ctx) {
+    const AeroMatrix out = unit_axis_rotation(rdram, ctx);
     aero_guest_store_matrix(rdram, ctx->r4, &out);
+}
+
+void aero_matrix_rotate_unit_axis_fixed(uint8_t* rdram, recomp_context* ctx) {
+    const AeroMatrix out = unit_axis_rotation(rdram, ctx);
+    aero_store_fixed_matrix(rdram, ctx->r4, &out);
 }
 
 AeroMatrix aero_look_at_matrix(AeroVector eye, AeroVector target, AeroVector guide) {
@@ -507,4 +516,9 @@ void aero_swap_words(uint8_t* rdram, recomp_context* ctx) {
     const int32_t held = MEM_W(0, first);
     MEM_W(0, first) = MEM_W(0, second);
     MEM_W(0, second) = held;
+}
+
+void aero_coss(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r4 = (uint16_t)(ctx->r4 + 0x4000);
+    aero_sins(rdram, ctx);
 }

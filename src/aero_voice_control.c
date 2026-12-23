@@ -50,6 +50,7 @@ enum {
     UPDATE_SET_PITCH = 7,
     UPDATE_SET_VOLUME = 11,
     UPDATE_START = 13,
+    UPDATE_START_WAVE = 14,
     UPDATE_STOP = 15,
     UPDATE_SET_EFFECT = 16,
 
@@ -68,6 +69,29 @@ void aero_add_synth_player(uint8_t* rdram, recomp_context* ctx) {
     aero_guest_call(rdram, ctx, SET_INTERRUPT_MASK, mask, 0, 0, 0);
     ctx->r29 = caller_stack;
 }
+
+void aero_close_synthesizer(uint8_t* rdram, recomp_context* ctx) { MEM_W(SYNTH_PLAYERS, ctx->r4) = 0; }
+
+void aero_remove_synth_player(uint8_t* rdram, recomp_context* ctx) {
+    const gpr synth = ctx->r4;
+    const gpr player = ctx->r5;
+    if (MEM_W(SYNTH_PLAYERS, synth) == 0) return;
+    const gpr caller_stack = aero_guest_enter(ctx, 0x20);
+    const gpr mask = aero_guest_result(rdram, ctx, SET_INTERRUPT_MASK, 1, 0, 0, 0);
+    gpr previous = ADD32(synth, SYNTH_PLAYERS);
+    for (gpr current = MEM_W(0, previous); current != 0; current = MEM_W(0, previous)) {
+        if (current == player) {
+            MEM_W(0, previous) = MEM_W(0, current);
+            MEM_W(0, player) = 0;
+            break;
+        }
+        previous = current;
+    }
+    aero_guest_call(rdram, ctx, SET_INTERRUPT_MASK, mask, 0, 0, 0);
+    ctx->r29 = caller_stack;
+}
+
+void aero_set_voice_priority(uint8_t* rdram, recomp_context* ctx) { MEM_H(VOICE_PRIORITY, ctx->r5) = (int16_t)ctx->r6; }
 
 static gpr begin_update(uint8_t* rdram, recomp_context* ctx, gpr synth, gpr voice, int16_t type) {
     if (MEM_W(VOICE_CHANNEL, voice) == 0) return 0;
@@ -253,5 +277,19 @@ void aero_allocate_voice(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(VOICE_CHANNEL, voice) = (int32_t)channel;
     }
     ctx->r2 = channel != 0;
+    ctx->r29 = caller_stack;
+}
+
+void aero_start_voice_wave(uint8_t* rdram, recomp_context* ctx) {
+    const gpr synth = ctx->r4;
+    const gpr voice = ctx->r5;
+    const int32_t wave = (int32_t)ctx->r6;
+    const gpr caller_stack = aero_guest_enter(ctx, 0x18);
+    const gpr update = begin_update(rdram, ctx, synth, voice, UPDATE_START_WAVE);
+    if (update != 0) {
+        MEM_W(UPDATE_VALUE, update) = wave;
+        MEM_H(UPDATE_FIXED_PITCH, update) = MEM_H(VOICE_FIXED_PITCH, voice);
+        send_update(rdram, ctx, voice, update);
+    }
     ctx->r29 = caller_stack;
 }

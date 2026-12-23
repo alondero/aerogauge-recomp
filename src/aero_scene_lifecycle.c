@@ -1,5 +1,7 @@
 #include "aero_guest.h"
 
+#define SCENE_CURRENT     AERO_GUEST(0x8013FF80u, 0x8013D000u)
+#define SCENE_REQUESTED   AERO_GUEST(0x8013FF84u, 0x8013D004u)
 #define SCENE_PHASE       AERO_GUEST(0x8013FF88u, 0x8013D008u)
 #define SCENE_TRANSITION  AERO_GUEST(0x8013FF8Cu, 0x8013D00Cu)
 #define RACE_STATE        AERO_GUEST(0x8013FC88u, 0x8013CD08u)
@@ -12,16 +14,22 @@
 #define HUD_STATE         AERO_GUEST(0x8019DDF0u, 0x8019ADF0u)
 
 #define SCENE_LAUNCHED    AERO_GUEST(0x8008B1F0u, 0x8008ADA0u)
+#define LOADED_COURSE     AERO_GUEST(0x8008B1F4u, 0x8008ADA4u)
 #define ASSETS_LOADED     AERO_GUEST(0x8008B1F8u, 0x8008ADA8u)
 #define SAVED_PHASE       AERO_GUEST(0x8008B200u, 0x8008ADB0u)
 #define PAUSE_COOLDOWN    AERO_GUEST(0x8008B204u, 0x8008ADB4u)
 #define EXIT_COUNTER      AERO_GUEST(0x8008B208u, 0x8008ADBCu)
 #define FINISH_WAIT       AERO_GUEST(0x8008B20Cu, 0x8008ADB8u)
 #define PAUSING_PLAYER    AERO_GUEST(0x8008B210u, 0x8008ADC0u)
+#define COURSE_OVERLAYS   AERO_GUEST(0x8008B220u, 0x8008ADD0u)
 #define SCENE_ASSETS      AERO_GUEST(0x8008B258u, 0x8008AE08u)
 #define SETUP_WORD_B4A4   AERO_GUEST(0x8008B4A4u, 0x8008B054u)
 #define HALF_16C2A8       AERO_GUEST(0x8016C2A8u, 0x801692C8u)
 #define COURSE_RECORDS    AERO_GUEST(0x8016C33Cu, 0x8016935Cu)
+
+#define RENDER_ENABLED    AERO_GUEST(0x8008B84Cu, 0x8008B3ECu)
+#define PLAYER_1_CONTROLS AERO_GUEST(0x8008F620u, 0x8008D580u)
+#define PLAYER_2_CONTROLS AERO_GUEST(0x8008F62Cu, 0x8008D58Cu)
 
 #define SCHEDULER         AERO_GUEST(0x801A8868u, 0x801A5888u)
 #define SCHEDULER_CLIENT  AERO_GUEST(0x801AAAF8u, 0x801A7B18u)
@@ -94,6 +102,72 @@ static void stop_frame_messages(uint8_t* rdram, recomp_context* ctx) {
     remove_scheduler_client(rdram, ctx);
     ctx->r4 = FRAME_QUEUE;
     AERO_CALL(0x8001E6FCu, 0x8001EF8Cu);
+}
+
+void aero_reset_race_setup(uint8_t* rdram, recomp_context* ctx) {
+    enum {
+        DEFAULT_FRAME_LIMIT = 0x78,
+        DEFAULT_TRACK = 3,
+        DEFAULT_START_POSITION = 8,
+        SETUP_FIELD_04 = 0x04,
+        SETUP_FIELD_05 = 0x05,
+        SETUP_FIELD_06 = 0x06,
+        SETUP_FIELD_07 = 0x07,
+        SETUP_FIELD_08 = 0x08,
+        SETUP_START_POSITION = 0x09,
+        SETUP_FIELD_0A = 0x0A,
+        SETUP_CONTROLS_1 = 0x10,
+        SETUP_CONTROLS_2 = 0x14,
+        SETUP_FIELD_18 = 0x18,
+        SETUP_FIELD_19 = 0x19,
+        SETUP_FIELD_1A = 0x1A,
+    };
+    (void)ctx;
+    const gpr setup = RACE_SETUP;
+    MEM_B(0, setup) = 0;
+    MEM_H(SETUP_INTERRUPTED, setup) = DEFAULT_FRAME_LIMIT;
+    MEM_B(SETUP_FIELD_04, setup) = 0;
+    MEM_B(SETUP_FIELD_05, setup) = 1;
+    MEM_B(SETUP_FIELD_06, setup) = 1;
+    MEM_B(SETUP_FIELD_07, setup) = 0;
+    MEM_B(SETUP_FIELD_08, setup) = 1;
+    MEM_B(SETUP_START_POSITION, setup) = DEFAULT_START_POSITION;
+    MEM_B(SETUP_FIELD_0A, setup) = 8;
+    MEM_B(SETUP_TRACK, setup) = DEFAULT_TRACK;
+    MEM_W(SETUP_CONTROLS_1, setup) = (int32_t)PLAYER_1_CONTROLS;
+    MEM_W(SETUP_CONTROLS_2, setup) = (int32_t)PLAYER_2_CONTROLS;
+    MEM_B(SETUP_FIELD_18, setup) = 0;
+    MEM_B(SETUP_FIELD_19, setup) = 0;
+    MEM_B(SETUP_FIELD_1A, setup) = 1;
+}
+
+void aero_reset_scene_state(uint8_t* rdram, recomp_context* ctx) {
+    MEM_W(0, SCENE_CURRENT) = 0;
+    MEM_W(0, SCENE_REQUESTED) = 0;
+    aero_reset_race_setup(rdram, ctx);
+    MEM_W(0, SCENE_PHASE) = PHASE_EXIT;
+    MEM_W(0, SCENE_TRANSITION) = PHASE_SETUP;
+    MEM_W(0, RENDER_ENABLED) = 1;
+}
+
+void aero_load_course_overlay(uint8_t* rdram, recomp_context* ctx) {
+    enum { COURSE_OVERLAY_SIZE = 8 };
+    const gpr course = ctx->r4;
+    if (MEM_W(0, SCENE_LAUNCHED) == 0 && MEM_W(0, LOADED_COURSE) == (int32_t)course) {
+        ctx->r2 = 0;
+        return;
+    }
+    const gpr caller_stack = ctx->r29;
+    ctx->r29 = ADD32(caller_stack, -LIFECYCLE_FRAME_SIZE);
+    stop_frame_messages(rdram, ctx);
+    ctx->r4 = (gpr)(int32_t)0x80330800u;
+    ctx->r5 = ADD32(COURSE_OVERLAYS, course * COURSE_OVERLAY_SIZE);
+    AERO_CALL(0x80065704u, 0x800661C4u);
+    add_scheduler_client(rdram, ctx);
+    MEM_W(0, LOADED_COURSE) = (int32_t)course;
+    MEM_W(0, SCENE_LAUNCHED) = 0;
+    ctx->r2 = 1;
+    ctx->r29 = caller_stack;
 }
 
 void aero_load_scene_overlay(uint8_t* rdram, recomp_context* ctx) {

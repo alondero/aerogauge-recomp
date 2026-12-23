@@ -256,3 +256,9 @@ void aero_main_thread(uint8_t* rdram, recomp_context* ctx) {
     while (aero_guest_result(rdram, ctx, SDK_OS_RECV_MESG, MAIN_QUEUE, 0, OS_MESG_NOBLOCK, 0) == 0) continue;
     run_main_loop(rdram, ctx);
 }
+
+void aero_select_video_mode(uint8_t* rdram, recomp_context* ctx) {
+    enum { TV_MPAL = 2, VIDEO_MODE_MPAL = 30 };
+    (void)ctx;
+    MEM_W(0, VIDEO_MODE) = MEM_W(0, (gpr)(int32_t)0x80000300u) == TV_MPAL ? VIDEO_MODE_MPAL : VIDEO_MODE_NTSC;
+}

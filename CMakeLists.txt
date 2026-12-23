@@ -142,7 +142,53 @@ set(AERO_DIFFERENTIAL_SOURCES
     src/aero_synthesizer.c
     src/aero_audio_events.c
     src/aero_voice_control.c
-    src/aero_sequence_player.c)
+    src/aero_sequence_player.c
+    src/aero_audio_filters.c
+    src/aero_audio_reverb.c
+    src/aero_midi_sequence.c
+    src/aero_runtime_library.c
+    src/aero_serial_access.c
+    src/aero_audio_players.c
+    src/aero_audio_manager.c
+    src/aero_audio_sequencer.c
+    src/aero_race_sounds.c
+    src/aero_camera_motion.c
+    src/aero_course_scenery.c
+    src/aero_title_screens.c
+    src/aero_results_screen.c
+    src/aero_results_panels.c
+    src/aero_results_table.c
+    src/aero_championship.c
+    src/aero_course_animation.c
+    src/aero_course_surfaces.c
+    src/aero_finish_camera.c
+    src/aero_attract.c
+    src/aero_credits.c
+    src/aero_race_hud.c
+    src/aero_tuning.c
+    src/aero_car_effects.c
+    src/aero_text_format.c
+    src/aero_impact_effects.c
+    src/aero_cpu_driver.c
+    src/aero_race_flow.c
+    src/aero_race_timing.c
+    src/aero_race_results.c
+    src/aero_race_setup.c
+    src/aero_race_views.c
+    src/aero_model_drawing.c
+    src/aero_hud_panels.c
+    src/aero_hud_text.c
+    src/aero_scene_lifecycle.c
+    src/aero_frame_render.c
+    src/aero_usa_captions.c
+    src/aero_controller_pak.c
+    src/aero_record_page.c
+    src/aero_versus_results.c
+    src/aero_options_screen.c
+    src/aero_craft_page.c
+    src/aero_serial_packets.c
+    src/aero_kernel_support.c
+    src/aero_pak_files.c)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set(AERO_SOURCES
@@ -180,11 +226,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_car_update.c
         src/aero_standings.c
         src/aero_rcp_schedule.c
-        src/aero_scene_lifecycle.c
         src/aero_vehicle_controls.c
         src/aero_render_nodes.c
         src/aero_course_registry.c
-        src/aero_frame_render.c
         ${AERO_DIFFERENTIAL_SOURCES}
         src/aero_replay.cpp
         src/aero_replay_runtime.cpp
@@ -478,9 +522,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             target_compile_options(rom_differential_bodies_${region} PRIVATE -fsanitize-coverage=trace-cmp)
             target_link_libraries(${target} PRIVATE rom_differential_bodies_${region}
                 rom_differential_sources_${region} m)
-            foreach(shard RANGE 3)
+            foreach(shard RANGE 11)
                 aero_add_rom_test(rom_differential_${region}_${shard}
-                    COMMAND ${target} ${ROM_FILE_${region}} ${shard}/4)
+                    COMMAND ${target} ${ROM_FILE_${region}} ${shard}/12)
                 set_tests_properties(rom_differential_${region}_${shard} PROPERTIES TIMEOUT 300)
             endforeach()
         endfunction()
@@ -633,8 +677,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         set(PFS_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/pfs_test_funcs.c)
         add_custom_command(OUTPUT ${PFS_TEST_FUNCS}
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py
-                    ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs ${PFS_TEST_FUNCS}
-            DEPENDS tests/extract_pfs_test.py ${FUNC_C_SOURCES})
+                    ${ROM_REFERENCE_us} ${PFS_TEST_FUNCS}
+            DEPENDS tests/extract_pfs_test.py rom_reference_us ${ROM_REFERENCE_us}/../stamp)
         add_executable(test_pfs_rom tests/test_pfs_rom.cpp src/aero_pak.cpp ${PFS_TEST_FUNCS})
         target_include_directories(test_pfs_rom PRIVATE src ${N64MR}/N64Recomp/include)
         target_link_libraries(test_pfs_rom PRIVATE aero_log)
@@ -642,12 +686,18 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         aero_add_rom_test(controller_pak_rom_filesystem COMMAND test_pfs_rom
                  "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64")
         set_tests_properties(controller_pak_rom_filesystem PROPERTIES TIMEOUT 30)
+        add_executable(test_pak_files tests/test_pak_files.c tests/test_pak_bindings.c src/aero_pak_files.c
+            ${PFS_TEST_FUNCS})
+        target_include_directories(test_pak_files PRIVATE src tests ${N64MR}/N64Recomp/include)
+        target_compile_options(test_pak_files PRIVATE -fno-strict-aliasing)
+        aero_add_rom_test(controller_pak_equivalence_us COMMAND test_pak_files)
+        set_tests_properties(controller_pak_equivalence_us PROPERTIES TIMEOUT 60)
         if(TARGET RecompiledFuncsJP)
             set(JP_PFS_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/pfs_jp_test_funcs.c)
             add_custom_command(OUTPUT ${JP_PFS_TEST_FUNCS}
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/extract_pfs_test.py
-                        ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncsJP ${JP_PFS_TEST_FUNCS} jp
-                DEPENDS tests/extract_pfs_test.py ${JP_FUNC_SOURCES} VERBATIM)
+                        ${ROM_REFERENCE_jp} ${JP_PFS_TEST_FUNCS} jp
+                DEPENDS tests/extract_pfs_test.py rom_reference_jp ${ROM_REFERENCE_jp}/../stamp VERBATIM)
             add_executable(test_pfs_rom_jp tests/test_pfs_rom.cpp src/aero_pak.cpp ${JP_PFS_TEST_FUNCS})
             target_compile_definitions(test_pfs_rom_jp PRIVATE AERO_JAPAN_SUPPORT)
             target_include_directories(test_pfs_rom_jp PRIVATE src ${N64MR}/N64Recomp/include)

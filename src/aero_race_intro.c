@@ -17,18 +17,18 @@ extern uint32_t aero_ws_get_output_aspect_bits(void);
     extern recomp_func_t func_##us; \
     extern recomp_func_t jp_func_##jp
 
-DECLARE_PAIR(8001F6B4, 8001FF64);
-DECLARE_PAIR(8001F75C, 80020014);
-DECLARE_PAIR(8001F790, 80020048);
 DECLARE_PAIR(8001F998, 8002025C);
-DECLARE_PAIR(800199A0, 8001A3D8);
-DECLARE_PAIR(80019B90, 8001A5D0);
-DECLARE_PAIR(80009488, 80009A0C);
-DECLARE_PAIR(8000F990, 8000FE60);
 extern recomp_func_t aero_draw_championship_results;
+extern recomp_func_t aero_draw_course_markers;
+extern recomp_func_t aero_draw_no_controller;
+extern recomp_func_t aero_draw_race_clock;
 extern recomp_func_t aero_draw_race_outcome;
-extern recomp_func_t func_8000D670;
-extern recomp_func_t func_8006BA04;
+extern recomp_func_t aero_draw_text;
+extern recomp_func_t aero_format_text;
+extern recomp_func_t aero_present_players;
+extern recomp_func_t aero_set_text_color;
+extern recomp_func_t aero_set_text_position;
+extern recomp_func_t aero_find_safe_position;
 
 #undef DECLARE_PAIR
 
@@ -167,7 +167,7 @@ static void draw_ticker_text(IntroDraw* draw, gpr text, float extra, int origin)
     uint8_t* rdram = draw->rdram;
     gpr font = INTRO_ADDR(0x8008BEBCu, 0x8008BA5Cu);
     if (extra <= 0) {
-        draw_guest(draw, INTRO_CALLEE(8001F790, 80020048), text, font);
+        draw_guest(draw, aero_draw_text, text, font);
         return;
     }
 
@@ -218,11 +218,11 @@ static void draw_ticker_text(IntroDraw* draw, gpr text, float extra, int origin)
 }
 
 static void set_text_position(IntroDraw* draw, int x) {
-    call_guest(draw, INTRO_CALLEE(8001F6B4, 8001FF64), (gpr)x, 185, 0, 0, 0);
+    call_guest(draw, aero_set_text_position, (gpr)x, 185, 0, 0, 0);
 }
 
 static void set_text_color(IntroDraw* draw, unsigned r, unsigned g, unsigned b, unsigned alpha) {
-    call_guest(draw, INTRO_CALLEE(8001F75C, 80020014), r, g, b, alpha & 0xff, 0);
+    call_guest(draw, aero_set_text_color, r, g, b, alpha & 0xff, 0);
 }
 
 static void draw_ticker(IntroDraw* draw) {
@@ -249,7 +249,7 @@ static void draw_ticker(IntroDraw* draw) {
     if (frame == 2) {
         MEM_W(0, alpha) = 255;
         if (!AERO_IS_JP) {
-            gpr result = mode == 3 ? call_guest(draw, func_8000D670, 0, 0, 0, 0, 0) : 0;
+            gpr result = mode == 3 ? call_guest(draw, aero_find_safe_position, 0, 0, 0, 0, 0) : 0;
             MEM_W(0, GUEST_ADDR(0x80082120u)) = (int32_t)result;
         }
     }
@@ -312,7 +312,7 @@ static void draw_ticker(IntroDraw* draw) {
             int course = MEM_B(11, race);
             gpr delta = GUEST_ADDR(0x80082124u);
             gpr text = GUEST_ADDR(0x8013F7E0u);
-            call_guest(draw, func_8006BA04, text, GUEST_ADDR(0x80095538u), course + 1,
+            call_guest(draw, aero_format_text, text, GUEST_ADDR(0x80095538u), course + 1,
                        MEM_W(course * 4, delta), GUEST_ADDR(0x80095500u) + (mode == 3 ? 8 : 0));
             draw_ticker_text(draw, text, extra, origin);
         }
@@ -324,7 +324,7 @@ static void draw_ticker(IntroDraw* draw) {
             if (result > 0) {
                 format = GUEST_ADDR(0x80095510u);
             }
-            call_guest(draw, func_8006BA04, text, format, (gpr)result, 0, 0);
+            call_guest(draw, aero_format_text, text, format, (gpr)result, 0, 0);
             draw_ticker_text(draw, text, extra, origin);
         }
     }
@@ -370,12 +370,12 @@ static void draw_intro_overlays(IntroDraw* draw, gpr state) {
         mode = MEM_B(0, race);
         if (mode == 9 || mode == 10) {
             draw_guest(draw, aero_draw_championship_results, 0, 0);
-        } else if (mode == 7 && !call_guest(draw, INTRO_CALLEE(80009488, 80009A0C), 0, 0, 0, 0, 0)) {
-            draw_guest(draw, INTRO_CALLEE(8000F990, 8000FE60), 0, 0);
+        } else if (mode == 7 && !call_guest(draw, aero_present_players, 0, 0, 0, 0, 0)) {
+            draw_guest(draw, aero_draw_no_controller, 0, 0);
         }
     } else if (flags & 2) {
-        draw_guest(draw, INTRO_CALLEE(800199A0, 8001A3D8), 0, 0);
-        draw_guest(draw, INTRO_CALLEE(80019B90, 8001A5D0), 0, 0);
+        draw_guest(draw, aero_draw_race_clock, 0, 0);
+        draw_guest(draw, aero_draw_course_markers, 0, 0);
     }
 
     int fade_out = MEM_B(0x244, state);

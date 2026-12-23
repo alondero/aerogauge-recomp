@@ -1,3 +1,5 @@
+#include <math.h>
+
 #include "aero_guest_math.h"
 
 static const double SETTLED_STEP = 1.0 / 65536.0;
@@ -45,6 +47,74 @@ void aero_approach_integer(uint8_t* rdram, recomp_context* ctx) {
     if (distance == 0) return;
     const int32_t step = distance > 0 && distance <= steps ? 1 : distance / steps;
     MEM_W(0, ctx->r4) = (int32_t)((uint32_t)current + (uint32_t)step);
+}
+
+static int32_t bounded_step(int32_t distance, int32_t steps) {
+    if (distance > 0 && distance <= steps) return 1;
+    if (distance < 0 && distance >= -steps) return -1;
+    return distance / steps;
+}
+
+void aero_approach_unsigned_byte(uint8_t* rdram, recomp_context* ctx) {
+    const gpr value = ctx->r4;
+    const int32_t target = (uint8_t)ctx->r5;
+    const int32_t steps = (int32_t)ctx->r6;
+    const int32_t current = MEM_BU(0, value);
+    ctx->r2 = steps < 2 || target == current;
+    if (steps < 2) MEM_B(0, value) = (int8_t)target;
+    else if (target != current) MEM_B(0, value) = (int8_t)(current + bounded_step(target - current, steps));
+}
+
+void aero_approach_signed_byte(uint8_t* rdram, recomp_context* ctx) {
+    const gpr value = ctx->r4;
+    const int32_t target = (int8_t)ctx->r5;
+    const int32_t steps = (int32_t)ctx->r6;
+    const int32_t current = MEM_B(0, value);
+    ctx->r2 = steps < 2 || target == current;
+    if (steps < 2) MEM_B(0, value) = (int8_t)target;
+    else if (target != current) MEM_B(0, value) = (int8_t)(current + bounded_step(target - current, steps));
+}
+
+static void approach_vector(uint8_t* rdram, recomp_context* ctx, recomp_func_t* approach_component) {
+    enum { FRAME = 0x20 };
+    const gpr value = ctx->r4;
+    const gpr target = ctx->r5;
+    const gpr rate = ctx->r6;
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    uint32_t settled = 0;
+    for (int32_t axis = 0; axis < 3; ++axis) {
+        ctx->r4 = ADD32(value, axis * 4);
+        ctx->r5 = MEM_W(axis * 4, target);
+        ctx->r6 = rate;
+        approach_component(rdram, ctx);
+        if (ctx->r2 != 0) settled |= 1u << axis;
+    }
+    ctx->r2 = settled;
+    ctx->r29 = caller_stack;
+}
+
+void aero_approach_vector_in_steps(uint8_t* rdram, recomp_context* ctx) {
+    approach_vector(rdram, ctx, aero_approach_in_steps);
+}
+
+void aero_approach_vector_by_ratio(uint8_t* rdram, recomp_context* ctx) {
+    approach_vector(rdram, ctx, aero_approach_by_ratio);
+}
+
+static void scale_component(uint8_t* rdram, gpr component, float scale) {
+    aero_guest_store_f32(rdram, component, 0, aero_guest_load_f32(rdram, component, 0) * scale);
+}
+
+void aero_normalize_component_pointers(uint8_t* rdram, recomp_context* ctx) {
+    const float x = aero_guest_load_f32(rdram, ctx->r4, 0);
+    const float y = aero_guest_load_f32(rdram, ctx->r5, 0);
+    const float z = aero_guest_load_f32(rdram, ctx->r6, 0);
+    const float length = sqrtf(z * z + (x * x + y * y));
+    if (length == 0.0f) return;
+    const float scale = 1.0f / length;
+    scale_component(rdram, ctx->r4, scale);
+    scale_component(rdram, ctx->r5, scale);
+    scale_component(rdram, ctx->r6, scale);
 }
 
 void aero_single_bit_index(uint8_t* rdram, recomp_context* ctx) {

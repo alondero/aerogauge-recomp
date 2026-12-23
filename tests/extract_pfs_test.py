@@ -13,7 +13,8 @@ functions = {}
 for path in source.glob("*.c"):
     for match in re.finditer(r"RECOMP_FUNC void (\w+)\(.*?(?=RECOMP_FUNC void |\Z)", path.read_text(encoding="utf-8"), re.S):
         functions[match[1]] = match[0]
-pending = ["func_8006B440", "func_8006F040", "func_8006CDE0", "func_8006EC1C", "func_8006CFA0"]
+pending = ["func_8006B440", "func_8006F040", "func_8006CDE0", "func_8006EC1C", "func_8006CFA0",
+           "func_8006D0F0", "func_8006D2D0", "func_8006D5C0", "func_8006D820"]
 if japanese:
     pending = ["jp_func_8006C310", "jp_func_8006F650", "jp_func_8006F060",
                "jp_func_8006F2E0", "jp_func_8006E0A0"]

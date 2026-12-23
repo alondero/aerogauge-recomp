@@ -20,7 +20,25 @@
 #define SEQUENCE_SEEK        AERO_ADDR(0x80073A0Cu, 0x80073D2Cu)
 #define SEQUENCE_READ        AERO_ADDR(0x80073A84u, 0x80073DA4u)
 
+#define ALLOCATE_AUDIO       AERO_ADDR(0x80065B40u, 0x800665D0u)
+#define INIT_AUDIO_EVENTS    AERO_ADDR(0x8006A42Cu, 0x8006AEBCu)
+#define ADD_SYNTH_PLAYER     AERO_ADDR(0x8006A4A0u, 0x8006AF30u)
+#define RUN_SEQUENCE_PLAYER  AERO_ADDR(0x8006983Cu, 0x8006A2CCu)
+#define SYNTHESIZER          AERO_GUEST(0x80092E40u, 0x80090D90u)
+
 enum {
+    CONFIG_NOTE_COUNT = 0x00,
+    CONFIG_EVENT_COUNT = 0x04,
+    CONFIG_CHANNEL_COUNT = 0x08,
+    CONFIG_OSCILLATOR_FLAGS = 0x09,
+    CONFIG_HEAP = 0x0C,
+    CONFIG_START_OSCILLATOR = 0x10,
+    CONFIG_UPDATE_OSCILLATOR = 0x14,
+    CONFIG_STOP_OSCILLATOR = 0x18,
+
+    PLAYER_NEXT = 0x00,
+    PLAYER_CLIENT = 0x04,
+    PLAYER_HANDLER = 0x08,
     PLAYER_SYNTHESIZER = 0x14,
     PLAYER_SEQUENCE = 0x18,
     PLAYER_TIME = 0x1C,
@@ -28,8 +46,10 @@ enum {
     PLAYER_TICK_MICROSECONDS = 0x24,
     PLAYER_NEXT_DELTA = 0x28,
     PLAYER_STATE = 0x2C,
+    PLAYER_CHANNEL_MASK = 0x30,
     PLAYER_VOLUME = 0x32,
     PLAYER_CHANNEL_COUNT = 0x34,
+    PLAYER_OSCILLATOR_FLAGS = 0x35,
     PLAYER_EVENT = 0x38,
     PLAYER_EVENTS = 0x48,
     PLAYER_PENDING_EVENTS = 0x50,
@@ -813,5 +833,67 @@ void aero_run_sequence_player(uint8_t* rdram, recomp_context* ctx) {
         MEM_W(PLAYER_NEXT_DELTA, player) = delta;
     } while (delta == 0);
     MEM_W(PLAYER_TIME, player) = (int32_t)((uint32_t)MEM_W(PLAYER_TIME, player) + (uint32_t)delta);
+    ctx->r29 = caller_stack;
+}
+
+static void link_free_notes(uint8_t* rdram, gpr player, gpr config, gpr notes) {
+    enum { NOTE_SIZE = 0x38 };
+    MEM_W(PLAYER_FREE_NOTES, player) = 0;
+    gpr note = notes;
+    for (int32_t i = 0; i < MEM_W(CONFIG_NOTE_COUNT, config); ++i) {
+        MEM_W(NOTE_NEXT, note) = MEM_W(PLAYER_FREE_NOTES, player);
+        MEM_W(PLAYER_FREE_NOTES, player) = (int32_t)note;
+        note = ADD32(note, NOTE_SIZE);
+    }
+    MEM_W(PLAYER_FIRST_NOTE, player) = 0;
+    MEM_W(PLAYER_LAST_NOTE, player) = 0;
+}
+
+static gpr allocate_player_memory(uint8_t* rdram, recomp_context* ctx, gpr heap, gpr count, int32_t size) {
+    MEM_W(0x10, ctx->r29) = size;
+    return aero_guest_result(rdram, ctx, ALLOCATE_AUDIO, 0, 0, heap, count);
+}
+
+void aero_init_track_player(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0x40, NOTE_SIZE = 0x38, EVENT_SIZE = 0x1C };
+    enum { DEFAULT_TICK_MICROSECONDS = 488, DEFAULT_FRAME_MICROSECONDS = 16000, FULL_VOLUME = 0x7FFF };
+    enum { ALL_CHANNELS = 0xFF, FRAME_EVENT = 9 };
+    const gpr player = ctx->r4;
+    const gpr config = ctx->r5;
+    const gpr heap = MEM_W(CONFIG_HEAP, config);
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    MEM_W(PLAYER_BANK, player) = 0;
+    MEM_W(PLAYER_SEQUENCE, player) = 0;
+    MEM_H(PLAYER_CHANNEL_MASK, player) = ALL_CHANNELS;
+    MEM_W(PLAYER_TICK_MICROSECONDS, player) = DEFAULT_TICK_MICROSECONDS;
+    MEM_W(PLAYER_NEXT_DELTA, player) = 0;
+    MEM_W(PLAYER_STATE, player) = 0;
+    MEM_H(PLAYER_VOLUME, player) = FULL_VOLUME;
+    MEM_W(PLAYER_SYNTHESIZER, player) = MEM_W(0, SYNTHESIZER);
+    MEM_W(PLAYER_FRAME_TIME, player) = DEFAULT_FRAME_MICROSECONDS;
+    MEM_W(PLAYER_TIME, player) = 0;
+    MEM_B(PLAYER_OSCILLATOR_FLAGS, player) = MEM_B(CONFIG_OSCILLATOR_FLAGS, config);
+    MEM_W(PLAYER_START_OSCILLATOR, player) = MEM_W(CONFIG_START_OSCILLATOR, config);
+    MEM_W(PLAYER_UPDATE_OSCILLATOR, player) = MEM_W(CONFIG_UPDATE_OSCILLATOR, config);
+    MEM_W(PLAYER_STOP_OSCILLATOR, player) = MEM_W(CONFIG_STOP_OSCILLATOR, config);
+    MEM_W(PLAYER_LOOP_START, player) = 0;
+    MEM_W(PLAYER_LOOP_END, player) = 0;
+    MEM_W(PLAYER_LOOP_COUNT, player) = 0;
+    MEM_H(PLAYER_EVENT, player) = FRAME_EVENT;
+    MEM_B(PLAYER_CHANNEL_COUNT, player) = MEM_B(CONFIG_CHANNEL_COUNT, config);
+    const gpr channels = MEM_BU(CONFIG_CHANNEL_COUNT, config);
+    MEM_W(PLAYER_CHANNELS, player) =
+        (int32_t)allocate_player_memory(rdram, ctx, heap, channels, CHANNEL_SIZE);
+    ctx->r4 = player;
+    aero_clear_channels(rdram, ctx);
+    const gpr notes = allocate_player_memory(rdram, ctx, heap, MEM_W(CONFIG_NOTE_COUNT, config), NOTE_SIZE);
+    link_free_notes(rdram, player, config, notes);
+    const gpr events = allocate_player_memory(rdram, ctx, heap, MEM_W(CONFIG_EVENT_COUNT, config), EVENT_SIZE);
+    aero_guest_call(rdram, ctx, INIT_AUDIO_EVENTS, ADD32(player, PLAYER_EVENTS), events,
+                    MEM_W(CONFIG_EVENT_COUNT, config), 0);
+    MEM_W(PLAYER_NEXT, player) = 0;
+    MEM_W(PLAYER_HANDLER, player) = (int32_t)RUN_SEQUENCE_PLAYER;
+    MEM_W(PLAYER_CLIENT, player) = (int32_t)player;
+    aero_guest_call(rdram, ctx, ADD_SYNTH_PLAYER, MEM_W(0, SYNTHESIZER), player, 0, 0);
     ctx->r29 = caller_stack;
 }

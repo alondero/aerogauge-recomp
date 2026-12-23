@@ -291,3 +291,66 @@ void aero_cents_to_ratio(uint8_t* rdram, recomp_context* ctx) {
     }
     ctx->f0.fl = ratio;
 }
+
+enum {
+    MARKER_TRACKS = 0x00,
+    MARKER_TICKS = 0x04,
+    MARKER_LAST_DELTA = 0x08,
+    MARKER_CURSOR = 0x0C,
+    MARKER_REPEAT_CURSOR = 0x4C,
+    MARKER_REPEAT_LENGTH = 0x8C,
+    MARKER_STATUS = 0x9C,
+    MARKER_TRACK_DELTA = 0xAC,
+};
+
+static void save_sequence_marker(uint8_t* rdram, gpr sequence, gpr marker) {
+    MEM_W(MARKER_TRACKS, marker) = MEM_W(SEQ_TRACKS, sequence);
+    MEM_W(MARKER_TICKS, marker) = MEM_W(SEQ_TICKS, sequence);
+    MEM_W(MARKER_LAST_DELTA, marker) = MEM_W(SEQ_LAST_DELTA, sequence);
+    for (uint32_t track = 0; track < TRACK_COUNT; ++track) {
+        const uint32_t word = track * 4;
+        MEM_W(MARKER_CURSOR + word, marker) = MEM_W(SEQ_CURSOR + word, sequence);
+        MEM_W(MARKER_REPEAT_CURSOR + word, marker) = MEM_W(SEQ_REPEAT_CURSOR + word, sequence);
+        MEM_B(MARKER_REPEAT_LENGTH + track, marker) = MEM_B(SEQ_REPEAT_LENGTH + track, sequence);
+        MEM_B(MARKER_STATUS + track, marker) = MEM_B(SEQ_STATUS + track, sequence);
+        MEM_W(MARKER_TRACK_DELTA + word, marker) = MEM_W(SEQ_TRACK_DELTA + word, sequence);
+    }
+}
+
+void aero_mark_sequence_ticks(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0x150, SCRATCH_SEQUENCE = 0x48, EVENT = 0x140 };
+    const gpr marker = ctx->r5;
+    const uint32_t wanted = (uint32_t)ctx->r6;
+    const gpr file = MEM_W(SEQ_FILE, ctx->r4);
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    const gpr sequence = ADD32(ctx->r29, SCRATCH_SEQUENCE);
+    const gpr event = ADD32(ctx->r29, EVENT);
+    ctx->r4 = sequence;
+    ctx->r5 = file;
+    aero_open_sequence(rdram, ctx);
+    do {
+        save_sequence_marker(rdram, sequence, marker);
+        ctx->r4 = sequence;
+        ctx->r5 = event;
+        aero_read_sequence_event(rdram, ctx);
+    } while (MEM_H(EVENT_TYPE, event) != READ_SEQUENCE_END && (uint32_t)MEM_W(SEQ_TICKS, sequence) < wanted);
+    ctx->r29 = caller_stack;
+}
+
+void aero_get_sequence_ticks(uint8_t* rdram, recomp_context* ctx) { ctx->r2 = MEM_W(SEQ_TICKS, ctx->r4); }
+
+static double file_division(uint8_t* rdram, gpr sequence) {
+    return (double)(uint32_t)MEM_W(FILE_DIVISION, MEM_W(SEQ_FILE, sequence));
+}
+
+void aero_seconds_to_track_ticks(uint8_t* rdram, recomp_context* ctx) {
+    const double microseconds = (double)aero_word_to_float(ctx->r5) * 1000000.0;
+    const double scaled = microseconds * file_division(rdram, ctx->r4);
+    ctx->r2 = S32(aero_double_to_u32(scaled / (double)(uint32_t)ctx->r6));
+}
+
+void aero_track_ticks_to_seconds(uint8_t* rdram, recomp_context* ctx) {
+    const float elapsed = (float)(int32_t)ctx->r5 * aero_u32_to_float((uint32_t)ctx->r6);
+    const uint32_t division = (uint32_t)MEM_W(FILE_DIVISION, MEM_W(SEQ_FILE, ctx->r4));
+    ctx->f0.fl = (float)((double)elapsed / ((double)aero_u32_to_float(division) * 1000000.0));
+}

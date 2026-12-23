@@ -13,7 +13,7 @@ the [README](../../README.md).
 | Size | 8 MiB |
 | XXH3-64 | 89ea0690f3e22201 |
 | CPU entrypoint | 0x80000400 |
-| CPU text input range | ROM 0x1000 through 0x7F4BF, end exclusive at 0x7F4C0 |
+| CPU text input range | ROM 0x1000 through 0x7C9FF, end exclusive at 0x7CA00; RSP microcode follows |
 | Symbol and recompiler inputs | aerogauge.syms.toml and aerogauge.us.toml |
 
 The file name is part of the normal build path. A different path can be
@@ -39,7 +39,7 @@ in [japan_rev_a.py](../../scripts/japan_rev_a.py).
 | XXH3-64 after normalization | d10125abf640077f |
 | SHA-256 after normalization | 1abff752862450bbfd3cfbb75b1c217daa57f524bee65f14ae436519a615368a |
 | CPU entrypoint / boot body | 0x80000400 / 0x80065DB0 |
-| Recompiler section ROM range | 0x1000 through 0x7F24F, end exclusive 0x7F250 |
+| Recompiler section ROM range | 0x1000 through 0x7C78F, end exclusive 0x7C790; RSP microcode follows |
 | RSP text / data ROM offsets | 0x7F0C0 / 0xC5700 |
 | Game/save identifier | aerogauge.jp.rev_a |
 

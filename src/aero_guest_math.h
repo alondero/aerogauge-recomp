@@ -37,7 +37,20 @@ static inline float aero_u32_to_float(uint32_t value) {
     return (int32_t)value < 0 ? converted + 4294967296.0f : converted;
 }
 
+static inline int32_t aero_double_to_integer(double value) {
+    return aero_japan ? (int32_t)(int64_t)value : (int32_t)value;
+}
+
+static inline int32_t aero_float_to_integer(float value) {
+    return aero_japan ? (int32_t)(int64_t)value : (int32_t)value;
+}
+
 static inline uint32_t aero_float_to_u32(float value) {
+    const int32_t truncated = (int32_t)(int64_t)value;
+    return truncated < 0 ? UINT32_MAX : (uint32_t)truncated;
+}
+
+static inline uint32_t aero_double_to_u32(double value) {
     const int32_t truncated = (int32_t)(int64_t)value;
     return truncated < 0 ? UINT32_MAX : (uint32_t)truncated;
 }
