@@ -379,3 +379,6 @@ void aero_release_sound(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(SOUND_RECORD, sound) = 0;
     if (MEM_W(PLAYER_TARGET, player) == index) MEM_W(PLAYER_TARGET, player) = -1;
 }
+
+void aero_sound_event_hook_1(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }
+void aero_sound_event_hook_2(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }

@@ -14,6 +14,7 @@ LITERALS, LITERALS_END = 0x80080000, 0x800A0000
 V0, F0, F12, F14 = 2, 32, 44, 46
 BODY_FILES = 4
 CALLER_SAVED = sum(1 << r for r in (1, 2, 3, *range(4, 16), 24, 25, 31, *range(32, 52)))
+SDK_PREFIX = "sdk_"
 NATIVE_ENTRY = re.compile(r"^void (\w+)\(uint8_t\* rdram, recomp_context\* ctx\) \{", re.M)
 
 
@@ -290,7 +291,11 @@ def main():
     arguments, returns = interfaces(bodies)
     pool = literal_pool(bodies)
     entries = {name for path in args.sources for name in NATIVE_ENTRY.findall(path.read_text(encoding="utf-8"))}
-    natives = {f["vram"]: f["name"] for f in replaced["functions"] if f["name"] in entries}
+    natives = {}
+    for function in replaced["functions"]:
+        for name in (function["name"], SDK_PREFIX + function["name"]):
+            if name in entries:
+                natives[function["vram"]] = name
     single_region = {name for us, jp, name in NATIVE_REPLACEMENTS if ABSENT in (us, jp)}
     if missing := sorted(entries - set(natives.values()) - single_region):
         raise SystemExit("Entries absent from the symbol table: " + ", ".join(missing))
@@ -347,6 +352,9 @@ def main():
             literal = f"k_literals_{vram:08X}, {max(len(literals), 1)}, k_blocks_{vram:08X}, {len(marks)}"
         index = len(rows)
         lines.append(f"void {symbol}(uint8_t* rdram, recomp_context* ctx) {{ differential_call(rdram, ctx, {index}); }}")
+        if vram in natives and natives[vram].startswith(SDK_PREFIX):
+            alias = natives[vram].removeprefix(SDK_PREFIX) + "_recomp"
+            lines.append(f"void {alias}(uint8_t* rdram, recomp_context* ctx) {{ differential_call(rdram, ctx, {index}); }}")
         rows.append(f'    {{0x{vram:08X}u, "{natives.get(vram, name)}", {symbol}, {body}, {native}, 0x{flags:X}, '
                     f"{bodies[vram].stack_words}, {len(bodies[vram].words)}, {literal}}},")
     known = {names[v] if names[v] in defined or names[v] in called else names[v] + "_recomp" for v in names}

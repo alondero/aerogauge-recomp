@@ -710,3 +710,6 @@ void aero_player_championship_rank(uint8_t* rdram, recomp_context* ctx) {
 void aero_player_championship_points(uint8_t* rdram, recomp_context* ctx) {
     ctx->r2 = player_standing(rdram, STANDINGS_POINTS);
 }
+
+void aero_sprite_hook_1(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }
+void aero_sprite_hook_2(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }

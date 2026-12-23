@@ -333,3 +333,5 @@ void aero_draw_backdrop(uint8_t* rdram, recomp_context* ctx) {
     }
     MEM_W(0, ctx->r4) = (int32_t)list.cursor;
 }
+
+void aero_ignore_camera_argument(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }

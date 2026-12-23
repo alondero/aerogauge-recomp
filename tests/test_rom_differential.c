@@ -371,19 +371,40 @@ static void stub(recomp_context* ctx, unsigned flags) {
     ctx->f0.u32h = 0;
 }
 
+static int library_subject(void) { return strncmp(subject->name, "sdk_", 4) == 0; }
+static int isolated(void) { return library_subject() && active->stub_seed % 2 == 0; }
+
+static void answer_isolated_call(recomp_context* ctx) {
+    const gpr pointers[] = {ctx->r4, ctx->r5, ctx->r6, ctx->r7};
+    const uint32_t choice = next_random(&stub_state);
+    for (unsigned i = 0; i < 4; ++i) {
+        const uint32_t address = (uint32_t)pointers[i] - 0x80000000u;
+        const uint32_t half = next_random(&stub_state) % 3 == 0 ? pick_value(&stub_state, 0, 2) : literal(&stub_state);
+        if (address >= STACK_LOW && address < STACK_TOP && address % 4 == 0 && choice >> i & 1) {
+            enum { PAK_BUFFER = 3, LAST_WORD = 0x1C };
+            const uint32_t end = i == PAK_BUFFER ? LAST_WORD : 0;
+            raw_store(address + end, 4, half << 16 | (pick_value(&stub_state, 0, 2) & 0xFFFFu));
+        }
+    }
+    if (choice >> 8 & 1) ctx->r2 = 0;
+    else if (choice >> 9 & 1) ctx->r2 = choice >> 10 & 7;
+}
+
 void differential_call(uint8_t* memory, recomp_context* ctx, unsigned index) {
     const DifferentialFunction* function = &k_functions[index];
     if (memory != rdram) siglongjmp(escape, CRASHED);
     uint64_t choice = active->stub_seed ^ index * 0xD1342543DE82EF95ull;
-    const int stubbed = function->rom == NULL ||
+    const int stubbed = function->rom == NULL || isolated() ||
                         (function->native == NULL && active->stub_seed % 3 != 0 && next_random(&choice) % 4 != 0 &&
                          !points_to_stack(ctx, function->flags));
     if (!stubbed) {
+        if (library_subject()) ctx->r2 = 0;
         function->rom(memory, ctx);
         return;
     }
     record(ctx, function->address, function->flags, function->stack_words);
     stub(ctx, function->flags);
+    if (isolated()) answer_isolated_call(ctx);
 }
 
 static void unknown_call(uint8_t* memory, recomp_context* ctx) {
@@ -458,6 +479,7 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
     ctx->r29 = (gpr)(int32_t)(0x80000000u + STACK_TOP);
     ctx->f12.u32l = input->f12;
     ctx->f14.u32l = input->f14;
+    ctx->f12.u32h = input->f14;
     entry_context = *ctx;
     stub_state = input->stub_seed;
     event_limit = MAX_EVENTS >> input->stub_seed % 5 * 2;

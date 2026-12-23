@@ -13,10 +13,13 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_VERSION = 1
-REPLACEMENT_STATUSES = {"behavioral", "matching"}
+REPLACEMENT_STATUSES = {"behavioral", "matching", "runtime"}
+FUNCTION_STATUSES = {"behavioral": "source", "matching": "matching", "runtime": "runtime"}
+SOURCE_STATUSES = {"source", "matching", "runtime"}
 REPLACEMENT_KEYS = {
     "symbol", "label", "unit", "status", "source", "documentation", "verification", "notes", "absorbs",
 }
+ASSEMBLY_KEYS = {"symbol", "label", "reason", "documentation"}
 
 STATUS_DETAILS = {
     "matching": {
@@ -28,6 +31,16 @@ STATUS_DETAILS = {
         "label": "Behavioral source",
         "color": "#57a773",
         "description": "Complete readable source verified against an independent behavioral oracle.",
+    },
+    "runtime": {
+        "label": "Behavioral source, runtime-executed",
+        "color": "#8fc1a9",
+        "description": "Complete readable source verified against the original body. The port runs the host runtime instead.",
+    },
+    "assembly": {
+        "label": "Handwritten assembly",
+        "color": "#b5838d",
+        "description": "Original assembly with no C form: processor control, cache, or exception code.",
     },
     "absorbed": {
         "label": "Absorbed split entry",
@@ -122,6 +135,13 @@ def load_definition(path: Path) -> dict:
             if owner is not None:
                 raise ReportError(f"{where}: {absorbed} is already absorbed by {owner}")
             absorbed_seen[absorbed] = entry["symbol"]
+    for index, entry in enumerate(data.get("assembly", [])):
+        where = f"assembly[{index}]"
+        if set(entry) != ASSEMBLY_KEYS:
+            raise ReportError(f"{where}: keys must be exactly {', '.join(sorted(ASSEMBLY_KEYS))}")
+        if entry["symbol"] in seen or entry["symbol"] in absorbed_seen:
+            raise ReportError(f"{where}: {entry['symbol']} is already registered")
+        seen.add(entry["symbol"])
     both = sorted(set(absorbed_seen) & seen)
     if both:
         raise ReportError(f"symbols cannot be both replacements and absorbed entries: {', '.join(both)}")
@@ -260,9 +280,10 @@ def complement(section: dict, intervals: list[tuple[int, int]]) -> list[tuple[in
 def classify_functions(definition: dict, recompile_config: dict, functions: list[dict]) -> tuple[dict[str, str], dict[str, str]]:
     replacements = {entry["symbol"]: entry for entry in definition.get("replacement", [])}
     by_name = {function["name"]: function for function in functions}
-    missing = sorted(set(replacements) - set(by_name))
+    assembly = {entry["symbol"] for entry in definition.get("assembly", [])}
+    missing = sorted((set(replacements) | assembly) - set(by_name))
     if missing:
-        raise ReportError(f"replacement symbols absent from the symbol table: {', '.join(missing)}")
+        raise ReportError(f"registered symbols absent from the symbol table: {', '.join(missing)}")
 
     absorbed_by = {}
     for entry in replacements.values():
@@ -288,7 +309,9 @@ def classify_functions(definition: dict, recompile_config: dict, functions: list
         name = function["name"]
         replacement = replacements.get(name)
         if replacement:
-            status = "matching" if replacement["status"] == "matching" else "source"
+            status = FUNCTION_STATUSES[replacement["status"]]
+        elif name in assembly:
+            status = "assembly"
         elif name in absorbed_by:
             status = "absorbed"
         elif name in stubbed:
@@ -335,12 +358,11 @@ def sweep_coverage(sections: list[dict], functions: list[dict], statuses: dict[s
                     weights[index] += share
                     overlap_counts[index] = max(overlap_counts[index], len(active))
                     active_states.add(statuses[functions[index]["name"]])
-                source_like = {"source", "matching"}
-                if active_states <= {"matching"}:
-                    state = "matching"
-                elif active_states <= source_like:
-                    state = "source" if "source" in active_states else "matching"
-                elif active_states & source_like:
+                if len(active_states) == 1:
+                    state = next(iter(active_states))
+                elif active_states <= SOURCE_STATUSES:
+                    state = "source" if "source" in active_states else "runtime"
+                elif active_states & SOURCE_STATUSES:
                     state = "mixed-source"
                 elif "generated" in active_states:
                     state = "generated"
@@ -400,6 +422,9 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
     )
 
     replacements = {entry["symbol"]: entry for entry in definition.get("replacement", [])}
+    for entry in definition.get("assembly", []):
+        replacements[entry["symbol"]] = {
+            "label": entry["label"], "documentation": entry["documentation"], "notes": entry["reason"]}
     output_functions = []
     for index, function in enumerate(functions):
         section = sections[function["sectionIndex"]]
@@ -425,30 +450,39 @@ def build_report(config_path: Path) -> tuple[dict, Path, Path, Path]:
             "absorbedBy": absorbed_by.get(name, ""),
         })
 
-    source_like = {"source", "matching"}
     declared_sum = sum(function["size"] for function in output_functions)
     unique_code = sum(sum(end - start for start, end in intervals) for intervals in unique_by_section)
     section_bytes = sum(section["size"] for section in sections)
-    source_bytes = sectioned_range_size(output_functions, sections, source_like)
+    source_bytes = sectioned_range_size(output_functions, sections, SOURCE_STATUSES)
     matching_bytes = sectioned_range_size(output_functions, sections, {"matching"})
-    source_count = sum(function["status"] in source_like for function in output_functions)
+    source_count = sum(function["status"] in SOURCE_STATUSES for function in output_functions)
     matching_count = sum(function["status"] == "matching" for function in output_functions)
+    runtime_count = sum(function["status"] == "runtime" for function in output_functions)
+    assembly_count = sum(function["status"] == "assembly" for function in output_functions)
+    assembly_bytes = sectioned_range_size(output_functions, sections, {"assembly"})
+    recoverable_bytes = unique_code - assembly_bytes
     declared_functions = len(output_functions)
     absorbed_count = sum(function["status"] == "absorbed" for function in output_functions)
     tracked_functions = declared_functions - absorbed_count
+    recoverable_functions = tracked_functions - assembly_count
     totals = {
         "functions": tracked_functions,
         "declaredFunctions": declared_functions,
         "absorbedFunctions": absorbed_count,
         "sourceFunctions": source_count,
         "matchingFunctions": matching_count,
-        "functionPercent": (source_count / tracked_functions * 100) if tracked_functions else 0.0,
+        "runtimeFunctions": runtime_count,
+        "assemblyFunctions": assembly_count,
+        "assemblyBytes": assembly_bytes,
+        "recoverableFunctions": recoverable_functions,
+        "recoverableBytes": recoverable_bytes,
+        "functionPercent": (source_count / recoverable_functions * 100) if recoverable_functions else 0.0,
         "declaredBytes": declared_sum,
         "uniqueCodeBytes": unique_code,
         "sectionBytes": section_bytes,
         "sourceBytes": source_bytes,
         "matchingBytes": matching_bytes,
-        "sourcePercent": (source_bytes / unique_code * 100) if unique_code else 0.0,
+        "sourcePercent": (source_bytes / recoverable_bytes * 100) if recoverable_bytes else 0.0,
         "matchingPercent": (matching_bytes / unique_code * 100) if unique_code else 0.0,
         "sectionSourcePercent": (source_bytes / section_bytes * 100) if section_bytes else 0.0,
         "duplicatedDeclaredBytes": declared_sum - unique_code,
@@ -521,10 +555,11 @@ def write_or_check(config_path: Path, output_override: Path | None, check: bool)
     print(f"wrote {output}")
     print(
         "source-owned: "
-        f"{totals['sourceFunctions']}/{totals['functions']} functions "
+        f"{totals['sourceFunctions']}/{totals['recoverableFunctions']} functions "
         f"({totals['functionPercent']:.2f}%), "
-        f"{totals['sourceBytes']}/{totals['uniqueCodeBytes']} unique code bytes "
-        f"({totals['sourcePercent']:.2f}%)"
+        f"{totals['sourceBytes']}/{totals['recoverableBytes']} unique code bytes "
+        f"({totals['sourcePercent']:.2f}%); "
+        f"{totals['assemblyFunctions']} handwritten assembly entries, {totals['assemblyBytes']} bytes"
     )
     return 0
 
@@ -703,7 +738,8 @@ footer { color: var(--muted); font-size: 0.9rem; max-width: 90rem; }
     <p class="muted">
       Function progress compares complete replacement entries with independent symbol entries.
       Non-independent split fragments absorbed by a complete replacement are excluded from that
-      denominator rather than counted as remaining work.
+      denominator rather than counted as remaining work. Handwritten assembly has no C form, so it is
+      listed separately and left out of both denominators.
       Byte progress compares ranges covered by complete source replacements with declared function
       ranges. Ranges are unioned within each code section and then summed, so overlays reusing one
       runtime address remain distinct bodies. Overlapping declarations do not double-count bytes in
@@ -743,7 +779,7 @@ footer { color: var(--muted); font-size: 0.9rem; max-width: 90rem; }
       <div class="table-wrap"><table id="source-table"></table></div>
     </section>
     <section class="panel">
-      <h2>Largest remaining declarations</h2>
+      <h2>Remaining declarations and handwritten assembly</h2>
       <div class="table-wrap"><table id="remaining-table"></table></div>
     </section>
   </div>
@@ -769,7 +805,7 @@ const esc = value => String(value ?? "").replace(/[&<>'"]/g, character => ({
 }[character]));
 const pct = value => percentFormat.format(value) + "%";
 const statusOf = key => REPORT.statuses[key] || {label: key, color: "#777", description: ""};
-const sourceLike = status => status === "source" || status === "matching";
+const sourceLike = status => ["source", "matching", "runtime"].includes(status);
 
 function link(path, text) {
   if (!path) return "";
@@ -782,15 +818,21 @@ function renderSummary() {
   const cards = [
     {
       label: "Complete source function entries",
-      value: `${number.format(t.sourceFunctions)} / ${number.format(t.functions)}`,
-      detail: `${pct(t.functionPercent)} of independent entries; ${number.format(t.absorbedFunctions)} split fragments absorbed`,
+      value: `${number.format(t.sourceFunctions)} / ${number.format(t.recoverableFunctions)}`,
+      detail: `${pct(t.functionPercent)} of independent entries outside handwritten assembly; the port runs the host runtime for ${number.format(t.runtimeFunctions)} of them`,
       width: t.functionPercent
     },
     {
       label: "Recovered source code coverage",
-      value: `${number.format(t.sourceBytes)} / ${number.format(t.uniqueCodeBytes)}`,
-      detail: `${pct(t.sourcePercent)} of unique declared code bytes; ${number.format(t.mixedSourceBytes)} bytes overlap non-source declarations`,
+      value: `${number.format(t.sourceBytes)} / ${number.format(t.recoverableBytes)}`,
+      detail: `${pct(t.sourcePercent)} of unique declared code bytes outside handwritten assembly; ${number.format(t.mixedSourceBytes)} bytes overlap non-source declarations`,
       width: t.sourcePercent
+    },
+    {
+      label: "Handwritten assembly",
+      value: `${number.format(t.assemblyFunctions)} entries`,
+      detail: `${number.format(t.assemblyBytes)} bytes with no C form; not counted as recovered source`,
+      width: t.uniqueCodeBytes ? t.assemblyBytes / t.uniqueCodeBytes * 100 : 0
     },
     {
       label: "Byte-matched preservation",
@@ -822,7 +864,7 @@ function renderLegend() {
   const counts = new Map();
   for (const f of REPORT.functions.filter(f => f.tracked)) counts.set(f.status, (counts.get(f.status) || 0) + 1);
   document.getElementById("status-counts").textContent = "Independent entries: " +
-    ["matching", "source", "generated", "stubbed", "ignored"]
+    ["matching", "source", "runtime", "generated", "stubbed", "ignored", "assembly"]
       .map(status => `${statusOf(status).label} ${number.format(counts.get(status) || 0)}`)
       .join(" · ");
 }

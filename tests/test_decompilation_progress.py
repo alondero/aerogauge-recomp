@@ -12,7 +12,6 @@ from tools.build_decompilation_progress import (
     ReportError,
     build_report,
     load_definition,
-    replacement_symbol_list,
 )
 
 CONFIG = ROOT / "decompilation.toml"
@@ -27,10 +26,11 @@ class RegistryTests(unittest.TestCase):
             with self.subTest(symbol=entry["symbol"]):
                 self.assertTrue((ROOT / entry["source"]).is_file())
                 self.assertTrue((ROOT / entry["documentation"]).is_file())
-                self.assertIn(entry["status"], {"behavioral", "matching"})
+                self.assertIn(entry["status"], {"behavioral", "matching", "runtime"})
 
     def test_both_regions_dispatch_every_replacement_natively_without_hooks(self):
-        documented = set(replacement_symbol_list(CONFIG))
+        documented = {entry["symbol"] for entry in load_definition(CONFIG)["replacement"]
+                      if entry["status"] != "runtime"}
         self.assertEqual(documented, set(region_replacements(False).values()))
         for name, japanese in (("aerogauge.us.toml", False), ("aerogauge.jp.toml", True)):
             with self.subTest(config=name):
@@ -43,6 +43,20 @@ class RegistryTests(unittest.TestCase):
                 self.assertEqual(patches["aero_native_replacements"], registered)
                 self.assertLessEqual(set(registered), set(patches["ignored"]))
                 self.assertTrue(set(registered).isdisjoint(patches["stubs"]))
+
+    def test_runtime_entries_are_not_dispatched_and_assembly_stays_untranslated(self):
+        definition = load_definition(CONFIG)
+        runtime = {entry["symbol"] for entry in definition["replacement"] if entry["status"] == "runtime"}
+        assembly = {entry["symbol"] for entry in definition["assembly"]}
+        patches = tomllib.loads((ROOT / "aerogauge.us.toml").read_text(encoding="utf-8"))["patches"]
+        self.assertTrue(runtime.isdisjoint(region_replacements(False).values()))
+        self.assertLessEqual(set(patches["stubs"]), assembly)
+        self.assertTrue(assembly.isdisjoint(region_replacements(False).values()))
+        for entry in definition["replacement"]:
+            if entry["status"] == "runtime":
+                with self.subTest(symbol=entry["symbol"]):
+                    source = (ROOT / entry["source"]).read_text(encoding="utf-8")
+                    self.assertIn(f'void sdk_{entry["symbol"]}(', source)
 
     def test_invalid_status_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -74,7 +88,9 @@ class ReportTests(unittest.TestCase):
         state_sizes = {}
         for segment in self.report["memory"]:
             state_sizes[segment["state"]] = state_sizes.get(segment["state"], 0) + segment["size"]
-        self.assertEqual(state_sizes["source"], totals["sourceBytes"])
+        self.assertEqual(state_sizes["source"] + state_sizes["runtime"], totals["sourceBytes"])
+        self.assertEqual(totals["recoverableBytes"] + totals["assemblyBytes"], totals["uniqueCodeBytes"])
+        self.assertEqual(totals["sourceFunctions"], totals["recoverableFunctions"])
         self.assertNotIn("mixed-source", state_sizes)
 
     def test_multiple_sections_and_absorbed_fragments_are_supported(self):

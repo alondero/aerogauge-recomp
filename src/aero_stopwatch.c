@@ -2,6 +2,10 @@
 
 #define MULTIPLY_U64      0x8006D4E8u
 #define DIVIDE_U64        0x8006D3E8u
+#define ROTATE_MATRIX     0x8006C630u
+#define MULTIPLY_MATRICES 0x80024F00u
+#define SINE              0x8006C520u
+#define READ_TIME_TWICE   0x800265B0u
 #define START_TIMES       ((gpr)(int32_t)0x801A1240u)
 #define STOPWATCH_UNUSED  ((gpr)(int32_t)0x80090D68u)
 #define CLOCK_RATE        ((gpr)(int32_t)0x800915C0u)
@@ -51,6 +55,21 @@ void aero_read_time_twice(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, 0x18);
     read_time(rdram, ctx);
     read_time(rdram, ctx);
+    ctx->r29 = caller_stack;
+}
+
+void aero_time_matrix_work(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0x70, MATRIX = 0x30, ROTATION_Z = 0x10, ANGLE = 0x42C80000, AXIS_Y = 0x3DCCCCCD };
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    const gpr matrix = ADD32(ctx->r29, MATRIX);
+    MEM_W(ROTATION_Z, ctx->r29) = 0;
+    aero_guest_call(rdram, ctx, ROTATE_MATRIX, matrix, ANGLE, 0, AXIS_Y);
+    aero_guest_call(rdram, ctx, MULTIPLY_MATRICES, matrix, matrix, matrix, ctx->r7);
+    for (int i = 0; i < 2; ++i) {
+        ctx->r4 = 0;
+        LOOKUP_FUNC(SINE)(rdram, ctx);
+    }
+    LOOKUP_FUNC(READ_TIME_TWICE)(rdram, ctx);
     ctx->r29 = caller_stack;
 }
 

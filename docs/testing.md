@@ -298,13 +298,17 @@ path and a case name to run one function:
 ./build/test_rom_equivalence_us "AeroGauge (USA).z64" aero_update_car
 ~~~
 
-`rom_differential_us_0` to `_11` and `rom_differential_jp_0` to `_11` run 1066 functions recovered
+`rom_differential_us_0` to `_11` and `rom_differential_jp_0` to `_11` run 1082 functions recovered
 without hand-written cases. `tests/generate_rom_differential.py` derives every
 argument and result register from the original call graph and translates all
 original bodies with tracked memory. The runner mutates arguments and the memory
 each original body reads, keeps inputs that reach new code, and compares touched
 memory, results, callee-saved registers, and ordered calls. Some callees run
-their original bodies and others are replaced by stubs that change memory. A
+their original bodies and others are replaced by stubs that change memory. The
+same tests cover the 47 library functions in `src/sdk`, which use a second
+translation in `build/rom_sdk_reference_us` and `build/rom_sdk_reference_jp`
+that also restores the bodies the runtime replaces. For those entries, half of
+the inputs replace every callee with a stub. A
 function fails when fewer than 5% of its inputs finish, or when a block only ran
 with inputs whose memory overlapped. Reads of a hardware register return values
 chosen by the runner, and both bodies must make the same register accesses in the

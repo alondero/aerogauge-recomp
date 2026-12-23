@@ -11,13 +11,13 @@
 
 #define CARTRIDGE_BASE      AERO_GUEST(0x80000308u, 0x80000308u)
 #define INTERRUPT_MASK      AERO_GUEST(0x80094830u, 0x800915CCu)
-#define DEVICE_LIST         AERO_GUEST(0x8009485Cu, 0x8009485Cu)
+#define DEVICE_LIST         AERO_GUEST(0x8009485Cu, 0x8009233Cu)
 #define ACTIVE_DEVICES      AERO_GUEST(0x80094860u, 0x80094860u)
 #define RUN_QUEUE           AERO_GUEST(0x80094878u, 0x80092348u)
 #define CARTRIDGE_EVENT     AERO_GUEST(0x801AAB50u, 0x801AAB50u)
 #define CARTRIDGE_DEVICE    AERO_GUEST(0x801AD390u, 0x801AD390u)
-#define DISK_DEVICE         AERO_GUEST(0x801AD410u, 0x801AD410u)
-#define CURRENT_DISK        AERO_GUEST(0x801AD484u, 0x801AD484u)
+#define DISK_DEVICE         AERO_GUEST(0x801AD410u, 0x801AB340u)
+#define CURRENT_DISK        AERO_GUEST(0x801AD484u, 0x801AB3B0u)
 
 #define PI_REGISTERS        AERO_GUEST(0xA4600000u, 0xA4600000u)
 #define DISK_STATUS         AERO_GUEST(0xA5000508u, 0xA5000508u)
@@ -48,6 +48,7 @@ enum {
     DEVICE_SPEED = 0x10,
     DEVICE_TRANSFER = 0x14,
     TRANSFER_STATE_SIZE = 0x60,
+    EARLY_TRANSFER_STATE_SIZE = 0x5C,
     TYPE_CARTRIDGE = 0,
     TYPE_DISK = 2,
 
@@ -211,8 +212,9 @@ void aero_read_cartridge_word(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static void register_device(uint8_t* rdram, recomp_context* ctx, gpr device) {
-    MEM_W(DEVICE_SPEED, device) = 0;
-    aero_guest_call(rdram, ctx, CLEAR_MEMORY, ADD32(device, DEVICE_TRANSFER), TRANSFER_STATE_SIZE, ctx->r6, ctx->r7);
+    if (!aero_japan) MEM_W(DEVICE_SPEED, device) = 0;
+    aero_guest_call(rdram, ctx, CLEAR_MEMORY, ADD32(device, DEVICE_TRANSFER),
+                    aero_japan ? EARLY_TRANSFER_STATE_SIZE : TRANSFER_STATE_SIZE, ctx->r6, ctx->r7);
     LOOKUP_FUNC(DISABLE_INTERRUPTS)(rdram, ctx);
     ctx->r4 = ctx->r2;
     MEM_W(DEVICE_NEXT, device) = MEM_W(0, DEVICE_LIST);
@@ -255,7 +257,7 @@ void aero_open_disk_device(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(DEVICE_PULSE, device) = PULSE;
     MEM_B(DEVICE_PAGE_SIZE, device) = PAGE_SIZE;
     MEM_B(DEVICE_RELEASE, device) = RELEASE;
-    MEM_B(DEVICE_DOMAIN, device) = 1;
+    if (!aero_japan) MEM_B(DEVICE_DOMAIN, device) = 1;
     MEM_W(0x24, PI_REGISTERS) = LATENCY;
     MEM_W(0x28, PI_REGISTERS) = PULSE;
     MEM_W(0x2C, PI_REGISTERS) = PAGE_SIZE;

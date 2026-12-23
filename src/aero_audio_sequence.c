@@ -317,6 +317,24 @@ static void save_sequence_marker(uint8_t* rdram, gpr sequence, gpr marker) {
     }
 }
 
+void aero_save_sequence_marker(uint8_t* rdram, recomp_context* ctx) { save_sequence_marker(rdram, ctx->r4, ctx->r5); }
+
+void aero_restore_sequence_marker(uint8_t* rdram, recomp_context* ctx) {
+    const gpr sequence = ctx->r4;
+    const gpr marker = ctx->r5;
+    MEM_W(SEQ_TRACKS, sequence) = MEM_W(MARKER_TRACKS, marker);
+    MEM_W(SEQ_TICKS, sequence) = MEM_W(MARKER_TICKS, marker);
+    MEM_W(SEQ_LAST_DELTA, sequence) = MEM_W(MARKER_LAST_DELTA, marker);
+    for (uint32_t track = 0; track < TRACK_COUNT; ++track) {
+        const uint32_t word = track * 4;
+        MEM_W(SEQ_CURSOR + word, sequence) = MEM_W(MARKER_CURSOR + word, marker);
+        MEM_W(SEQ_REPEAT_CURSOR + word, sequence) = MEM_W(MARKER_REPEAT_CURSOR + word, marker);
+        MEM_B(SEQ_REPEAT_LENGTH + track, sequence) = MEM_B(MARKER_REPEAT_LENGTH + track, marker);
+        MEM_B(SEQ_STATUS + track, sequence) = MEM_B(MARKER_STATUS + track, marker);
+        MEM_W(SEQ_TRACK_DELTA + word, sequence) = MEM_W(MARKER_TRACK_DELTA + word, marker);
+    }
+}
+
 void aero_mark_sequence_ticks(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x150, SCRATCH_SEQUENCE = 0x48, EVENT = 0x140 };
     const gpr marker = ctx->r5;

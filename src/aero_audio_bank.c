@@ -141,3 +141,6 @@ void aero_set_sequencer_bank(uint8_t* rdram, recomp_context* ctx) {
     aero_guest_call(rdram, ctx, POST_AUDIO_EVENT, events, event, 0, 0);
     ctx->r29 = caller_stack;
 }
+
+void aero_audio_heap_hook_1(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }
+void aero_audio_heap_hook_2(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }

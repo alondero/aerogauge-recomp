@@ -518,7 +518,19 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             add_custom_target(rom_reference_${region} DEPENDS "${directory}/stamp")
             set(${sources} "${directory}/funcs" PARENT_SCOPE)
         endfunction()
+        set(AERO_SDK_SOURCES
+            src/sdk/sdk_controllers.c src/sdk/sdk_devices.c src/sdk/sdk_messages.c src/sdk/sdk_pak.c
+            src/sdk/sdk_perspective.c src/sdk/sdk_threads.c src/sdk/sdk_video.c)
         function(aero_add_rom_differential region)
+            set(sources ${AERO_DIFFERENTIAL_SOURCES} ${AERO_SDK_SOURCES})
+            set(reference "${CMAKE_CURRENT_BINARY_DIR}/rom_sdk_reference_${region}")
+            add_custom_command(OUTPUT "${reference}/stamp"
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/generate_rom_reference.py
+                        --with-sdk $<TARGET_FILE:N64RecompCLI>
+                        ${CMAKE_CURRENT_SOURCE_DIR}/aerogauge.${region}.toml ${reference}
+                DEPENDS N64RecompCLI tests/generate_rom_reference.py aerogauge.${region}.toml
+                        rom_reference_${region}
+                VERBATIM)
             set(directory "${CMAKE_CURRENT_BINARY_DIR}/rom_differential_${region}")
             set(symbols aerogauge.syms.toml)
             if(region STREQUAL "jp")
@@ -527,21 +539,21 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             set(bodies ${directory}/bodies_0.c ${directory}/bodies_1.c ${directory}/bodies_2.c ${directory}/bodies_3.c)
             add_custom_command(OUTPUT ${directory}/table.c ${bodies}
                 COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/generate_rom_differential.py
-                        ${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region} ${ROM_FILE_${region}}
-                        ${CMAKE_CURRENT_SOURCE_DIR}/${symbols} ${directory} ${AERO_DIFFERENTIAL_SOURCES}
+                        ${reference} ${ROM_FILE_${region}}
+                        ${CMAKE_CURRENT_SOURCE_DIR}/${symbols} ${directory} ${sources}
                 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-                DEPENDS tests/generate_rom_differential.py ${symbols} ${AERO_DIFFERENTIAL_SOURCES}
-                        rom_reference_${region} "${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region}/stamp"
+                DEPENDS tests/generate_rom_differential.py ${symbols} ${sources}
+                        "${reference}/stamp"
                 VERBATIM)
             set(target test_rom_differential_${region})
             add_executable(${target} tests/test_rom_differential.c ${directory}/table.c)
             add_library(rom_differential_bodies_${region} OBJECT ${bodies})
-            add_library(rom_differential_sources_${region} OBJECT ${AERO_DIFFERENTIAL_SOURCES})
+            add_library(rom_differential_sources_${region} OBJECT ${sources})
             target_compile_options(rom_differential_bodies_${region} PRIVATE -w -O1 -ffp-contract=off)
             target_compile_definitions(rom_differential_bodies_${region} PRIVATE NDEBUG)
             foreach(part IN ITEMS rom_differential_bodies_${region} rom_differential_sources_${region} ${target})
                 target_include_directories(${part} PRIVATE src tests ${N64MR}/N64Recomp/include
-                    ${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region}/funcs)
+                    ${reference}/funcs)
                 target_compile_definitions(${part} PRIVATE AERO_JAPAN_SUPPORT)
                 target_compile_options(${part} PRIVATE -fno-strict-aliasing)
                 if(region STREQUAL "jp")

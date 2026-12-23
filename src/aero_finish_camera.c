@@ -192,3 +192,6 @@ void aero_finish_camera(uint8_t* rdram, recomp_context* ctx) {
     else orbiting_finish_camera(rdram, ctx, ctx->r4);
     ctx->r29 = caller_stack;
 }
+
+void aero_ignore_finish_camera_argument(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }
+void aero_finish_camera_hook(uint8_t* rdram, recomp_context* ctx) { (void)rdram; (void)ctx; }

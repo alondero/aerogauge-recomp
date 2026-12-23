@@ -11131,3 +11131,729 @@ source = "src/aero_record_entry.c"
 documentation = "docs/reference/rom.md"
 verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
 notes = "USA entry: 0x80037FC8; Japan Rev A entry: 0x80038BE8"
+
+[[replacement]]
+symbol = "osCreateMesgQueue"
+label = "Create mesg queue"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80065E30; Japan Rev A entry: 0x800668C0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osRecvMesg"
+label = "Recv mesg"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80066090; Japan Rev A entry: 0x80066B20; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSendMesg"
+label = "Send mesg"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800686D0; Japan Rev A entry: 0x80069160; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSetEventMesg"
+label = "Set event mesg"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006AE00; Japan Rev A entry: 0x8006B890; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osGetTime"
+label = "Get time"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C800; Japan Rev A entry: 0x8006D8E0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osJamMesg"
+label = "Jam mesg"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FD30; Japan Rev A entry: 0x80070230; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSetTimer"
+label = "Set timer"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80074160; Japan Rev A entry: 0x80074480; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSetTime"
+label = "Set time"
+unit = "sdk-messages"
+status = "runtime"
+source = "src/sdk/sdk_messages.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80076F24; Japan Rev A entry: 0x80077DE4; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osCreateThread"
+label = "Create thread"
+unit = "sdk-threads"
+status = "runtime"
+source = "src/sdk/sdk_threads.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80067BB0; Japan Rev A entry: 0x80068640; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osStartThread"
+label = "Start thread"
+unit = "sdk-threads"
+status = "runtime"
+source = "src/sdk/sdk_threads.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80067D00; Japan Rev A entry: 0x80068790; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSetThreadPri"
+label = "Set thread pri"
+unit = "sdk-threads"
+status = "runtime"
+source = "src/sdk/sdk_threads.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80070520; Japan Rev A entry: 0x80070760; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osGetThreadPri"
+label = "Get thread pri"
+unit = "sdk-threads"
+status = "runtime"
+source = "src/sdk/sdk_threads.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80077FA0; Japan Rev A entry: 0x80078830; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osViSetSpecialFeatures"
+label = "Vi set special features"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006CAA0; Japan Rev A entry: 0x8006DB80; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osViBlack"
+label = "Vi black"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006CC60; Japan Rev A entry: 0x8006DD40; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osCreateViManager"
+label = "Create vi manager"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006F7F0; Japan Rev A entry: 0x8006FCF0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osViSetMode"
+label = "Vi set mode"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FB50; Japan Rev A entry: 0x80070050; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osViSetEvent"
+label = "Vi set event"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FBC0; Japan Rev A entry: 0x800700C0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osViGetCurrentFramebuffer"
+label = "Vi get current framebuffer"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FCB0; Japan Rev A entry: 0x800701B0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osViGetNextFramebuffer"
+label = "Vi get next framebuffer"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FCF0; Japan Rev A entry: 0x800701F0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osViSwapBuffer"
+label = "Vi swap buffer"
+unit = "sdk-video"
+status = "runtime"
+source = "src/sdk/sdk_video.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FE80; Japan Rev A entry: 0x80070380; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osPiStartDma"
+label = "Pi start dma"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80065F10; Japan Rev A entry: 0x800669A0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osAiSetFrequency"
+label = "Ai set frequency"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80067990; Japan Rev A entry: 0x80068420; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osVirtualToPhysical"
+label = "Virtual to physical"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80067EB0; Japan Rev A entry: 0x80068940; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osAiSetNextBuffer"
+label = "Ai set next buffer"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80067F30; Japan Rev A entry: 0x800689C0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osAiGetLength"
+label = "Ai get length"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80067FE0; Japan Rev A entry: 0x80068A70; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSpTaskYielded"
+label = "Sp task yielded"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FC30; Japan Rev A entry: 0x80070130; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSpTaskLoad"
+label = "Sp task load"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006FFEC; Japan Rev A entry: 0x800704DC; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSpTaskStartGo"
+label = "Sp task start go"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8007017C; Japan Rev A entry: 0x80070644; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osDpSetNextBuffer"
+label = "Dp set next buffer"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800701C0; Japan Rev A entry: 0x80070690; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osSpTaskYield"
+label = "Sp task yield"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80070270; Japan Rev A entry: 0x80070740; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "__osInitialize_common"
+label = "Initialize common"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80070290; Japan Rev A entry: 0x8006D640; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osCreatePiManager"
+label = "Create pi manager"
+unit = "sdk-devices"
+status = "runtime"
+source = "src/sdk/sdk_devices.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80070600; Japan Rev A entry: 0x80070840; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osContInit"
+label = "Cont init"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006AEE0; Japan Rev A entry: 0x8006B970; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osContStartReadData"
+label = "Cont start read data"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006B220; Japan Rev A entry: 0x8006BD30; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osContGetReadData"
+label = "Cont get read data"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006B2AC; Japan Rev A entry: 0x8006BDF4; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osEepromProbe"
+label = "Eeprom probe"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006DE40; Japan Rev A entry: 0x8006EA70; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osEepromRead"
+label = "Eeprom read"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006DEE0; Japan Rev A entry: 0x8006EAE0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osEepromLongWrite"
+label = "Eeprom long write"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006E200; Japan Rev A entry: 0x8006EDE0; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osEepromLongRead"
+label = "Eeprom long read"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006E2F0; Japan Rev A entry: 0x8006EF20; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osEepromWrite"
+label = "Eeprom write"
+unit = "sdk-controllers"
+status = "runtime"
+source = "src/sdk/sdk_controllers.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800775C0; Japan Rev A entry: 0x80078350; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osMotorStop"
+label = "Motor stop"
+unit = "sdk-pak"
+status = "runtime"
+source = "src/sdk/sdk_pak.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006E380; Japan Rev A entry: 0x8007BA64; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osMotorStart"
+label = "Motor start"
+unit = "sdk-pak"
+status = "runtime"
+source = "src/sdk/sdk_pak.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006E520; Japan Rev A entry: 0x8007B93C; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "osMotorInit"
+label = "Motor init"
+unit = "sdk-pak"
+status = "runtime"
+source = "src/sdk/sdk_pak.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006E83C; Japan Rev A entry: 0x8007B7A4; the port runs N64ModernRuntime"
+
+[[replacement]]
+symbol = "aero_pak_status"
+label = "Pak status"
+unit = "sdk-pak"
+status = "runtime"
+source = "src/sdk/sdk_pak.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800742F0; Japan Rev A entry: 0x8006C234; the port runs src/aero_pak.cpp"
+
+[[replacement]]
+symbol = "aero_pak_read"
+label = "Pak read"
+unit = "sdk-pak"
+status = "runtime"
+source = "src/sdk/sdk_pak.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80075290; Japan Rev A entry: 0x80075260; the port runs src/aero_pak.cpp"
+
+[[replacement]]
+symbol = "aero_pak_write"
+label = "Pak write"
+unit = "sdk-pak"
+status = "runtime"
+source = "src/sdk/sdk_pak.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80077260; Japan Rev A entry: 0x80077FE0; the port runs src/aero_pak.cpp"
+
+[[replacement]]
+symbol = "guPerspectiveF"
+label = "Perspective f"
+unit = "sdk-perspective"
+status = "runtime"
+source = "src/sdk/sdk_perspective.c"
+documentation = "docs/decompilation.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006BA60; Japan Rev A entry: 0x8006C820; the port runs src/aero_draw_distance.cpp"
+
+[[assembly]]
+symbol = "osInvalDCache"
+label = "Invalidate data cache"
+reason = "Issues cache instructions"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_8006AB10"
+label = "Set interrupt mask"
+reason = "Writes the coprocessor 0 status register"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_8006CCD0"
+label = "Write back whole data cache"
+reason = "Issues cache instructions"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80070860"
+label = "Disable interrupts"
+reason = "Writes the coprocessor 0 status register"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80070880"
+label = "Restore interrupts and exception handler"
+reason = "Writes the coprocessor 0 status register; the declared range also holds the exception vector stub and handler, which save every register and return with eret"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80070DE4"
+label = "Post interrupt event"
+reason = "Runs inside the exception handler and keeps its return address in a register other than ra"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80070ECC"
+label = "Suspend running thread"
+reason = "Saves the processor registers of the running thread"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80071024"
+label = "Dispatch next thread"
+reason = "Loads the processor registers of the next thread and returns with eret; the declared tail calls the thread cleanup"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_800712F0"
+label = "Probe translation buffer"
+reason = "Issues translation-buffer instructions"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "osGetCount"
+label = "Get count register"
+reason = "Reads a coprocessor 0 register"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "osWritebackDCache"
+label = "Write back data cache"
+reason = "Issues cache instructions"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80078830"
+label = "Set status register"
+reason = "Writes a coprocessor 0 register"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80078840"
+label = "Get status register"
+reason = "Reads a coprocessor 0 register"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80078900"
+label = "Invalidate instruction cache"
+reason = "Issues cache instructions"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_80078980"
+label = "Map debug translation entry"
+reason = "Issues translation-buffer instructions"
+documentation = "docs/decompilation.md"
+
+[[assembly]]
+symbol = "func_8007B830"
+label = "Set timer compare register"
+reason = "Writes a coprocessor 0 register"
+documentation = "docs/decompilation.md"
+
+[[replacement]]
+symbol = "aero_audio_heap_hook_1"
+label = "Audio heap hook 1"
+unit = "audio-bank"
+status = "behavioral"
+source = "src/aero_audio_bank.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80065BA0; Japan Rev A entry: 0x80066630"
+
+[[replacement]]
+symbol = "aero_audio_heap_hook_2"
+label = "Audio heap hook 2"
+unit = "audio-bank"
+status = "behavioral"
+source = "src/aero_audio_bank.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80065BA8; Japan Rev A entry: 0x80066638"
+
+[[replacement]]
+symbol = "aero_save_sequence_marker"
+label = "Save sequence marker"
+unit = "audio-sequence"
+status = "behavioral"
+source = "src/aero_audio_sequence.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800661D0; Japan Rev A entry: 0x80066C60"
+
+[[replacement]]
+symbol = "aero_restore_sequence_marker"
+label = "Restore sequence marker"
+unit = "audio-sequence"
+status = "behavioral"
+source = "src/aero_audio_sequence.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80066270; Japan Rev A entry: 0x80066D00"
+
+[[replacement]]
+symbol = "aero_sound_event_hook_1"
+label = "Sound event hook 1"
+unit = "sound-player"
+status = "behavioral"
+source = "src/aero_sound_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80066F8C; Japan Rev A entry: 0x80067A1C"
+
+[[replacement]]
+symbol = "aero_sound_event_hook_2"
+label = "Sound event hook 2"
+unit = "sound-player"
+status = "behavioral"
+source = "src/aero_sound_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80066F94; Japan Rev A entry: 0x80067A24"
+
+[[replacement]]
+symbol = "aero_double_to_s64"
+label = "Double to s64"
+unit = "runtime-library"
+status = "behavioral"
+source = "src/aero_runtime_library.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C890; Japan Rev A entry: 0x8006D970"
+
+[[replacement]]
+symbol = "aero_float_to_s64"
+label = "Float to s64"
+unit = "runtime-library"
+status = "behavioral"
+source = "src/aero_runtime_library.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C8AC; Japan Rev A entry: 0x8006D98C"
+
+[[replacement]]
+symbol = "aero_double_to_u64"
+label = "Double to u64"
+unit = "runtime-library"
+status = "behavioral"
+source = "src/aero_runtime_library.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C8C8; Japan Rev A entry: 0x8006D9A8"
+
+[[replacement]]
+symbol = "aero_float_to_u64"
+label = "Float to u64"
+unit = "runtime-library"
+status = "behavioral"
+source = "src/aero_runtime_library.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C968; Japan Rev A entry: 0x8006DA48"
+
+[[replacement]]
+symbol = "aero_s64_to_double"
+label = "S64 to double"
+unit = "runtime-library"
+status = "behavioral"
+source = "src/aero_runtime_library.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006CA04; Japan Rev A entry: 0x8006DAE4"
+
+[[replacement]]
+symbol = "aero_s64_to_float"
+label = "S64 to float"
+unit = "runtime-library"
+status = "behavioral"
+source = "src/aero_runtime_library.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006CA1C; Japan Rev A entry: 0x8006DAFC"
+
+[[replacement]]
+symbol = "aero_ignore_finish_camera_argument"
+label = "Ignore finish camera argument"
+unit = "finish-camera"
+status = "behavioral"
+source = "src/aero_finish_camera.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8000D658; Japan Rev A entry: 0x8000DD8C"
+
+[[replacement]]
+symbol = "aero_finish_camera_hook"
+label = "Finish camera hook"
+unit = "finish-camera"
+status = "behavioral"
+source = "src/aero_finish_camera.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8000D660; Japan Rev A entry: 0x8000DD94"
+
+[[replacement]]
+symbol = "aero_sprite_hook_1"
+label = "Sprite hook 1"
+unit = "attract"
+status = "behavioral"
+source = "src/aero_attract.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8000F904; Japan Rev A entry: 0x8000FDE0"
+
+[[replacement]]
+symbol = "aero_sprite_hook_2"
+label = "Sprite hook 2"
+unit = "attract"
+status = "behavioral"
+source = "src/aero_attract.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8000F90C; Japan Rev A entry: 0x8000FDE8"

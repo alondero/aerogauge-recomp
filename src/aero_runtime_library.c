@@ -132,3 +132,35 @@ void aero_shift_right_s64(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     return_wide(ctx, (uint64_t)((int64_t)first_operand(ctx) >> (second_operand(ctx) & 63)));
 }
+
+void aero_double_to_s64(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    return_wide(ctx, (uint64_t)(int64_t)ctx->f12.d);
+}
+
+void aero_float_to_s64(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    return_wide(ctx, (uint64_t)(int64_t)ctx->f12.fl);
+}
+
+static uint64_t positive_or_largest(int64_t value) { return value < 0 ? UINT64_MAX : (uint64_t)value; }
+
+void aero_double_to_u64(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    return_wide(ctx, positive_or_largest((int64_t)ctx->f12.d));
+}
+
+void aero_float_to_u64(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    return_wide(ctx, positive_or_largest((int64_t)ctx->f12.fl));
+}
+
+void aero_s64_to_double(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->f0.d = (double)(int64_t)first_operand(ctx);
+}
+
+void aero_s64_to_float(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->f0.fl = (float)(int64_t)first_operand(ctx);
+}

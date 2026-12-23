@@ -132,13 +132,19 @@ registry, the USA symbol table, and the USA recompilation configuration. It
 reports:
 
 - **function entries:** complete source-owned entries divided by independent
-  declared entries. A replacement can list non-independent split fragments in
+  declared entries that are not handwritten assembly. A replacement can list non-independent split fragments in
   its `absorbs` field; those fragments are excluded from the denominator
   instead of being counted as remaining work;
 - **code bytes:** ranges covered by complete source replacements divided by
   declared function ranges. Ranges are unioned within each code section and
   then summed, so overlays that reuse one runtime address remain distinct
   bodies;
+- **runtime entries:** recovered source for library functions that the port
+  does not execute, because N64ModernRuntime or host code provides them. They
+  count as recovered source and are listed with their own status;
+- **handwritten assembly:** original assembly with no C form. It is listed with
+  the reason and left out of both denominators instead of being counted as
+  recovered;
 - **byte-matched bytes:** the subset with byte-identical preservation evidence;
 - **overlapping declarations:** bytes named by more than one entry, reported
   separately rather than counted twice in the headline percentage;
@@ -169,7 +175,8 @@ assets, regional overlays, or native runtime integration are complete.
    [decompilation.toml](../decompilation.toml) with the source file,
    documentation, verification summary, and status. Use `behavioral` until a
    byte-matched preservation check exists; reserve `matching` for that stronger
-   state.
+   state. Use `runtime` for a library function whose recovered source is only
+   compared with the ROM because the host runtime executes in its place.
 4. Implement the complete replacement in `src/` using the N64Recomp memory
    helpers for guest RDRAM. Add one row to `NATIVE_REPLACEMENTS` in
    `scripts/gen_syms_toml.py` with the USA entry, the Japan Rev A entry, and the
@@ -201,6 +208,31 @@ The registry measures the USA symbol table (`aerogauge.syms.toml`) and
 recompilation configuration (`aerogauge.us.toml`). Japan Rev A
 (`aerogauge.jp.syms.toml` / `aerogauge.jp.toml`) is tracked separately in
 `notes` until a per-region registry is warranted.
+
+Every USA entry and every Japan Rev A entry is either recovered source or one
+of 16 handwritten assembly entries. That is coverage, not byte matching: no
+entry has byte-identical evidence, and data ownership is not measured.
+
+### Library functions the port does not execute
+
+[src/sdk](../src/sdk) holds recovered source for 47 functions that the port
+replaces with host code: libultra messages, threads, video, audio, cartridge,
+RSP and RDP tasks, controllers, EEPROM, and rumble, plus Controller Pak block
+access and `guPerspectiveF`. Each entry is named `sdk_` followed by its symbol.
+Only the differential test compiles these files. Their addresses are not in
+`NATIVE_REPLACEMENTS`, and the port keeps using N64ModernRuntime,
+[aero_pak.cpp](../src/aero_pak.cpp), and
+[aero_draw_distance.cpp](../src/aero_draw_distance.cpp).
+
+### Handwritten assembly
+
+The `[[assembly]]` entries set or read processor control registers, issue cache
+or translation-buffer instructions, or save and load thread registers around an
+exception. The host runtime owns those services. The declared range at
+`0x80070880` also contains the exception handler, which is why it is the
+largest of them.
+
+### Replacements
 
 The current complete behavioral replacements are:
 
@@ -278,11 +310,11 @@ The units below are verified by `rom_differential_us_*` and
   thread creation, cartridge reads, and the main message loop.
 - **rcp-tasks** ([aero_rcp_tasks.c](../src/aero_rcp_tasks.c)): 4 functions;
   scheduler task queues, task start, yield, and completion.
-- **audio-bank** ([aero_audio_bank.c](../src/aero_audio_bank.c)): 6 functions;
+- **audio-bank** ([aero_audio_bank.c](../src/aero_audio_bank.c)): 8 functions;
   audio heap, sound bank relocation, and sequencer bank selection.
 - **audio-sequence** ([aero_audio_sequence.c](../src/aero_audio_sequence.c)):
-  14 functions; compact sequence reader and sequence player requests.
-- **sound-player** ([aero_sound_player.c](../src/aero_sound_player.c)): 13
+  16 functions; compact sequence reader and sequence player requests.
+- **sound-player** ([aero_sound_player.c](../src/aero_sound_player.c)): 15
   functions; sound effect allocation, requests, and envelope events.
 - **synthesizer** ([aero_synthesizer.c](../src/aero_synthesizer.c)): 13
   functions; synthesizer setup, voice lists, and audio command rendering.
@@ -300,7 +332,7 @@ The units below are verified by `rom_differential_us_*` and
 - **midi-sequence** ([aero_midi_sequence.c](../src/aero_midi_sequence.c)): 12
   functions; MIDI sequence reading and markers.
 - **runtime-library**
-  ([aero_runtime_library.c](../src/aero_runtime_library.c)): 17 functions;
+  ([aero_runtime_library.c](../src/aero_runtime_library.c)): 23 functions;
   memory, text, and 64-bit arithmetic helpers.
 - **serial-access** ([aero_serial_access.c](../src/aero_serial_access.c)): 4
   functions; exclusive access to controller hardware.
@@ -340,9 +372,9 @@ The units below are verified by `rom_differential_us_*` and
 - **course-surfaces**
   ([aero_course_surfaces.c](../src/aero_course_surfaces.c)): 5 functions;
   surface plane construction, plane projection and edge tests.
-- **finish-camera** ([aero_finish_camera.c](../src/aero_finish_camera.c)): 7
+- **finish-camera** ([aero_finish_camera.c](../src/aero_finish_camera.c)): 9
   functions; finish and trackside camera selection and movement.
-- **attract** ([aero_attract.c](../src/aero_attract.c)): 23 functions; attract
+- **attract** ([aero_attract.c](../src/aero_attract.c)): 25 functions; attract
   sequence steps, showcase craft drawing and sprite display lists.
 - **credits** ([aero_credits.c](../src/aero_credits.c)): 2 functions; credits
   scroll state and text drawing.
