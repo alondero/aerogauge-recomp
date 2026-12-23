@@ -62,8 +62,6 @@ enum {
     EVENT_SOUND = 0x04,
     EVENT_VALUE = 0x08,
     EVENT_SIZE = 0x1C,
-    QUEUED_SOUND = 0x10,
-    QUEUED_DELTA = 0x08,
 
     EVENT_PLAY = 0,
     EVENT_STOP = 1,
@@ -89,33 +87,20 @@ enum {
     EVENT_STACK_OFFSET = 0x20,
 };
 
-static gpr remove_sound_events(uint8_t* rdram, recomp_context* ctx, gpr queue, gpr sound, int* found) {
-    enum { QUEUE_PENDING = 0x08 };
+static void remove_sound_events(uint8_t* rdram, recomp_context* ctx, gpr queue, gpr sound) {
     const gpr mask = aero_guest_result(rdram, ctx, SET_INTERRUPT_MASK, 1, 0, 0, 0);
     gpr event = MEM_W(QUEUE_PENDING, queue);
-    *found = event != 0;
     while (event != 0) {
         const gpr next = MEM_W(LIST_NEXT, event);
-        if (MEM_W(QUEUED_SOUND, event) == (int32_t)sound) {
-            if (next != 0) {
-                MEM_W(QUEUED_DELTA, next) =
-                    (int32_t)((uint32_t)MEM_W(QUEUED_DELTA, next) + (uint32_t)MEM_W(QUEUED_DELTA, event));
-            }
-            aero_list_unlink(rdram, event);
-            aero_list_insert_after(rdram, event, queue);
-        }
+        if (MEM_W(QUEUED_TARGET, event) == (int32_t)sound) aero_queue_discard(rdram, queue, event);
         event = next;
     }
     aero_guest_call(rdram, ctx, SET_INTERRUPT_MASK, mask, 0, 0, 0);
-    return mask;
 }
 
 void aero_remove_sound_events(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, 0x18);
-    int found;
-    ctx->r20 = remove_sound_events(rdram, ctx, ctx->r18, ctx->r19, &found);
-    ctx->r16 = 0;
-    if (found) ctx->r17 = 0;
+    remove_sound_events(rdram, ctx, ctx->r18, ctx->r19);
     ctx->r29 = caller_stack;
 }
 
@@ -170,8 +155,7 @@ static void end_sound(uint8_t* rdram, recomp_context* ctx, gpr player, gpr sound
     aero_guest_call(rdram, ctx, STOP_VOICE, MEM_W(PLAYER_SYNTHESIZER, player), sound, 0, 0);
     aero_guest_call(rdram, ctx, FREE_VOICE, MEM_W(PLAYER_SYNTHESIZER, player), sound, 0, 0);
     const gpr caller_stack = aero_guest_enter(ctx, 0x18);
-    int found;
-    remove_sound_events(rdram, ctx, ADD32(player, PLAYER_EVENTS), sound, &found);
+    remove_sound_events(rdram, ctx, ADD32(player, PLAYER_EVENTS), sound);
     ctx->r29 = caller_stack;
     MEM_W(SOUND_STATE, sound) = STATE_STOPPED;
 }

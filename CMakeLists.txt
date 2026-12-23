@@ -139,7 +139,10 @@ set(AERO_DIFFERENTIAL_SOURCES
     src/aero_audio_bank.c
     src/aero_audio_sequence.c
     src/aero_sound_player.c
-    src/aero_synthesizer.c)
+    src/aero_synthesizer.c
+    src/aero_audio_events.c
+    src/aero_voice_control.c
+    src/aero_sequence_player.c)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set(AERO_SOURCES
@@ -472,6 +475,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 target_compile_options(${part} PRIVATE -fsanitize-coverage=trace-pc
                     -include ${CMAKE_CURRENT_SOURCE_DIR}/tests/differential.h)
             endforeach()
+            target_compile_options(rom_differential_bodies_${region} PRIVATE -fsanitize-coverage=trace-cmp)
             target_link_libraries(${target} PRIVATE rom_differential_bodies_${region}
                 rom_differential_sources_${region} m)
             foreach(shard RANGE 3)

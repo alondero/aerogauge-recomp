@@ -285,6 +285,13 @@ The units below are verified by `rom_differential_us_*` and
   functions; sound effect allocation, requests, and envelope events.
 - **synthesizer** ([aero_synthesizer.c](../src/aero_synthesizer.c)): 13
   functions; synthesizer setup, voice lists, and audio command rendering.
+- **audio-events** ([aero_audio_events.c](../src/aero_audio_events.c)): 4
+  functions; timed audio event queue.
+- **voice-control** ([aero_voice_control.c](../src/aero_voice_control.c)): 9
+  functions; voice allocation, stealing, and parameter updates.
+- **sequence-player**
+  ([aero_sequence_player.c](../src/aero_sequence_player.c)): 18 functions; MIDI
+  events, notes, channels, and player state.
 
 These are behavioral source reconstructions, not byte-matched preservation.
 

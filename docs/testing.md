@@ -298,14 +298,17 @@ path and a case name to run one function:
 ./build/test_rom_equivalence_us "AeroGauge (USA).z64" aero_update_car
 ~~~
 
-`rom_differential_us_0` to `_3` and `rom_differential_jp_0` to `_3` run 135 functions recovered
+`rom_differential_us_0` to `_3` and `rom_differential_jp_0` to `_3` run 166 functions recovered
 without hand-written cases. `tests/generate_rom_differential.py` derives every
 argument and result register from the original call graph and translates all
 original bodies with tracked memory. The runner mutates arguments and the memory
 each original body reads, keeps inputs that reach new code, and compares touched
 memory, results, callee-saved registers, and ordered calls. Some callees run
 their original bodies and others are replaced by stubs that change memory. A
-function fails when fewer than 5% of its inputs finish. The tests use compiler
+function fails when fewer than 5% of its inputs finish, or when a block only ran
+with inputs whose memory overlapped. The compiler reports each comparison the
+original makes, so the runner also tries values near its limits. A pass covers
+only the blocks the run reached; the output lists the others. The tests use compiler
 coverage and are not built on Windows. Run one function by name, with an optional
 iteration count:
 

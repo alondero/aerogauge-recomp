@@ -21,4 +21,24 @@ static inline void aero_list_insert_after(uint8_t* rdram, gpr node, gpr previous
     MEM_W(LIST_NEXT, previous) = (int32_t)node;
 }
 
+enum {
+    QUEUE_FREE = 0x00,
+    QUEUE_PENDING = 0x08,
+    QUEUE_COUNT = 0x10,
+    QUEUED_DELTA = 0x08,
+    QUEUED_TYPE = 0x0C,
+    QUEUED_TARGET = 0x10,
+    QUEUED_VALUE = 0x14,
+};
+
+static inline void aero_queue_discard(uint8_t* rdram, gpr queue, gpr event) {
+    const gpr next = MEM_W(LIST_NEXT, event);
+    if (next != 0) {
+        MEM_W(QUEUED_DELTA, next) =
+            (int32_t)((uint32_t)MEM_W(QUEUED_DELTA, next) + (uint32_t)MEM_W(QUEUED_DELTA, event));
+    }
+    aero_list_unlink(rdram, event);
+    aero_list_insert_after(rdram, event, queue);
+}
+
 #endif

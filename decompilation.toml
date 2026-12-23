@@ -1981,3 +1981,313 @@ source = "src/aero_synthesizer.c"
 documentation = "docs/reference/rom.md"
 verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
 notes = "USA entry: 0x800683D0; Japan Rev A entry: 0x80068E60"
+
+[[replacement]]
+symbol = "aero_remove_audio_events"
+label = "Remove audio events"
+unit = "audio-events"
+status = "behavioral"
+source = "src/aero_audio_events.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A160; Japan Rev A entry: 0x8006ABF0"
+
+[[replacement]]
+symbol = "aero_post_audio_event"
+label = "Post audio event"
+unit = "audio-events"
+status = "behavioral"
+source = "src/aero_audio_events.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A27C; Japan Rev A entry: 0x8006AD0C"
+
+[[replacement]]
+symbol = "aero_take_audio_event"
+label = "Take audio event"
+unit = "audio-events"
+status = "behavioral"
+source = "src/aero_audio_events.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A3A0; Japan Rev A entry: 0x8006AE30"
+
+[[replacement]]
+symbol = "aero_init_audio_events"
+label = "Init audio events"
+unit = "audio-events"
+status = "behavioral"
+source = "src/aero_audio_events.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A42C; Japan Rev A entry: 0x8006AEBC"
+
+[[replacement]]
+symbol = "aero_add_synth_player"
+label = "Add synth player"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A4A0; Japan Rev A entry: 0x8006AF30"
+
+[[replacement]]
+symbol = "aero_stop_voice"
+label = "Stop voice"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A4F0; Japan Rev A entry: 0x8006AF80"
+
+[[replacement]]
+symbol = "aero_free_voice"
+label = "Free voice"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A570; Japan Rev A entry: 0x8006B000"
+
+[[replacement]]
+symbol = "aero_set_voice_volume"
+label = "Set voice volume"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A620; Japan Rev A entry: 0x8006B0B0"
+
+[[replacement]]
+symbol = "aero_set_voice_pitch"
+label = "Set voice pitch"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A6C0; Japan Rev A entry: 0x8006B150"
+
+[[replacement]]
+symbol = "aero_find_voice_channel"
+label = "Find voice channel"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A750; Japan Rev A entry: 0x8006B1E0"
+
+[[replacement]]
+symbol = "aero_allocate_voice"
+label = "Allocate voice"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A838; Japan Rev A entry: 0x8006B2C8"
+
+[[replacement]]
+symbol = "aero_start_voice_with"
+label = "Start voice with"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006A980; Japan Rev A entry: 0x8006B410"
+
+[[replacement]]
+symbol = "aero_set_voice_effect"
+label = "Set voice effect"
+unit = "voice-control"
+status = "behavioral"
+source = "src/aero_voice_control.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006AA70; Japan Rev A entry: 0x8006B500"
+
+[[replacement]]
+symbol = "aero_set_channel_instrument"
+label = "Set channel instrument"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068820; Japan Rev A entry: 0x800692B0"
+
+[[replacement]]
+symbol = "aero_reset_channel"
+label = "Reset channel"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068874; Japan Rev A entry: 0x80069304"
+
+[[replacement]]
+symbol = "aero_load_player_bank"
+label = "Load player bank"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800688F4; Japan Rev A entry: 0x80069384"
+
+[[replacement]]
+symbol = "aero_envelope_remaining"
+label = "Envelope remaining"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800689B0; Japan Rev A entry: 0x80069440"
+
+[[replacement]]
+symbol = "aero_note_volume"
+label = "Note volume"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800689D4; Japan Rev A entry: 0x80069464"
+
+[[replacement]]
+symbol = "aero_release_note_voice"
+label = "Release note voice"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068A5C; Japan Rev A entry: 0x800694EC"
+
+[[replacement]]
+symbol = "aero_voice_needs_release"
+label = "Voice needs release"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068B88; Japan Rev A entry: 0x80069618"
+
+[[replacement]]
+symbol = "aero_free_note"
+label = "Free note"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068C30; Japan Rev A entry: 0x800696C0"
+
+[[replacement]]
+symbol = "aero_queue_sequence_event"
+label = "Queue sequence event"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068CA0; Japan Rev A entry: 0x80069730"
+
+[[replacement]]
+symbol = "aero_change_tempo"
+label = "Change tempo"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068D7C; Japan Rev A entry: 0x8006980C"
+
+[[replacement]]
+symbol = "aero_note_pan"
+label = "Note pan"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068DF4; Japan Rev A entry: 0x80069884"
+
+[[replacement]]
+symbol = "aero_find_note"
+label = "Find note"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068E3C; Japan Rev A entry: 0x800698CC"
+
+[[replacement]]
+symbol = "aero_allocate_note"
+label = "Allocate note"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068EB0; Japan Rev A entry: 0x80069940"
+
+[[replacement]]
+symbol = "aero_find_channel_sound"
+label = "Find channel sound"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80068F20; Japan Rev A entry: 0x800699B0"
+
+[[replacement]]
+symbol = "aero_handle_midi_event"
+label = "Handle midi event"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006901C; Japan Rev A entry: 0x80069AAC"
+
+[[replacement]]
+symbol = "aero_run_sequence_player"
+label = "Run sequence player"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006983C; Japan Rev A entry: 0x8006A2CC"
+
+[[replacement]]
+symbol = "aero_stop_oscillators"
+label = "Stop oscillators"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80069E60; Japan Rev A entry: 0x8006A8F0"
+
+[[replacement]]
+symbol = "aero_clear_channels"
+label = "Clear channels"
+unit = "sequence-player"
+status = "behavioral"
+source = "src/aero_sequence_player.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80069F64; Japan Rev A entry: 0x8006A9F4"
