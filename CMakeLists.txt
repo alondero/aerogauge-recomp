@@ -129,6 +129,10 @@ if(JP_FUNC_SOURCES)
 endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aero_japan_support.txt" "${AERO_HAS_JAPAN}")
 
+set(AERO_DIFFERENTIAL_SOURCES
+    src/aero_controller.c
+    src/aero_math.c)
+
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set(AERO_SOURCES
         src/main.cpp
@@ -170,6 +174,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_render_nodes.c
         src/aero_course_registry.c
         src/aero_frame_render.c
+        ${AERO_DIFFERENTIAL_SOURCES}
         src/aero_replay.cpp
         src/aero_replay_runtime.cpp
         src/aero_harness_report.cpp
@@ -235,7 +240,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         -ggdb
     )
     set_source_files_properties(src/aero_car_lod.c src/aero_car_update.c src/aero_standings.c
-        src/aero_render_nodes.c src/aero_vehicle_controls.c
+        src/aero_render_nodes.c src/aero_vehicle_controls.c ${AERO_DIFFERENTIAL_SOURCES}
         PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64|AMD64")
         target_compile_options(aerogauge_modern PRIVATE -march=nehalem)
@@ -425,6 +430,48 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             add_custom_target(rom_reference_${region} DEPENDS "${directory}/stamp")
             set(${sources} "${directory}/funcs" PARENT_SCOPE)
         endfunction()
+        function(aero_add_rom_differential region)
+            set(directory "${CMAKE_CURRENT_BINARY_DIR}/rom_differential_${region}")
+            set(symbols aerogauge.syms.toml)
+            if(region STREQUAL "jp")
+                set(symbols aerogauge.jp.syms.toml)
+            endif()
+            set(bodies ${directory}/bodies_0.c ${directory}/bodies_1.c ${directory}/bodies_2.c ${directory}/bodies_3.c)
+            add_custom_command(OUTPUT ${directory}/table.c ${bodies}
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/generate_rom_differential.py
+                        ${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region} ${ROM_FILE_${region}}
+                        ${CMAKE_CURRENT_SOURCE_DIR}/${symbols} ${directory} ${AERO_DIFFERENTIAL_SOURCES}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                DEPENDS tests/generate_rom_differential.py ${symbols} ${AERO_DIFFERENTIAL_SOURCES}
+                        rom_reference_${region} "${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region}/stamp"
+                VERBATIM)
+            set(target test_rom_differential_${region})
+            add_executable(${target} tests/test_rom_differential.c ${directory}/table.c)
+            add_library(rom_differential_bodies_${region} OBJECT ${bodies})
+            add_library(rom_differential_sources_${region} OBJECT ${AERO_DIFFERENTIAL_SOURCES})
+            target_compile_options(rom_differential_bodies_${region} PRIVATE -w -O1 -ffp-contract=off)
+            target_compile_definitions(rom_differential_bodies_${region} PRIVATE NDEBUG)
+            foreach(part IN ITEMS rom_differential_bodies_${region} rom_differential_sources_${region} ${target})
+                target_include_directories(${part} PRIVATE src tests ${N64MR}/N64Recomp/include
+                    ${CMAKE_CURRENT_BINARY_DIR}/rom_reference_${region}/funcs)
+                target_compile_definitions(${part} PRIVATE AERO_JAPAN_SUPPORT)
+                target_compile_options(${part} PRIVATE -fno-strict-aliasing)
+                if(region STREQUAL "jp")
+                    target_compile_definitions(${part} PRIVATE TEST_JP_ROM)
+                endif()
+            endforeach()
+            foreach(part IN ITEMS rom_differential_bodies_${region} rom_differential_sources_${region})
+                target_compile_options(${part} PRIVATE -fsanitize-coverage=trace-pc
+                    -include ${CMAKE_CURRENT_SOURCE_DIR}/tests/differential.h)
+            endforeach()
+            target_link_libraries(${target} PRIVATE rom_differential_bodies_${region}
+                rom_differential_sources_${region} m)
+            foreach(shard RANGE 3)
+                aero_add_rom_test(rom_differential_${region}_${shard}
+                    COMMAND ${target} ${ROM_FILE_${region}} ${shard}/4)
+                set_tests_properties(rom_differential_${region}_${shard} PROPERTIES TIMEOUT 300)
+            endforeach()
+        endfunction()
         aero_add_rom_reference(us ROM_REFERENCE_us aerogauge.syms.toml)
         if(TARGET RecompiledFuncsJP)
             aero_add_rom_reference(jp ROM_REFERENCE_jp aerogauge.jp.syms.toml)
@@ -479,6 +526,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             aero_add_rom_test(rom_equivalence_${region}
                 COMMAND test_rom_equivalence_${region} ${ROM_FILE_${region}})
             set_tests_properties(rom_equivalence_${region} PROPERTIES TIMEOUT 120)
+            if(NOT WIN32)
+                aero_add_rom_differential(${region})
+            endif()
         endforeach()
         set(SCISSOR_TEST_FUNCS ${CMAKE_CURRENT_BINARY_DIR}/scene_scissor_test_funcs.c)
         add_custom_command(OUTPUT ${SCISSOR_TEST_FUNCS}

@@ -631,3 +631,563 @@ source = "src/aero_frame_render.c"
 documentation = "docs/reference/renderer.md"
 verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent memory, ordered calls, and arguments against original ROM bodies"
 notes = "USA entry: 0x8001F2E8; Japan Rev A entry: 0x8001FB88"
+
+[[replacement]]
+symbol = "aero_init_controllers"
+label = "Init controllers"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009150; Japan Rev A entry: 0x800096C0"
+
+[[replacement]]
+symbol = "aero_bind_si_event"
+label = "Bind si event"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009298; Japan Rev A entry: 0x80009800"
+
+[[replacement]]
+symbol = "aero_read_controllers"
+label = "Read controllers"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800092C4; Japan Rev A entry: 0x8000982C"
+
+[[replacement]]
+symbol = "aero_connected_ports"
+label = "Connected ports"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800093DC; Japan Rev A entry: 0x8000994C"
+
+[[replacement]]
+symbol = "aero_pad_stick_x"
+label = "Pad stick x"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800093E8; Japan Rev A entry: 0x8000995C"
+
+[[replacement]]
+symbol = "aero_pad_stick_y"
+label = "Pad stick y"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009410; Japan Rev A entry: 0x80009988"
+
+[[replacement]]
+symbol = "aero_pad_held"
+label = "Pad held"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009438; Japan Rev A entry: 0x800099B4"
+
+[[replacement]]
+symbol = "aero_pad_pressed"
+label = "Pad pressed"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009460; Japan Rev A entry: 0x800099E0"
+
+[[replacement]]
+symbol = "aero_present_players"
+label = "Present players"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009488; Japan Rev A entry: 0x80009A0C"
+
+[[replacement]]
+symbol = "aero_filter_pad"
+label = "Filter pad"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009494; Japan Rev A entry: 0x80009A1C"
+
+[[replacement]]
+symbol = "aero_init_controller_pak"
+label = "Init controller pak"
+unit = "controller-input"
+status = "behavioral"
+source = "src/aero_controller.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80009560; Japan Rev A entry: 0x80009B00"
+
+[[replacement]]
+symbol = "aero_compose_node_matrix"
+label = "Compose node matrix"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80020D1C; Japan Rev A entry: 0x800216F4"
+
+[[replacement]]
+symbol = "aero_atanf"
+label = "Atanf"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80023C90; Japan Rev A entry: 0x80024800"
+
+[[replacement]]
+symbol = "aero_atan2f"
+label = "Atan2f"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80023E7C; Japan Rev A entry: 0x800249FC"
+
+[[replacement]]
+symbol = "aero_swap_words"
+label = "Swap words"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024094; Japan Rev A entry: 0x80024C28"
+
+[[replacement]]
+symbol = "aero_rand"
+label = "Rand"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800240C0; Japan Rev A entry: 0x80024C50"
+
+[[replacement]]
+symbol = "aero_srand"
+label = "Srand"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800240F0; Japan Rev A entry: 0x80024C80"
+
+[[replacement]]
+symbol = "aero_midpoint_direction"
+label = "Midpoint direction"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024100; Japan Rev A entry: 0x80024C90"
+
+[[replacement]]
+symbol = "aero_copy_matrix"
+label = "Copy matrix"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800241F0; Japan Rev A entry: 0x80024D90"
+
+[[replacement]]
+symbol = "aero_normalize_vector"
+label = "Normalize vector"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024240; Japan Rev A entry: 0x80024DE0"
+
+[[replacement]]
+symbol = "aero_plane_distance"
+label = "Plane distance"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800242E0; Japan Rev A entry: 0x80024E70"
+
+[[replacement]]
+symbol = "aero_point_distance"
+label = "Point distance"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8002431C; Japan Rev A entry: 0x80024EAC"
+
+[[replacement]]
+symbol = "aero_matrix_concatenate"
+label = "Matrix concatenate"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024370; Japan Rev A entry: 0x80024F00"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_0"
+label = "Matrix rotation 0"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024840; Japan Rev A entry: 0x80025400"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_0_fixed"
+label = "Matrix rotation 0 fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024988; Japan Rev A entry: 0x8002555C"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_1"
+label = "Matrix rotation 1"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x800249D0; Japan Rev A entry: 0x800255A0"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_1_fixed"
+label = "Matrix rotation 1 fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024B18; Japan Rev A entry: 0x80025708"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_3"
+label = "Matrix rotation 3"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024B60; Japan Rev A entry: 0x80025750"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_3_fixed"
+label = "Matrix rotation 3 fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024C9C; Japan Rev A entry: 0x8002589C"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_2"
+label = "Matrix rotation 2"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024CE0; Japan Rev A entry: 0x800258E0"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_2_fixed"
+label = "Matrix rotation 2 fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024E14; Japan Rev A entry: 0x80025A24"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_4"
+label = "Matrix rotation 4"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024E60; Japan Rev A entry: 0x80025A70"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_4_fixed"
+label = "Matrix rotation 4 fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024F94; Japan Rev A entry: 0x80025BC0"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_5"
+label = "Matrix rotation 5"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80024FE0; Japan Rev A entry: 0x80025C10"
+
+[[replacement]]
+symbol = "aero_matrix_rotation_5_fixed"
+label = "Matrix rotation 5 fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80025120; Japan Rev A entry: 0x80025D58"
+
+[[replacement]]
+symbol = "aero_matrix_rotate_unit_axis"
+label = "Matrix rotate unit axis"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80025170; Japan Rev A entry: 0x80025DA0"
+
+[[replacement]]
+symbol = "aero_sinf"
+label = "Sinf"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x80066D50; Japan Rev A entry: 0x800677E0"
+
+[[replacement]]
+symbol = "aero_matrix_scale"
+label = "Matrix scale"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006ABB0; Japan Rev A entry: 0x8006B640"
+
+[[replacement]]
+symbol = "aero_matrix_scale_fixed"
+label = "Matrix scale fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006AC04; Japan Rev A entry: 0x8006B694"
+
+[[replacement]]
+symbol = "aero_cosf"
+label = "Cosf"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006AC80; Japan Rev A entry: 0x8006B710"
+
+[[replacement]]
+symbol = "aero_sqrtf"
+label = "Sqrtf"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006ADF0; Japan Rev A entry: 0x8006B880"
+
+[[replacement]]
+symbol = "aero_sins"
+label = "Sins"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006B6E0; Japan Rev A entry: 0x8006C520"
+
+[[replacement]]
+symbol = "aero_matrix_translate"
+label = "Matrix translate"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006B750; Japan Rev A entry: 0x8006C590"
+
+[[replacement]]
+symbol = "aero_matrix_translate_fixed"
+label = "Matrix translate fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006B798; Japan Rev A entry: 0x8006C5D8"
+
+[[replacement]]
+symbol = "aero_matrix_rotate"
+label = "Matrix rotate"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006B7F0; Japan Rev A entry: 0x8006C630"
+
+[[replacement]]
+symbol = "aero_matrix_rotate_fixed"
+label = "Matrix rotate fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006B984; Japan Rev A entry: 0x8006C7C4"
+
+[[replacement]]
+symbol = "aero_matrix_perspective_fixed"
+label = "Matrix perspective fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006BC90; Japan Rev A entry: 0x8006CA50"
+
+[[replacement]]
+symbol = "aero_matrix_look_at"
+label = "Matrix look at"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006BCF0; Japan Rev A entry: 0x8006CAB0"
+
+[[replacement]]
+symbol = "aero_matrix_look_at_fixed"
+label = "Matrix look at fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006BFA8; Japan Rev A entry: 0x8006CD68"
+
+[[replacement]]
+symbol = "aero_matrix_transform"
+label = "Matrix transform"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C020; Japan Rev A entry: 0x8006CDE0"
+
+[[replacement]]
+symbol = "aero_matrix_multiply"
+label = "Matrix multiply"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C0C0; Japan Rev A entry: 0x8006CE80"
+
+[[replacement]]
+symbol = "aero_matrix_to_fixed"
+label = "Matrix to fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C230; Japan Rev A entry: 0x8006CFF0"
+
+[[replacement]]
+symbol = "aero_matrix_identity"
+label = "Matrix identity"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C330; Japan Rev A entry: 0x8006D0F0"
+
+[[replacement]]
+symbol = "aero_matrix_identity_fixed"
+label = "Matrix identity fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C3B8; Japan Rev A entry: 0x8006D178"
+
+[[replacement]]
+symbol = "aero_matrix_from_fixed"
+label = "Matrix from fixed"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006C3E8; Japan Rev A entry: 0x8006D1A8"
+
+[[replacement]]
+symbol = "aero_normalize_components"
+label = "Normalize components"
+unit = "guest-math"
+status = "behavioral"
+source = "src/aero_math.c"
+documentation = "docs/reference/rom.md"
+verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touched memory, results, saved registers, and ordered calls against original ROM bodies on coverage-guided inputs"
+notes = "USA entry: 0x8006D240; Japan Rev A entry: 0x8006DEE0"

@@ -259,6 +259,16 @@ The current complete behavioral replacements are:
 The units from scene-driver onward are verified by `rom_equivalence_us` and
 `rom_equivalence_jp`.
 
+The units below are verified by `rom_differential_us_*` and
+`rom_differential_jp_*`. The registry lists every entry address:
+
+- **controller-input** ([aero_controller.c](../src/aero_controller.c)): 11
+  functions; controller discovery, pad reading and filtering, player pad
+  queries, and Controller Pak startup.
+- **guest-math** ([aero_math.c](../src/aero_math.c)): 45 functions;
+  trigonometry, random numbers, vectors, and floating-point and fixed-point
+  matrices.
+
 These are behavioral source reconstructions, not byte-matched preservation.
 
 ### Dispatch without hooks
