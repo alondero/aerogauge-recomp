@@ -194,15 +194,36 @@ def skips_delay_slot(word):
     return 20 <= op <= 23 or (op == 1 and rt & 2 != 0) or (op == 17 and rs == 8 and rt & 2 != 0)
 
 
+def branch_target(index, word):
+    """Return the word index a conditional or short unconditional branch may continue at."""
+    op = word >> 26
+    if op in (1, 4, 5, 6, 7, 20, 21, 22, 23) or (op == 17 and word >> 21 & 31 == 8):
+        return index + 1 + (word & 0xFFFF) - (word & 0x8000) * 2
+    return None
+
+
+def shared_values(states):
+    """Merge the constants of several paths, dropping registers that hold different ones."""
+    merged = {}
+    for state in states:
+        for register, value in state.items():
+            merged.setdefault(register, set()).add(value)
+    return {register: values.pop() for register, values in merged.items() if len(values) == 1}
+
+
 def literal_pool(bodies):
     """Find float words loaded from fixed addresses that no instruction stores."""
     loaded, stored = set(), set()
     for body in bodies.values():
-        known, before_slot = {}, None
-        for word in body.words:
-            after_slot, before_slot = before_slot, dict(known) if skips_delay_slot(word) else None
+        known, incoming, slot_of, at_table_jump = {}, {}, None, {}
+        for i, word in enumerate(body.words):
+            if i in incoming:
+                states = incoming.pop(i)
+                known = shared_values(states if known is None else [known, *states])
+            known = at_table_jump if known is None else known
             op, rs, rt, immediate = word >> 26, word >> 21 & 31, word >> 16 & 31, word & 0xFFFF
             signed = immediate - (immediate & 0x8000) * 2
+            known, before = dict(known), known
             if op in (49, 53, 57, 61, 40, 41, 43) and rs in known:
                 address = known[rs] + signed & 0xFFFFFFFF
                 target = loaded if op in (49, 53) else stored
@@ -215,8 +236,19 @@ def literal_pool(bodies):
                 for register in range(1, 32):
                     if registers(word)[1] >> register & 1:
                         known.pop(register, None)
-            if after_slot is not None:
-                known = after_slot
+            if slot_of is not None:
+                target = branch_target(i - 1, slot_of)
+                if target is not None and target > i:
+                    incoming.setdefault(target, []).append(dict(known))
+                if Body.unconditional(slot_of):
+                    if slot_of >> 26 == 0 and slot_of >> 21 & 31 != 31:
+                        at_table_jump = dict(known)
+                    known = None
+                elif skips_delay_slot(slot_of):
+                    known = before
+                slot_of = None
+            elif branch_target(i, word) is not None or Body.unconditional(word):
+                slot_of = word
     return sorted(address for address in loaded - stored if LITERALS <= address < LITERALS_END)
 
 

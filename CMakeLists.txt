@@ -188,7 +188,20 @@ set(AERO_DIFFERENTIAL_SOURCES
     src/aero_craft_page.c
     src/aero_serial_packets.c
     src/aero_kernel_support.c
-    src/aero_pak_files.c)
+    src/aero_pak_files.c
+    src/aero_device_registers.c
+    src/aero_cartridge_devices.c
+    src/aero_craft_select.c
+    src/aero_versus_select.c
+    src/aero_course_select.c
+    src/aero_menu_footer.c
+    src/aero_menu_borders.c
+    src/aero_course_records.c
+    src/aero_course_records_drawing.c
+    src/aero_ghost_save.c
+    src/aero_ghost_save_drawing.c
+    src/aero_trial_menu.c
+    src/aero_options_menu.c)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set(AERO_SOURCES

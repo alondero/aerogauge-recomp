@@ -413,6 +413,38 @@ The units below are verified by `rom_differential_us_*` and
 - **pak-files** ([aero_pak_files.c](../src/aero_pak_files.c)): 25 functions;
   Controller Pak identity, page index, note directory, transfer, creation,
   deletion, and repair.
+- **device-registers**
+  ([aero_device_registers.c](../src/aero_device_registers.c)): 15 functions;
+  audio, video, graphics, serial and signal processor register access, serial
+  transfers, video state setup, retrace updates and the video manager thread.
+- **cartridge-devices**
+  ([aero_cartridge_devices.c](../src/aero_cartridge_devices.c)): 11 functions;
+  cartridge and disk bus timing, word access, transfers, device registration,
+  the disk interrupt handler and the cartridge manager thread.
+- **craft-select** ([aero_craft_select.c](../src/aero_craft_select.c)): 8
+  functions; single-player craft selection and race launch.
+- **versus-select** ([aero_versus_select.c](../src/aero_versus_select.c)): 17
+  functions; two-player craft selection screen.
+- **course-select** ([aero_course_select.c](../src/aero_course_select.c)): 14
+  functions; course selection and controller pak check.
+- **menu-footer** ([aero_menu_footer.c](../src/aero_menu_footer.c)): 2
+  functions; menu footer bar and mode badge.
+- **menu-borders** ([aero_menu_borders.c](../src/aero_menu_borders.c)): 4
+  functions; shared menu border, rail and palette pictures.
+- **course-records** ([aero_course_records.c](../src/aero_course_records.c)): 4
+  functions; course record screen state and input.
+- **course-records-drawing**
+  ([aero_course_records_drawing.c](../src/aero_course_records_drawing.c)): 12
+  functions; course record screen drawing.
+- **ghost-save** ([aero_ghost_save.c](../src/aero_ghost_save.c)): 4 functions;
+  ghost save page state, controller pak steps and input.
+- **ghost-save-drawing**
+  ([aero_ghost_save_drawing.c](../src/aero_ghost_save_drawing.c)): 7 functions;
+  ghost save page drawing.
+- **trial-menu** ([aero_trial_menu.c](../src/aero_trial_menu.c)): 4 functions;
+  menu shown after a time trial.
+- **options-menu** ([aero_options_menu.c](../src/aero_options_menu.c)): 4
+  functions; options menu and record formatting.
 
 These are behavioral source reconstructions, not byte-matched preservation.
 

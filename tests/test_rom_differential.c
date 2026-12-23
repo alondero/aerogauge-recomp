@@ -68,6 +68,7 @@ static unsigned run_edge_count;
 static uintptr_t previous_pc;
 static int64_t budget;
 static int running, unknown_seen;
+static uint32_t device_address, device_offered, device_value;
 static sigjmp_buf escape;
 static uint64_t random_state, stub_state;
 static const Input* active;
@@ -102,8 +103,21 @@ static void touch(uint32_t word, unsigned size) {
     touches[touch_count++] = (Touch){word, ((uint32_t*)rdram)[word], size};
 }
 
+static int is_device_register(uint32_t address) {
+    static const struct { uint32_t start, end; } k_blocks[] = {
+        {0xA4040000u, 0xA4040020u}, {0xA4080000u, 0xA4080008u}, {0xA4100000u, 0xA4100020u}, {0xA4300000u, 0xA4300010u},
+        {0xA4400000u, 0xA4400038u}, {0xA4500000u, 0xA4500018u}, {0xA4600000u, 0xA4600034u}, {0xA4800000u, 0xA480001Cu},
+        {0xA5000500u, 0xA5000600u}, {0xB0000000u, 0xB0000040u}};
+    for (unsigned i = 0; i < sizeof(k_blocks) / sizeof(k_blocks[0]); ++i) {
+        if (address >= k_blocks[i].start && address < k_blocks[i].end) return 1;
+    }
+    return 0;
+}
+static uint8_t* device_register(uint32_t address, unsigned size);
+
 uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
     if (memory != rdram) siglongjmp(escape, CRASHED);
+    if (is_device_register((uint32_t)address)) return device_register((uint32_t)address, size);
     if (((uint32_t)address & 0xDF800000u) != 0x80000000u) siglongjmp(escape, TRAPPED);
     const uint32_t offset = physical(address);
     if (offset & (size - 1)) siglongjmp(escape, TRAPPED);
@@ -288,7 +302,37 @@ static int points_to_stack(const recomp_context* ctx, unsigned flags) {
     return 0;
 }
 
+static void record_device_access(void) {
+    if (device_address == 0) return;
+    if (event_count >= event_limit) siglongjmp(escape, ENDLESS);
+    Event* event = &events[event_count++];
+    memset(event, 0, sizeof(*event));
+    event->address = device_address;
+    event->arguments[0] = comparable_argument((gpr)device_offered);
+    event->arguments[1] = comparable_argument((gpr)device_value);
+    device_address = 0;
+}
+
+static uint32_t device_reading(void) {
+    const uint32_t choice = next_random(&stub_state);
+    switch (choice % 4) {
+        case 0: return next_random(&stub_state);
+        case 1: return next_random(&stub_state) & next_random(&stub_state) & ~3u;
+        case 2: return pick_value(&stub_state, 0, 4);
+        default: return next_random(&stub_state) % 32;
+    }
+}
+
+static uint8_t* device_register(uint32_t address, unsigned size) {
+    if (size != 4 || address % 4 != 0) siglongjmp(escape, TRAPPED);
+    record_device_access();
+    device_address = address;
+    device_offered = device_value = device_reading();
+    return (uint8_t*)&device_value;
+}
+
 static void record(const recomp_context* ctx, uint32_t address, unsigned flags, unsigned stack_words) {
+    record_device_access();
     if (event_count >= event_limit) siglongjmp(escape, ENDLESS);
     Event* event = &events[event_count++];
     memset(event, 0, sizeof(*event));
@@ -418,6 +462,7 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
     for (unsigned i = 0; i < input->mutation_count; ++i) {
         raw_store(input->mutations[i].address, input->mutations[i].size, input->mutations[i].value);
     }
+    device_address = 0;
     budget = limit;
     fesetround(FE_TONEAREST);
     const Outcome outcome = (Outcome)sigsetjmp(escape, 1);
@@ -425,6 +470,7 @@ static Outcome execute(recomp_func_t* body, const Input* input, recomp_context* 
         mixed_sizes = 0;
         running = 1;
         body(rdram, ctx);
+        record_device_access();
     }
     running = 0;
     return outcome;

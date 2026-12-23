@@ -16,7 +16,7 @@ SYMS_TOML = REPO / "aerogauge.syms.toml"
 
 VRAM_BASE = 0x80000400
 ROM_TEXT_START = 0x1000
-ROM_TEXT_END = 0x7F4C0
+ROM_TEXT_END = 0x7CA00
 
 
 def vram_to_rom(v):

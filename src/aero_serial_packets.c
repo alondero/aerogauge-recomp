@@ -87,16 +87,28 @@ void aero_pack_pak_request(uint8_t* rdram, recomp_context* ctx) {
     put_for_each_controller(rdram, PAK_BLOCK, request_packet(command));
 }
 
-static uint8_t parse_reply(uint8_t* rdram, gpr reply, gpr status) {
-    const uint8_t error = (MEM_BU(REPLY_ERROR, reply) & ERROR_BITS) >> 4;
-    const int16_t type = (int16_t)(MEM_BU(REPLY_TYPE_HIGH, reply) << 8 | MEM_BU(REPLY_TYPE_LOW, reply));
-    const uint8_t flags = MEM_BU(REPLY_STATUS, reply);
-    MEM_B(STATUS_ERROR, status) = (int8_t)error;
-    if (error == 0) {
-        MEM_H(STATUS_TYPE, status) = type;
-        MEM_B(STATUS_FLAGS, status) = (int8_t)flags;
-    }
-    return error;
+typedef struct {
+    uint8_t error;
+    int16_t type;
+    uint8_t flags;
+} Reply;
+
+static Reply read_reply(uint8_t* rdram, gpr reply) {
+    return (Reply){(MEM_BU(REPLY_ERROR, reply) & ERROR_BITS) >> 4,
+                   (int16_t)(MEM_BU(REPLY_TYPE_HIGH, reply) << 8 | MEM_BU(REPLY_TYPE_LOW, reply)),
+                   MEM_BU(REPLY_STATUS, reply)};
+}
+
+static void store_identity(uint8_t* rdram, gpr status, Reply reply) {
+    MEM_H(STATUS_TYPE, status) = reply.type;
+    MEM_B(STATUS_FLAGS, status) = (int8_t)reply.flags;
+}
+
+static uint8_t parse_reply(uint8_t* rdram, gpr packet, gpr status) {
+    const Reply reply = read_reply(rdram, packet);
+    MEM_B(STATUS_ERROR, status) = (int8_t)reply.error;
+    if (reply.error == 0) store_identity(rdram, status, reply);
+    return reply.error;
 }
 
 static void parse_controllers(uint8_t* rdram, gpr block, gpr present, gpr statuses) {
@@ -159,7 +171,10 @@ void aero_query_eeprom(uint8_t* rdram, recomp_context* ctx) {
     int32_t error = transfer_block(rdram, ctx, FROM_DEVICE, EEPROM_BLOCK, queue, 0);
     if (error == 0) {
         MEM_W(0, EEPROM_BLOCK) = 0;
-        error = parse_reply(rdram, packet, status);
+        const Reply reply = read_reply(rdram, packet);
+        MEM_B(STATUS_ERROR, status) = (int8_t)reply.error;
+        store_identity(rdram, status, reply);
+        error = MEM_BU(STATUS_ERROR, status);
     }
     ctx->r2 = error;
     ctx->r29 = caller_stack;
