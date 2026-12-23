@@ -314,7 +314,9 @@ translation in `build/rom_sdk_reference_us` and `build/rom_sdk_reference_jp`
 that also restores the bodies the runtime replaces. For those entries, half of
 the inputs replace every callee with a stub. A
 function fails when fewer than 5% of its inputs finish, or when a block only ran
-with inputs whose memory overlapped. Reads of a hardware register return values
+with inputs whose memory overlapped. An input overlaps when the runner derived
+an address from another one, or when two pointers the original read are equal;
+a mismatch on it counts toward a limit of 2% instead of failing at once. Reads of a hardware register return values
 chosen by the runner, and both bodies must make the same register accesses in the
 same order. The compiler reports each comparison the
 original makes, so the runner also tries values near its limits. A pass covers

@@ -676,6 +676,25 @@ static void make_candidate(uint64_t iteration) {
     }
 }
 
+static int shares_pointer(uint32_t rom_generation) {
+    uint32_t pointers[4 + MAX_MUTATIONS];
+    unsigned count = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        if (subject->flags >> i & 1) pointers[count++] = candidate.arguments[i];
+    }
+    for (unsigned i = 0; i < candidate.mutation_count; ++i) {
+        const Mutation* mutation = &candidate.mutations[i];
+        if (mutation->size == 4 && rom_stamp[mutation->address / 4] == rom_generation) pointers[count++] = mutation->value;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        if ((pointers[i] & 0xDF800003u) != 0x80000000u) continue;
+        for (unsigned j = 0; j < i; ++j) {
+            if (physical((gpr)pointers[j]) == physical((gpr)pointers[i]) && (pointers[j] & 0xDF800003u) == 0x80000000u) return 1;
+        }
+    }
+    return 0;
+}
+
 static int is_float_literal(uint32_t address) {
     unsigned low = 0, high = k_float_literal_count;
     while (low < high) {
@@ -796,14 +815,15 @@ static int run_function(unsigned long iterations, int list) {
         const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, edge_budget * 8ll);
         for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
         unsigned errors = 0;
-        quiet = aliased;
+        const int overlaps = aliased || shares_pointer(rom_generation);
+        quiet = overlaps;
         if (native_outcome != outcome) {
             complain("  native stopped with outcome %d\n", native_outcome);
             ++errors;
         } else {
             errors = (outcome == FINISHED ? check_registers(&rom_ctx, &native_ctx) : 0) + check_events() + check_memory(rom_generation);
         }
-        if (errors != 0 && aliased) {
+        if (errors != 0 && overlaps) {
             ++overlapped;
             for (unsigned i = 0; i < run_block_count; ++i) mismatched[run_blocks[i]] = 1;
             undo();
