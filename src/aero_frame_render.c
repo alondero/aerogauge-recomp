@@ -1,4 +1,4 @@
-#include "aero_guest.h"
+#include "aero_guest_sdk.h"
 
 extern void osVirtualToPhysical_recomp(uint8_t* rdram, recomp_context* ctx);
 extern void osSendMesg_recomp(uint8_t* rdram, recomp_context* ctx);
@@ -23,12 +23,14 @@ extern void osViSetSpecialFeatures_recomp(uint8_t* rdram, recomp_context* ctx);
 #define SCENE_CURRENT       AERO_GUEST(0x8013FF80u, 0x8013D000u)
 #define SCENE_REQUESTED     AERO_GUEST(0x8013FF84u, 0x8013D004u)
 #define HUD_STATE           AERO_GUEST(0x8019DDF0u, 0x8019ADF0u)
-#define CREDITS_FINISHED    AERO_GUEST(0x80092D40u, 0x80090CA0u)
-#define CREDITS_STATE       AERO_GUEST(0x8019F008u, 0x8019C008u)
+#define SAVE_CHECKED        AERO_GUEST(0x80092D40u, 0x80090CA0u)
+#define PAK_MENU_STATE      AERO_GUEST(0x8019F008u, 0x8019C008u)
 #define SCHEDULER           AERO_GUEST(0x801A8868u, 0x801A5888u)
 #define SCHEDULER_CLIENT    AERO_GUEST(0x801AAAF8u, 0x801A7B18u)
 #define SCHEDULER_QUEUE     AERO_GUEST(0x801AAAF0u, 0x801A7B10u)
 #define FRAME_QUEUE         AERO_GUEST(0x801A8750u, 0x801A5770u)
+#define INPUT_PENDING       AERO_GUEST(0x80092E20u, 0x80090D8Cu)
+#define CLIENT_FIELD_08     AERO_GUEST(0x801AAB00u, 0x801A7B20u)
 #define DEPTH_BUFFER        ((gpr)(int32_t)0x801DA800u)
 
 enum {
@@ -122,12 +124,12 @@ static void clear_buffers(uint8_t* rdram, recomp_context* ctx, gpr frame) {
     AERO_CALL(0x8001EC78u, 0x8001F524u);
 }
 
-static void draw_credits(uint8_t* rdram, recomp_context* ctx) {
+static void run_pak_menu(uint8_t* rdram, recomp_context* ctx) {
     ctx->r4 = SCHEDULER;
     ctx->r5 = SCHEDULER_CLIENT;
     AERO_CALL(0x80064B8Cu, 0x800654F0u);
     ctx->r4 = DISPLAY_LIST_HOLDER;
-    ctx->r5 = CREDITS_STATE;
+    ctx->r5 = PAK_MENU_STATE;
     ctx->r6 = 0;
     AERO_CALL(0x80060C20u, 0x80061590u);
     ctx->r4 = SCHEDULER;
@@ -136,15 +138,15 @@ static void draw_credits(uint8_t* rdram, recomp_context* ctx) {
     AERO_CALL(0x80064B3Cu, 0x8006549Cu);
 }
 
-static void draw_final_scene(uint8_t* rdram, recomp_context* ctx) {
-    if (MEM_BU(0, CREDITS_FINISHED) != 0) {
+static void run_save_scene(uint8_t* rdram, recomp_context* ctx) {
+    if (MEM_BU(0, SAVE_CHECKED) != 0) {
         AERO_CALL(0x80062154u, 0x80062A98u);
         return;
     }
     ctx->r4 = DISPLAY_LIST_HOLDER;
     AERO_CALL(0x80061D00u, 0x80062640u);
     if (ctx->r2 == 0) {
-        MEM_B(0, CREDITS_FINISHED) = 1;
+        MEM_B(0, SAVE_CHECKED) = 1;
         MEM_W(0, SCENE_REQUESTED) = 0;
     }
 }
@@ -177,7 +179,7 @@ static void draw_scene(uint8_t* rdram, recomp_context* ctx, gpr frame) {
             break;
         case 7:
             clear_buffers(rdram, ctx, frame);
-            draw_credits(rdram, ctx);
+            run_pak_menu(rdram, ctx);
             break;
         case 8:
             clear_buffers(rdram, ctx, frame);
@@ -188,7 +190,7 @@ static void draw_scene(uint8_t* rdram, recomp_context* ctx, gpr frame) {
             break;
         case 9:
             clear_buffers(rdram, ctx, frame);
-            draw_final_scene(rdram, ctx);
+            run_save_scene(rdram, ctx);
             break;
         default:
             break;
@@ -266,13 +268,76 @@ void aero_submit_graphics_task(uint8_t* rdram, recomp_context* ctx) {
     ctx->r29 = caller_stack;
 }
 
-static gpr fill_buffer(uint8_t* rdram, recomp_context* ctx, gpr command, gpr image, uint32_t fill) {
+static gpr framebuffer_address(int32_t index) {
+    return ADD32((int32_t)0x80200000u, (int32_t)((uint32_t)index * FRAMEBUFFER_SIZE));
+}
+
+void aero_next_framebuffer(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = framebuffer_address(MEM_W(0, FRAMEBUFFER_INDEX));
+}
+
+void aero_last_framebuffer(uint8_t* rdram, recomp_context* ctx) {
+    ctx->r2 = framebuffer_address(MEM_W(0, FRAMEBUFFER_LAST));
+}
+
+static void handle_frame_message(uint8_t* rdram, recomp_context* ctx, int32_t type) {
+    enum { MESSAGE_FRAME_DONE = 2, MESSAGE_PRE_NMI = 4, MESSAGE_CONTROLLERS = 5 };
+    switch (type) {
+        case MESSAGE_FRAME_DONE:
+            MEM_W(0, FRAMES_IN_FLIGHT) = (int32_t)((uint32_t)MEM_W(0, FRAMES_IN_FLIGHT) - 1);
+            break;
+        case MESSAGE_CONTROLLERS:
+            AERO_CALL(0x800092C4u, 0x8000982Cu);
+            MEM_W(0, INPUT_PENDING) = 0;
+            break;
+        case MESSAGE_PRE_NMI:
+            MEM_W(0, FRAMES_IN_FLIGHT) = (int32_t)((uint32_t)MEM_W(0, FRAMES_IN_FLIGHT) + 2);
+            aero_guest_call(rdram, ctx, SDK_OS_VI_BLACK, 1, 0, 0, 0);
+            MEM_W(0, CLIENT_FIELD_08) = 0;
+            break;
+        default:
+            break;
+    }
+}
+
+void aero_finish_render_frames(uint8_t* rdram, recomp_context* ctx) {
+    enum { STACK_SIZE = 0x48, MESSAGE = 0x44, NO_BLOCK = 0, BLOCK = 1, QUEUE_EMPTY = -1 };
+    const gpr queue = ctx->r4;
+    const gpr caller_stack = aero_guest_enter(ctx, STACK_SIZE);
+    const gpr message = ADD32(ctx->r29, MESSAGE);
+    MEM_W(0, message) = 0;
+    while (MEM_W(0, FRAMES_IN_FLIGHT) != 0) {
+        aero_guest_call(rdram, ctx, SDK_OS_RECV_MESG, queue, message, BLOCK, 0);
+        handle_frame_message(rdram, ctx, MEM_H(0, MEM_W(0, message)));
+    }
+    while ((int32_t)aero_guest_result(rdram, ctx, SDK_OS_RECV_MESG, queue, message, NO_BLOCK, 0) != QUEUE_EMPTY) {
+    }
+    ctx->r29 = caller_stack;
+}
+
+typedef struct {
+    uint32_t color;
+    uint32_t lower_right;
+    uint32_t upper_left;
+} FillArea;
+
+static gpr fill_area(uint8_t* rdram, recomp_context* ctx, gpr command, gpr image, FillArea area) {
     command = aero_guest_write_command(rdram, command, 0xE7000000u, 0);
     MEM_W(0, command) = (int32_t)0xFF10013Fu;
     const gpr next = ADD32(command, 8);
     MEM_W(4, command) = (int32_t)physical_address(rdram, ctx, image);
-    command = aero_guest_write_command(rdram, next, 0xF7000000u, fill);
-    return aero_guest_write_command(rdram, command, 0xF64FC3BCu, 0);
+    command = aero_guest_write_command(rdram, next, 0xF7000000u, area.color);
+    return aero_guest_write_command(rdram, command, area.lower_right, area.upper_left);
+}
+
+static gpr fill_buffer(uint8_t* rdram, recomp_context* ctx, gpr command, gpr image, uint32_t fill) {
+    return fill_area(rdram, ctx, command, image, (FillArea){fill, 0xF64FC3BCu, 0});
+}
+
+static gpr begin_fill(uint8_t* rdram, gpr command) {
+    command = aero_guest_write_command(rdram, command, 0xE7000000u, 0);
+    command = aero_guest_write_command(rdram, command, 0xBA001402u, 0x00300000u);
+    return aero_guest_write_command(rdram, command, 0xB900031Du, 0);
 }
 
 void aero_clear_frame_buffers(uint8_t* rdram, recomp_context* ctx) {
@@ -282,13 +347,98 @@ void aero_clear_frame_buffers(uint8_t* rdram, recomp_context* ctx) {
     const gpr holder = ctx->r5;
     const uint32_t fill = (uint32_t)ctx->r6;
     ctx->r29 = ADD32(caller_stack, -STACK_SIZE);
-    gpr command = MEM_W(0, holder);
-    command = aero_guest_write_command(rdram, command, 0xE7000000u, 0);
-    command = aero_guest_write_command(rdram, command, 0xBA001402u, 0x00300000u);
-    command = aero_guest_write_command(rdram, command, 0xB900031Du, 0);
+    gpr command = begin_fill(rdram, MEM_W(0, holder));
     command = fill_buffer(rdram, ctx, command, DEPTH_BUFFER, 0xFFFCFFFCu);
     command = fill_buffer(rdram, ctx, command, MEM_W(FRAME_FRAMEBUFFER, frame), fill);
     MEM_W(0, holder) = (int32_t)command;
+    ctx->r29 = caller_stack;
+}
+
+void aero_clear_split_frame_buffers(uint8_t* rdram, recomp_context* ctx) {
+    enum { STACK_SIZE = 0x78, DIVIDER_COLOR = 0xCE73CE73 };
+    static const FillArea areas[] = {
+        {CLEAR_COLOR_WORD, 0xF64FC18Cu, 0},
+        {DIVIDER_COLOR, 0xF64FC344u, 0x00000190u},
+        {CLEAR_COLOR_WORD, 0xF64FC3BCu, 0x00000348u},
+    };
+    const gpr frame = ctx->r4;
+    const gpr holder = ctx->r5;
+    const gpr caller_stack = aero_guest_enter(ctx, STACK_SIZE);
+    gpr command = begin_fill(rdram, MEM_W(0, holder));
+    command = fill_buffer(rdram, ctx, command, DEPTH_BUFFER, 0xFFFCFFFCu);
+    for (uint32_t i = 0; i < sizeof(areas) / sizeof(areas[0]); ++i) {
+        command = fill_area(rdram, ctx, command, MEM_W(FRAME_FRAMEBUFFER, frame), areas[i]);
+    }
+    MEM_W(0, holder) = (int32_t)command;
+    ctx->r29 = caller_stack;
+}
+
+static void draw_scene_callback(uint8_t* rdram, recomp_context* ctx, uint32_t function, gpr matrices, gpr lights) {
+    enum { STACK_SIZE = 0x18 };
+    const gpr caller_stack = aero_guest_enter(ctx, STACK_SIZE);
+    aero_guest_call(rdram, ctx, function, DISPLAY_LIST_HOLDER, matrices, lights, 0);
+    ctx->r29 = caller_stack;
+}
+
+void aero_draw_scene_0(uint8_t* rdram, recomp_context* ctx) {
+    draw_scene_callback(rdram, ctx, AERO_ADDR(0x80025A10u, 0x800266F0u), 0, 0);
+}
+
+void aero_draw_scene_2(uint8_t* rdram, recomp_context* ctx) {
+    enum { STACK_SIZE = 0x18 };
+    const gpr frame = ctx->r4;
+    const gpr caller_stack = aero_guest_enter(ctx, STACK_SIZE);
+    clear_buffers(rdram, ctx, frame);
+    aero_guest_emit(rdram, DISPLAY_LIST_HOLDER, 0xED040020u, 0x004BC39Cu);
+    aero_guest_call(rdram, ctx, AERO_ADDR(0x8000CD5Cu, 0x8000D468u), frame, DISPLAY_LIST_HOLDER, MATRIX_CURSOR,
+                    LIGHT_TABLE);
+    ctx->r29 = caller_stack;
+}
+
+void aero_draw_scene_3(uint8_t* rdram, recomp_context* ctx) {
+    draw_scene_callback(rdram, ctx, AERO_ADDR(0x800265D0u, 0x80026E30u), 0, 0);
+}
+
+void aero_draw_scene_4(uint8_t* rdram, recomp_context* ctx) {
+    draw_scene_callback(rdram, ctx, AERO_ADDR(0x8003ED00u, 0x8003FB80u), MATRIX_CURSOR, LIGHT_TABLE);
+}
+
+void aero_draw_scene_6(uint8_t* rdram, recomp_context* ctx) {
+    draw_scene_callback(rdram, ctx, AERO_ADDR(0x80027870u, 0x80028090u), MATRIX_CURSOR, LIGHT_TABLE);
+}
+
+void aero_emit_view_projection(uint8_t* rdram, recomp_context* ctx) {
+    enum {
+        STACK_SIZE = 0x108, STACK_ARGUMENTS = 0x10,
+        COMBINED = 0x40, VIEW = 0x80, PROJECTION = 0xC0, PERSPECTIVE_NORM = 0x102,
+        CAMERA_FOV = 0x04, CAMERA_ASPECT = 0x08, CAMERA_NEAR = 0x0C, CAMERA_EYE = 0x18, CAMERA_TARGET_X = 0x24,
+        PERSPECTIVE_STACK_ARGUMENTS = 3, LOOK_AT_STACK_ARGUMENTS = 6,
+    };
+    const gpr holder = ctx->r4;
+    const gpr matrix = ctx->r5;
+    const gpr camera = ctx->r6;
+    const gpr caller_stack = aero_guest_enter(ctx, STACK_SIZE);
+    const gpr stack = ctx->r29;
+    const gpr combined = ADD32(stack, COMBINED);
+    const gpr view = ADD32(stack, VIEW);
+    const gpr projection = ADD32(stack, PROJECTION);
+
+    for (int32_t i = 0; i < PERSPECTIVE_STACK_ARGUMENTS; ++i) {
+        MEM_W(STACK_ARGUMENTS + i * 4, stack) = MEM_W(CAMERA_NEAR + i * 4, camera);
+    }
+    aero_guest_call(rdram, ctx, AERO_ADDR(0x8006BA60u, 0x8006C820u), projection,
+                    ADD32(stack, PERSPECTIVE_NORM), MEM_W(CAMERA_FOV, camera), MEM_W(CAMERA_ASPECT, camera));
+    for (int32_t i = 0; i < LOOK_AT_STACK_ARGUMENTS; ++i) {
+        MEM_W(STACK_ARGUMENTS + i * 4, stack) = MEM_W(CAMERA_TARGET_X + i * 4, camera);
+    }
+    aero_guest_call(rdram, ctx, AERO_ADDR(0x8006BCF0u, 0x8006CAB0u), view, MEM_W(CAMERA_EYE, camera),
+                    MEM_W(CAMERA_EYE + 4, camera), MEM_W(CAMERA_EYE + 8, camera));
+    aero_guest_call(rdram, ctx, AERO_ADDR(0x8006C0C0u, 0x8006CE80u), view, projection, combined, 0);
+    aero_guest_call(rdram, ctx, AERO_ADDR(0x8006C230u, 0x8006CFF0u), combined, matrix, 0, 0);
+
+    gpr command = MEM_W(0, holder);
+    command = aero_guest_write_command(rdram, command, 0xBC00000Eu, MEM_HU(PERSPECTIVE_NORM, stack));
+    MEM_W(0, holder) = (int32_t)aero_guest_write_command(rdram, command, 0x01030040u, (uint32_t)matrix);
     ctx->r29 = caller_stack;
 }
 

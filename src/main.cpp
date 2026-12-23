@@ -67,11 +67,10 @@
 extern "C" void osViSwapBuffer(uint8_t* rdram, int32_t frameBufPtr);
 extern "C" void osViSetMode(uint8_t* rdram, int32_t mode_);
 
-extern "C" void recomp_entrypoint(uint8_t* rdram, recomp_context* ctx);
+extern "C" void aero_start_program(uint8_t* rdram, recomp_context* ctx);
 #ifdef AERO_JAPAN_SUPPORT
 extern "C" {
 int aero_japan = 0;
-void recomp_entrypoint_jp(uint8_t*, recomp_context*);
 }
 void register_overlays_jp();
 #endif
@@ -140,7 +139,7 @@ static uint8_t* g_aero_rdram = nullptr;
 
 static void on_init_cb(uint8_t* rdram, recomp_context*) {
     g_aero_rdram = rdram;
-    AERO_LOG_INFO("probe", "init complete; entering recomp_entrypoint @ 0x80000400\n");
+    AERO_LOG_INFO("probe", "init complete; entering aero_start_program @ 0x80000400\n");
 }
 
 static void thread_create_cb(uint8_t*, recomp_context*) {
@@ -941,7 +940,7 @@ static int application_main(int argc, char** argv) {
     game.is_enabled        = true;
     game.save_type         = recomp::SaveType::Eep4k;
     game.entrypoint_address = (gpr)(int32_t)0x80000400u;
-    game.entrypoint        = recomp_entrypoint;
+    game.entrypoint        = aero_start_program;
     game.on_init_callback  = on_init_cb;
     game.thread_create_callback = thread_create_cb;
     recomp::register_game(game);
@@ -960,7 +959,6 @@ static int application_main(int argc, char** argv) {
     japan_game.game_id = u8"aerogauge.jp.rev_a";
     japan_game.mod_game_id = aero::mods::japan_game_id;
     japan_game.display_name = "AeroGauge (Japan, Rev A)";
-    japan_game.entrypoint = recomp_entrypoint_jp;
     recomp::register_game(japan_game);
 #endif
 

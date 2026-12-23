@@ -102,6 +102,7 @@ try {
     Write-Host "[4/5] Regenerating RecompiledFuncs/..." -ForegroundColor Cyan
     $n64recomp = (Resolve-Path 'build/lib/N64ModernRuntime/librecomp/N64Recomp/N64Recomp.exe').Path
     if (-not (Test-Path $n64recomp)) { throw "missing tool: $n64recomp" }
+    Remove-Item RecompiledFuncs/funcs_*.c -ErrorAction SilentlyContinue
     & $n64recomp aerogauge.us.toml
     if ($LASTEXITCODE -ne 0) { throw 'N64Recomp failed.' }
     & $python -B scripts/recompile_japan.py $n64recomp

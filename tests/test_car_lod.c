@@ -14,11 +14,21 @@ int aero_japan = 1;
 #define CAR_BASE 0x8013D030u
 #define CAR_STRIDE 0x2094
 #define RENDER_OFFSET(x) ((x) - 12)
+#define ORIGINAL_BODY(name, us, jp) \
+    recomp_func_t jp_func_##jp; \
+    void name(uint8_t* rdram, recomp_context* ctx) { jp_func_##jp(rdram, ctx); }
 #else
 #define CAR_BASE 0x8013FFB0u
 #define CAR_STRIDE 0x20A0
 #define RENDER_OFFSET(x) (x)
+#define ORIGINAL_BODY(name, us, jp) \
+    recomp_func_t func_##us; \
+    void name(uint8_t* rdram, recomp_context* ctx) { func_##us(rdram, ctx); }
 #endif
+
+ORIGINAL_BODY(aero_normalize_vector, 80024240, 80024DE0)
+ORIGINAL_BODY(aero_approach_in_steps, 800254F0, 80026130)
+ORIGINAL_BODY(aero_update_node_matrix_5, 80020B68, 8002152C)
 
 recomp_func_t aero_update_car_visibility, aero_rebuild_car_model, aero_update_car_animation;
 recomp_func_t rom_func_80007538, rom_func_8005A034, rom_func_8005A2D4;

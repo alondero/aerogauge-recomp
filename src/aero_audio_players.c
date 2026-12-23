@@ -1,0 +1,649 @@
+#include "aero_audio_library.h"
+
+#define AUDIO_HEAP_MEMORY    AERO_GUEST(0x800C7CD8u, 0x800C4DC8u)
+#define MUSIC_BANK           AERO_GUEST(0x80109B98u, 0x80106C88u)
+#define EFFECT_BANK          AERO_GUEST(0x80109B9Cu, 0x80106C8Cu)
+#define SYNTHESIZER_CONFIG   AERO_GUEST(0x80109BA0u, 0x80106C90u)
+#define SEQUENCE_FILE        AERO_GUEST(0x80109C18u, 0x80106D08u)
+#define EFFECT_SOUND_BANK    AERO_GUEST(0x80109C1Cu, 0x80106D0Cu)
+#define EFFECT_INSTRUMENT    AERO_GUEST(0x80109C20u, 0x80106D10u)
+#define SELECTED_SOUND       AERO_GUEST(0x80109C24u, 0x80106D14u)
+#define FREE_OSCILLATORS     AERO_GUEST(0x80109CD0u, 0x80106DC0u)
+#define FADE_FRAME           AERO_GUEST(0x80081F2Cu, 0x80081CBCu)
+#define FADE_LENGTH          AERO_GUEST(0x8010CA20u, 0x80109B10u)
+#define FADE_STEP            AERO_GUEST(0x8010CA1Cu, 0x80109B0Cu)
+
+#define CREATE_OSCILLATOR    AERO_ADDR(0x80000B4Cu, 0x80000B64u)
+#define UPDATE_OSCILLATOR    AERO_ADDR(0x80000E24u, 0x80000E88u)
+#define DESTROY_OSCILLATOR   AERO_ADDR(0x800013A0u, 0x80001480u)
+
+enum {
+    AUDIO_HEAP_SIZE = 0x41EB0,
+    AUDIO_THREAD_PRIORITY = 12,
+    OUTPUT_RATE = 22050,
+    FRAMES_PER_FIELD = 1,
+    COMMAND_LIST_LENGTH = 0x1000,
+
+    SYNTHESIZER_VIRTUAL_VOICES = 0x00,
+    SYNTHESIZER_PHYSICAL_VOICES = 0x04,
+    SYNTHESIZER_UPDATES = 0x08,
+    SYNTHESIZER_DMA_CALLBACK = 0x10,
+    SYNTHESIZER_HEAP = 0x14,
+    SYNTHESIZER_OUTPUT_RATE = 0x18,
+    SYNTHESIZER_EFFECT_TYPE = 0x1C,
+    VOICE_COUNT = 30,
+    UPDATE_COUNT = 256,
+
+    BANK_FILE_FIRST_BANK = 0x04,
+    BANK_FIRST_INSTRUMENT = 0x0C,
+    INSTRUMENT_SOUND_COUNT = 0x0E,
+    INSTRUMENT_SOUNDS = 0x10,
+
+    SEQUENCE_FILE_COUNT = 0x02,
+    SEQUENCE_FILE_HEADER = 4,
+    SEQUENCE_ENTRY_SIZE = 8,
+    SEQUENCE_ENTRY_OFFSET = 0x04,
+    SEQUENCE_ENTRY_LENGTH = 0x08,
+
+    CONFIG_VOICES = 0x00,
+    CONFIG_EVENTS = 0x04,
+    CONFIG_CHANNELS = 0x08,
+    CONFIG_DEBUG_FLAGS = 0x09,
+    CONFIG_HEAP = 0x0C,
+    CONFIG_CREATE_OSCILLATOR = 0x10,
+    CONFIG_UPDATE_OSCILLATOR = 0x14,
+    CONFIG_DESTROY_OSCILLATOR = 0x18,
+    CONFIG_SIZE = 0x1C,
+    CHANNEL_COUNT = 17,
+    DEBUG_ALL = 7,
+
+    SEQUENCE_PLAYER_SIZE = 0x7C,
+    SEQUENCE_PLAYER_PLAYING = 0x2C,
+    SEQUENCE_OBJECT_SIZE = 0xF8,
+    SEQUENCE_DATA_SIZE = 20000,
+    DMA_MESSAGE_SIZE = 0x18,
+    SOUND_PLAYER_SIZE = 0x54,
+
+    DEFAULT_VOLUME = 0x6E14,
+    DEFAULT_ENGINE_VOLUME = 0x6312,
+    ENGINE_VOLUME = 0x7332,
+    FULL_VOLUME = 0x7FFF,
+    ENGINE_SLOT_COUNT = 2,
+    DEFAULT_PRIORITY = 5,
+
+    SOUND_STOPPED = 0,
+    SOUND_PLAYING = 1,
+
+    FRAMES_PER_SECOND = 30,
+};
+
+typedef enum {
+    CHANGE_NONE, CHANGE_STOP, CHANGE_PLAY, CHANGE_WAIT_FOR_STOP, CHANGE_WAIT_FOR_LOAD,
+} PlayerChange;
+
+typedef enum {
+    TREMOLO_SINE = 1, TREMOLO_SQUARE = 2, TREMOLO_FALLING_SAW = 3, TREMOLO_RISING_SAW = 4,
+    VIBRATO_SINE = 0x80, VIBRATO_SQUARE = 0x81, VIBRATO_FALLING_SAW = 0x82, VIBRATO_RISING_SAW = 0x83,
+} OscillatorType;
+
+enum {
+    OSCILLATOR_NEXT = 0x00,
+    OSCILLATOR_TYPE = 0x04,
+    OSCILLATOR_LOW_NEXT = 0x05,
+    OSCILLATOR_PERIOD = 0x06,
+    OSCILLATOR_POSITION = 0x08,
+
+    TREMOLO_DEPTH = 0x0C,
+    TREMOLO_BASE = 0x0D,
+    TREMOLO_LOW = 0x0E,
+    SAW_BASE = 0x0C,
+    SAW_DEPTH = 0x0D,
+    VIBRATO_DEPTH = 0x0C,
+    VIBRATO_LOW = 0x0C,
+    VIBRATO_HIGH = 0x10,
+    VIBRATO_BASE = 0x0C,
+    VIBRATO_RANGE = 0x10,
+
+    TREMOLO_MAXIMUM = 0x7F,
+    SINE_LONGEST_PERIOD = 0x103,
+    LONGEST_PERIOD = 0x100,
+    MICROSECONDS_PER_STEP = 16000,
+    MICROSECONDS_PER_DELAY = 0x4000,
+};
+
+static const double TURN = 6.2831853;
+
+typedef struct { int32_t rom_start, rom_end; } RomRange;
+
+static gpr load_bank(uint8_t* rdram, recomp_context* ctx, gpr holder, RomRange control) {
+    const int32_t size = control.rom_end - control.rom_start;
+    const gpr bank = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, size);
+    MEM_W(0, holder) = (int32_t)bank;
+    aero_guest_call(rdram, ctx, COPY_FROM_ROM, control.rom_start, bank, size, ctx->r7);
+    aero_guest_call(rdram, ctx, AL_BANK_FILE_NEW, MEM_W(0, holder), control.rom_end, 0, ctx->r7);
+    return MEM_W(0, holder);
+}
+
+void aero_init_audio(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0x38, SETTINGS = 0x28 };
+    const RomRange music = {AERO_ADDR(0x0049FAD0, 0x00493240), AERO_ADDR(0x004A30F0, 0x00496860)};
+    const RomRange effects = {AERO_ADDR(0x005A0490, 0x00593C00), AERO_ADDR(0x005A2840, 0x00595FB0)};
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    aero_guest_call(rdram, ctx, AL_HEAP_INIT, AUDIO_HEAP, AUDIO_HEAP_MEMORY, AUDIO_HEAP_SIZE, 0);
+    load_bank(rdram, ctx, MUSIC_BANK, music);
+    load_bank(rdram, ctx, EFFECT_BANK, effects);
+
+    const gpr synthesizer = SYNTHESIZER_CONFIG;
+    MEM_W(SYNTHESIZER_VIRTUAL_VOICES, synthesizer) = VOICE_COUNT;
+    MEM_W(SYNTHESIZER_PHYSICAL_VOICES, synthesizer) = VOICE_COUNT;
+    MEM_W(SYNTHESIZER_UPDATES, synthesizer) = UPDATE_COUNT;
+    MEM_W(SYNTHESIZER_DMA_CALLBACK, synthesizer) = 0;
+    MEM_B(SYNTHESIZER_EFFECT_TYPE, synthesizer) = 0;
+    MEM_W(SYNTHESIZER_OUTPUT_RATE, synthesizer) = 0;
+    MEM_W(SYNTHESIZER_HEAP, synthesizer) = (int32_t)AUDIO_HEAP;
+
+    const gpr settings = ADD32(ctx->r29, SETTINGS);
+    MEM_W(0, settings) = OUTPUT_RATE;
+    MEM_W(4, settings) = FRAMES_PER_FIELD;
+    MEM_W(8, settings) = COMMAND_LIST_LENGTH;
+    MEM_B(0, AUDIO_OUTPUT_MODE) = OUTPUT_STEREO;
+    aero_start_audio_manager(rdram, ctx, synthesizer, AUDIO_THREAD_PRIORITY, settings);
+    ctx->r29 = caller_stack;
+}
+
+void aero_audio_play_sequence(uint8_t* rdram, uint32_t sequence, uint32_t slot) {
+    if ((int32_t)sequence >= MEM_H(SEQUENCE_FILE_COUNT, MEM_W(0, SEQUENCE_FILE))) return;
+    if (slot >= SEQUENCE_SLOT_COUNT) return;
+    MEM_B(SEQUENCE_NUMBER, aero_sequence_slot(slot)) = (int8_t)sequence;
+    MEM_W(SEQUENCE_STATE, aero_sequence_slot(slot)) = CHANGE_PLAY;
+}
+
+void aero_play_music_slot(uint8_t* rdram, recomp_context* ctx) {
+    aero_audio_play_sequence(rdram, (uint8_t)ctx->r4, (uint8_t)ctx->r5);
+}
+
+void aero_audio_stop_sequence(uint8_t* rdram, uint32_t slot) {
+    if (slot < SEQUENCE_SLOT_COUNT) MEM_W(SEQUENCE_STATE, aero_sequence_slot(slot)) = CHANGE_STOP;
+}
+
+void aero_stop_music_slot(uint8_t* rdram, recomp_context* ctx) {
+    aero_audio_stop_sequence(rdram, (uint8_t)ctx->r4);
+}
+
+static void create_sequence_slot(uint8_t* rdram, recomp_context* ctx, uint32_t index) {
+    const gpr config = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, CONFIG_SIZE);
+    MEM_W(CONFIG_VOICES, config) = VOICE_COUNT;
+    MEM_W(CONFIG_EVENTS, config) = UPDATE_COUNT;
+    MEM_B(CONFIG_CHANNELS, config) = CHANNEL_COUNT;
+    MEM_W(CONFIG_HEAP, config) = (int32_t)AUDIO_HEAP;
+    MEM_W(CONFIG_CREATE_OSCILLATOR, config) = (int32_t)CREATE_OSCILLATOR;
+    MEM_W(CONFIG_UPDATE_OSCILLATOR, config) = (int32_t)UPDATE_OSCILLATOR;
+    MEM_W(CONFIG_DESTROY_OSCILLATOR, config) = (int32_t)DESTROY_OSCILLATOR;
+    MEM_B(CONFIG_DEBUG_FLAGS, config) = DEBUG_ALL;
+
+    const gpr player = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, SEQUENCE_PLAYER_SIZE);
+    const gpr sequence = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, SEQUENCE_OBJECT_SIZE);
+    const gpr data = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, SEQUENCE_DATA_SIZE);
+    const gpr message = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, DMA_MESSAGE_SIZE);
+    const gpr slot = aero_sequence_slot(index);
+    MEM_H(SEQUENCE_VOLUME, slot) = DEFAULT_VOLUME;
+    MEM_H(MUSIC_VOLUME + index * 2, AUDIO_OUTPUT_MODE) = DEFAULT_VOLUME;
+    MEM_B(SEQUENCE_NUMBER, slot) = 0;
+    MEM_W(SEQUENCE_STATE, slot) = CHANGE_NONE;
+    MEM_W(SEQUENCE_PLAYER, slot) = (int32_t)player;
+    MEM_W(SEQUENCE_OBJECT, slot) = (int32_t)sequence;
+    MEM_W(SEQUENCE_DATA, slot) = (int32_t)data;
+    MEM_B(SEQUENCE_PAN, slot) = PAN_CENTER;
+    MEM_B(SEQUENCE_MIX, slot) = 0;
+    MEM_B(SEQUENCE_FIELD_18, slot) = DEFAULT_PRIORITY;
+    MEM_W(SEQUENCE_DMA_MESSAGE, slot) = (int32_t)message;
+    aero_init_sequence_player(rdram, ctx, player, config);
+    aero_guest_call(rdram, ctx, AL_PLAYER_SET_BANK, player,
+                    MEM_W(BANK_FILE_FIRST_BANK, MEM_W(0, MUSIC_BANK)), 0, 0);
+}
+
+static void load_sequence_file(uint8_t* rdram, recomp_context* ctx) {
+    const int32_t rom_start = AERO_ADDR(0x0057B330, 0x0056EAA0);
+    const gpr header = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, SEQUENCE_FILE_HEADER);
+    MEM_W(0, SEQUENCE_FILE) = (int32_t)header;
+    aero_guest_call(rdram, ctx, COPY_FROM_ROM, rom_start, header, SEQUENCE_FILE_HEADER, 0);
+    const int32_t count = MEM_H(SEQUENCE_FILE_COUNT, MEM_W(0, SEQUENCE_FILE));
+    const int32_t size = count * SEQUENCE_ENTRY_SIZE + SEQUENCE_FILE_HEADER;
+    const gpr file = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, size);
+    MEM_W(0, SEQUENCE_FILE) = (int32_t)file;
+    aero_guest_call(rdram, ctx, COPY_FROM_ROM, rom_start, file, size, 0);
+    aero_guest_call(rdram, ctx, AL_SEQUENCE_FILE_NEW, MEM_W(0, SEQUENCE_FILE), rom_start, 0, 0);
+}
+
+void aero_init_sequence_slots(uint8_t* rdram, recomp_context* ctx) {
+    const gpr caller_stack = aero_guest_enter(ctx, 0x48);
+    for (uint32_t i = 0; i < SEQUENCE_SLOT_COUNT; ++i) create_sequence_slot(rdram, ctx, i);
+    load_sequence_file(rdram, ctx);
+    const gpr messages = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, 4);
+    aero_guest_call(rdram, ctx, SDK_OS_CREATE_MESG_QUEUE, SEQUENCE_DMA_QUEUE, messages, 1, 0);
+    ctx->r29 = caller_stack;
+}
+
+static void load_sequence(uint8_t* rdram, recomp_context* ctx, uint32_t index) {
+    enum { FRAME = 0x40, READ_FROM_ROM = 0, NORMAL_PRIORITY = 0 };
+    const gpr slot = aero_sequence_slot(index);
+    const gpr entry = ADD32(MEM_W(0, SEQUENCE_FILE), MEM_BU(SEQUENCE_NUMBER, slot) * SEQUENCE_ENTRY_SIZE);
+    const uint32_t length = (uint32_t)MEM_W(SEQUENCE_ENTRY_LENGTH, entry);
+    const int32_t even_length = (int32_t)(length + (length & 1));
+    const gpr rom_address = MEM_W(SEQUENCE_ENTRY_OFFSET, entry);
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    aero_guest_call(rdram, ctx, SDK_OS_INVAL_D_CACHE, MEM_W(SEQUENCE_DATA, slot), even_length, 0, 0);
+    MEM_W(0x10, ctx->r29) = MEM_W(SEQUENCE_DATA, slot);
+    MEM_W(0x14, ctx->r29) = even_length;
+    MEM_W(0x18, ctx->r29) = (int32_t)SEQUENCE_DMA_QUEUE;
+    aero_guest_call(rdram, ctx, SDK_OS_PI_START_DMA, MEM_W(SEQUENCE_DMA_MESSAGE, slot), NORMAL_PRIORITY,
+                    READ_FROM_ROM, rom_address);
+    ctx->r29 = caller_stack;
+}
+
+void aero_load_sequence(uint8_t* rdram, recomp_context* ctx) {
+    load_sequence(rdram, ctx, (uint8_t)ctx->r4);
+}
+
+static void start_loaded_sequence(uint8_t* rdram, recomp_context* ctx, gpr slot, gpr player) {
+    enum { MESSAGE = 0x48, EMPTY = -1 };
+    const gpr message = ADD32(ctx->r29, MESSAGE);
+    for (int32_t i = 0; i < SEQUENCE_SLOT_COUNT; ++i) {
+        const gpr received = aero_guest_result(rdram, ctx, SDK_OS_RECV_MESG, SEQUENCE_DMA_QUEUE, message,
+                                               OS_MESG_NOBLOCK, 0);
+        if ((int32_t)received == EMPTY) return;
+        if (MEM_W(0, message) != MEM_W(SEQUENCE_DMA_MESSAGE, slot)) continue;
+        aero_guest_call(rdram, ctx, AL_SEQUENCE_NEW, MEM_W(SEQUENCE_OBJECT, slot), MEM_W(SEQUENCE_DATA, slot), 0, 0);
+        aero_guest_call(rdram, ctx, AL_PLAYER_SET_SEQUENCE, player, MEM_W(SEQUENCE_OBJECT, slot), 0, 0);
+        aero_guest_call(rdram, ctx, AL_PLAYER_PLAY, player, 0, 0, 0);
+        MEM_W(SEQUENCE_STATE, slot) = CHANGE_NONE;
+    }
+}
+
+static void update_sequences(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0x50, MESSAGE = 0x48 };
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    MEM_W(MESSAGE, ctx->r29) = 0;
+    for (uint32_t i = 0; i < SEQUENCE_SLOT_COUNT; ++i) {
+        const gpr slot = aero_sequence_slot(i);
+        const gpr player = MEM_W(SEQUENCE_PLAYER, slot);
+        aero_guest_call(rdram, ctx, AL_PLAYER_SET_VOLUME, player, MEM_H(SEQUENCE_VOLUME, slot), 0, 0);
+        switch (MEM_W(SEQUENCE_STATE, slot)) {
+            case CHANGE_STOP:
+                aero_guest_call(rdram, ctx, AL_PLAYER_STOP, player, 0, 0, 0);
+                MEM_W(SEQUENCE_STATE, slot) = CHANGE_NONE;
+                break;
+            case CHANGE_PLAY:
+                if (MEM_W(SEQUENCE_PLAYER_PLAYING, player) != 0) {
+                    aero_guest_call(rdram, ctx, AL_PLAYER_STOP, player, 0, 0, 0);
+                    MEM_W(SEQUENCE_STATE, slot) = CHANGE_WAIT_FOR_STOP;
+                } else {
+                    load_sequence(rdram, ctx, i);
+                    MEM_W(SEQUENCE_STATE, slot) = CHANGE_WAIT_FOR_LOAD;
+                }
+                break;
+            case CHANGE_WAIT_FOR_STOP:
+                if (MEM_W(SEQUENCE_PLAYER_PLAYING, player) != 0) break;
+                load_sequence(rdram, ctx, i);
+                MEM_W(SEQUENCE_STATE, slot) = CHANGE_WAIT_FOR_LOAD;
+                break;
+            case CHANGE_WAIT_FOR_LOAD:
+                start_loaded_sequence(rdram, ctx, slot, player);
+                break;
+            default:
+                break;
+        }
+    }
+    ctx->r29 = caller_stack;
+}
+
+void aero_update_sequences(uint8_t* rdram, recomp_context* ctx) {
+    update_sequences(rdram, ctx);
+}
+
+static float depth_to_cents(uint32_t depth) {
+    float power = 1.03099298f;
+    float cents = 1.0f;
+    for (; depth != 0; depth >>= 1) {
+        if ((depth & 1) != 0) cents *= power;
+        power *= power;
+    }
+    return cents;
+}
+
+void aero_depth_to_cents(uint8_t* rdram, recomp_context* ctx) {
+    (void)rdram;
+    ctx->f0.fl = depth_to_cents((uint8_t)ctx->r4);
+}
+
+static void set_oscillator_cycle(uint8_t* rdram, gpr oscillator, int32_t period, int32_t position) {
+    MEM_H(OSCILLATOR_POSITION, oscillator) = (int16_t)position;
+    MEM_H(OSCILLATOR_PERIOD, oscillator) = (int16_t)period;
+}
+
+static void set_tremolo(uint8_t* rdram, gpr oscillator, uint32_t field_c, uint32_t field_d) {
+    MEM_B(TREMOLO_DEPTH, oscillator) = (int8_t)field_c;
+    MEM_B(TREMOLO_BASE, oscillator) = (int8_t)field_d;
+}
+
+static float create_vibrato(uint8_t* rdram, recomp_context* ctx, gpr oscillator, uint32_t type, int32_t depth) {
+    const int32_t base = type == VIBRATO_FALLING_SAW ? depth : -depth;
+    if (type == VIBRATO_SQUARE) {
+        MEM_B(OSCILLATOR_LOW_NEXT, oscillator) = 0;
+        aero_guest_store_f32(rdram, oscillator, VIBRATO_LOW, aero_cents_to_ratio(rdram, ctx, -depth));
+        const float high = aero_cents_to_ratio(rdram, ctx, depth);
+        aero_guest_store_f32(rdram, oscillator, VIBRATO_HIGH, high);
+        return high;
+    }
+    MEM_W(VIBRATO_BASE, oscillator) = base;
+    MEM_W(VIBRATO_RANGE, oscillator) = depth * 2;
+    return aero_cents_to_ratio(rdram, ctx, base);
+}
+
+static int is_oscillator_type(uint32_t type) {
+    return (type >= TREMOLO_SINE && type <= TREMOLO_RISING_SAW) ||
+           (type >= VIBRATO_SINE && type <= VIBRATO_RISING_SAW);
+}
+
+static float create_oscillator(uint8_t* rdram, recomp_context* ctx, gpr oscillator, uint32_t type, int32_t rate,
+                               uint32_t depth) {
+    const int32_t period = LONGEST_PERIOD - rate;
+    switch (type) {
+        case TREMOLO_SINE:
+            set_oscillator_cycle(rdram, oscillator, SINE_LONGEST_PERIOD - rate, 0);
+            set_tremolo(rdram, oscillator, depth >> 1, TREMOLO_MAXIMUM - (depth >> 1));
+            return (uint8_t)(TREMOLO_MAXIMUM - (depth >> 1));
+        case TREMOLO_SQUARE:
+            set_oscillator_cycle(rdram, oscillator, period, period);
+            MEM_B(OSCILLATOR_LOW_NEXT, oscillator) = 0;
+            set_tremolo(rdram, oscillator, TREMOLO_MAXIMUM, TREMOLO_MAXIMUM);
+            MEM_B(TREMOLO_LOW, oscillator) = (int8_t)(TREMOLO_MAXIMUM - depth);
+            return TREMOLO_MAXIMUM;
+        case TREMOLO_FALLING_SAW:
+            set_oscillator_cycle(rdram, oscillator, period, 0);
+            set_tremolo(rdram, oscillator, TREMOLO_MAXIMUM, depth);
+            return TREMOLO_MAXIMUM;
+        case TREMOLO_RISING_SAW:
+            set_oscillator_cycle(rdram, oscillator, period, 0);
+            set_tremolo(rdram, oscillator, TREMOLO_MAXIMUM - depth, depth);
+            return (uint8_t)(TREMOLO_MAXIMUM - depth);
+        case VIBRATO_SINE:
+            set_oscillator_cycle(rdram, oscillator, SINE_LONGEST_PERIOD - rate, 0);
+            aero_guest_store_f32(rdram, oscillator, VIBRATO_DEPTH, depth_to_cents(depth));
+            return 1.0f;
+        case VIBRATO_SQUARE:
+        case VIBRATO_FALLING_SAW:
+        case VIBRATO_RISING_SAW:
+            set_oscillator_cycle(rdram, oscillator, period, period);
+            return create_vibrato(rdram, ctx, oscillator, type, (int32_t)depth_to_cents(depth));
+        default:
+            return 0.0f;
+    }
+}
+
+void aero_create_oscillator(uint8_t* rdram, recomp_context* ctx) {
+    const gpr initial = ctx->r5;
+    const uint32_t type = (uint8_t)ctx->r6;
+    const int32_t rate = (uint8_t)ctx->r7;
+    const uint32_t depth = MEM_BU(0x13, ctx->r29);
+    const gpr oscillator = MEM_W(0, FREE_OSCILLATORS);
+    if (oscillator == 0) {
+        ctx->r2 = 0;
+        return;
+    }
+    const int32_t delay = MEM_BU(0x17, ctx->r29) * MICROSECONDS_PER_DELAY;
+    const gpr caller_stack = aero_guest_enter(ctx, 0x30);
+    MEM_W(0, FREE_OSCILLATORS) = MEM_W(OSCILLATOR_NEXT, oscillator);
+    MEM_B(OSCILLATOR_TYPE, oscillator) = (int8_t)type;
+    MEM_W(0, ctx->r4) = (int32_t)oscillator;
+    if (is_oscillator_type(type)) {
+        const float value = create_oscillator(rdram, ctx, oscillator, type, rate, depth);
+        aero_guest_store_f32(rdram, initial, 0, value);
+    }
+    ctx->r2 = delay;
+    ctx->r29 = caller_stack;
+}
+
+static float advance_oscillator(uint8_t* rdram, gpr oscillator, int restart_at_period) {
+    MEM_H(OSCILLATOR_POSITION, oscillator) = MEM_HU(OSCILLATOR_POSITION, oscillator) + 1;
+    const int32_t position = MEM_HU(OSCILLATOR_POSITION, oscillator);
+    const int32_t period = MEM_HU(OSCILLATOR_PERIOD, oscillator);
+    if (position > period || (restart_at_period && position == period)) {
+        MEM_H(OSCILLATOR_POSITION, oscillator) = 0;
+        return 0.0f / (float)period;
+    }
+    return (float)position / (float)period;
+}
+
+static int take_low_half(uint8_t* rdram, gpr oscillator) {
+    const int low = MEM_BU(OSCILLATOR_LOW_NEXT, oscillator) == 0;
+    MEM_B(OSCILLATOR_LOW_NEXT, oscillator) = low;
+    return low;
+}
+
+static float oscillator_sine(float phase) {
+    return aero_sine((float)((double)phase * TURN));
+}
+
+static float update_vibrato(uint8_t* rdram, recomp_context* ctx, gpr oscillator, uint32_t type) {
+    float cents;
+    if (type == VIBRATO_SINE) {
+        const float phase = advance_oscillator(rdram, oscillator, 1);
+        cents = oscillator_sine(phase) * aero_guest_load_f32(rdram, oscillator, VIBRATO_DEPTH);
+    } else {
+        const float phase = advance_oscillator(rdram, oscillator, 0);
+        const float offset = phase * (float)MEM_W(VIBRATO_RANGE, oscillator);
+        const float base = (float)MEM_W(VIBRATO_BASE, oscillator);
+        cents = type == VIBRATO_FALLING_SAW ? base - offset : offset + base;
+    }
+    return aero_cents_to_ratio(rdram, ctx, aero_float_to_integer(cents));
+}
+
+void aero_update_oscillator(uint8_t* rdram, recomp_context* ctx) {
+    const gpr oscillator = ctx->r4;
+    const gpr value = ctx->r5;
+    const uint32_t type = MEM_BU(OSCILLATOR_TYPE, oscillator);
+    const gpr caller_stack = aero_guest_enter(ctx, 0x28);
+    int32_t steps = 1;
+    float phase;
+    switch (type) {
+        case TREMOLO_SINE:
+            phase = oscillator_sine(advance_oscillator(rdram, oscillator, 1));
+            aero_guest_store_f32(rdram, value, 0, (float)MEM_BU(TREMOLO_BASE, oscillator) +
+                                                  (float)MEM_BU(TREMOLO_DEPTH, oscillator) * phase);
+            break;
+        case TREMOLO_SQUARE: {
+            const int32_t level = take_low_half(rdram, oscillator) ? TREMOLO_LOW : TREMOLO_BASE;
+            aero_guest_store_f32(rdram, value, 0, (float)MEM_BU(level, oscillator));
+            steps = MEM_HU(OSCILLATOR_PERIOD, oscillator);
+            break;
+        }
+        case TREMOLO_FALLING_SAW:
+        case TREMOLO_RISING_SAW: {
+            phase = advance_oscillator(rdram, oscillator, 0) * (float)MEM_BU(SAW_DEPTH, oscillator);
+            const float base = (float)MEM_BU(SAW_BASE, oscillator);
+            aero_guest_store_f32(rdram, value, 0, type == TREMOLO_FALLING_SAW ? base - phase : base + phase);
+            break;
+        }
+        case VIBRATO_SQUARE: {
+            const int32_t level = take_low_half(rdram, oscillator) ? VIBRATO_LOW : VIBRATO_HIGH;
+            MEM_W(0, value) = MEM_W(level, oscillator);
+            steps = MEM_HU(OSCILLATOR_PERIOD, oscillator);
+            break;
+        }
+        case VIBRATO_SINE:
+        case VIBRATO_FALLING_SAW:
+        case VIBRATO_RISING_SAW:
+            aero_guest_store_f32(rdram, value, 0, update_vibrato(rdram, ctx, oscillator, type));
+            break;
+        default:
+            break;
+    }
+    ctx->r2 = steps * MICROSECONDS_PER_STEP;
+    ctx->r29 = caller_stack;
+}
+
+void aero_destroy_oscillator(uint8_t* rdram, recomp_context* ctx) {
+    MEM_W(OSCILLATOR_NEXT, ctx->r4) = MEM_W(0, FREE_OSCILLATORS);
+    MEM_W(0, FREE_OSCILLATORS) = (int32_t)ctx->r4;
+}
+
+void aero_audio_play_effect(uint8_t* rdram, uint32_t sound, uint32_t slot) {
+    if ((int32_t)sound >= MEM_H(INSTRUMENT_SOUND_COUNT, MEM_W(0, EFFECT_INSTRUMENT))) return;
+    if (slot >= EFFECT_SLOT_COUNT) return;
+    MEM_B(EFFECT_SOUND, aero_effect_slot(slot)) = (int8_t)sound;
+    MEM_W(EFFECT_STATE, aero_effect_slot(slot)) = CHANGE_PLAY;
+}
+
+void aero_play_effect(uint8_t* rdram, recomp_context* ctx) {
+    aero_audio_play_effect(rdram, (uint8_t)ctx->r4, (uint8_t)ctx->r5);
+}
+
+void aero_audio_stop_effect(uint8_t* rdram, uint32_t slot) {
+    if (slot < EFFECT_SLOT_COUNT) MEM_W(EFFECT_STATE, aero_effect_slot(slot)) = CHANGE_STOP;
+}
+
+void aero_stop_effect(uint8_t* rdram, recomp_context* ctx) {
+    aero_audio_stop_effect(rdram, (uint8_t)ctx->r4);
+}
+
+void aero_audio_stop_all_effects(uint8_t* rdram) {
+    for (uint32_t i = 0; i < EFFECT_SLOT_COUNT; ++i) aero_audio_stop_effect(rdram, i);
+}
+
+void aero_stop_all_effects(uint8_t* rdram, recomp_context* ctx) {
+    (void)ctx;
+    aero_audio_stop_all_effects(rdram);
+}
+
+static void select_effect_instrument(uint8_t* rdram) {
+    MEM_W(0, EFFECT_SOUND_BANK) = MEM_W(BANK_FILE_FIRST_BANK, MEM_W(0, EFFECT_BANK));
+    MEM_W(0, EFFECT_INSTRUMENT) = MEM_W(BANK_FIRST_INSTRUMENT, MEM_W(0, EFFECT_SOUND_BANK));
+    MEM_W(0, SELECTED_SOUND) = MEM_W(INSTRUMENT_SOUNDS, MEM_W(0, EFFECT_INSTRUMENT));
+}
+
+void aero_init_effect_slots(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0x70, CONFIG = 0x60 };
+    const gpr caller_stack = aero_guest_enter(ctx, FRAME);
+    const gpr config = ADD32(ctx->r29, CONFIG);
+    MEM_W(0, config) = EFFECT_SLOT_COUNT;
+    MEM_W(4, config) = UPDATE_COUNT;
+    MEM_W(8, config) = (int32_t)AUDIO_HEAP;
+    select_effect_instrument(rdram);
+    const gpr player = aero_audio_allocate(rdram, ctx, AUDIO_HEAP, 1, SOUND_PLAYER_SIZE);
+    aero_guest_call(rdram, ctx, AL_SOUNDS_NEW, player, config, 0, 0);
+    for (uint32_t i = 0; i < EFFECT_SLOT_COUNT; ++i) {
+        const gpr slot = aero_effect_slot(i);
+        MEM_W(EFFECT_PLAYER, slot) = (int32_t)player;
+        MEM_B(EFFECT_SOUND, slot) = 0;
+        MEM_H(EFFECT_ID, slot) = (int16_t)aero_guest_result(rdram, ctx, AL_SOUNDS_ALLOCATE, player,
+                                                            MEM_W(0, SELECTED_SOUND), 0, 0);
+        MEM_W(EFFECT_STATE, slot) = CHANGE_NONE;
+        const int16_t volume = i < ENGINE_SLOT_COUNT ? DEFAULT_ENGINE_VOLUME : DEFAULT_VOLUME;
+        MEM_H(EFFECT_VOLUMES + i * 2, AUDIO_OUTPUT_MODE) = volume;
+        aero_guest_store_f32(rdram, slot, EFFECT_PITCH, 1.0f);
+        MEM_B(EFFECT_PAN, slot) = PAN_CENTER;
+        MEM_B(EFFECT_MIX, slot) = 0;
+        MEM_B(EFFECT_FIELD_10, slot) = DEFAULT_PRIORITY;
+        MEM_H(EFFECT_VOLUME, slot) = volume;
+    }
+    ctx->r29 = caller_stack;
+}
+
+static void start_effect(uint8_t* rdram, recomp_context* ctx, gpr slot, gpr player) {
+    aero_guest_call(rdram, ctx, AL_SOUNDS_DEALLOCATE, player, MEM_H(EFFECT_ID, slot), 0, 0);
+    const gpr sound = MEM_W(INSTRUMENT_SOUNDS + MEM_BU(EFFECT_SOUND, slot) * 4, MEM_W(0, EFFECT_INSTRUMENT));
+    MEM_W(0, SELECTED_SOUND) = (int32_t)sound;
+    MEM_H(EFFECT_ID, slot) = (int16_t)aero_guest_result(rdram, ctx, AL_SOUNDS_ALLOCATE, player, sound, 0, 0);
+    aero_guest_call(rdram, ctx, AL_SOUNDS_SET_SOUND, player, MEM_H(EFFECT_ID, slot), 0, 0);
+    aero_guest_call(rdram, ctx, AL_SOUNDS_PLAY, player, 0, 0, 0);
+}
+
+static void change_effect(uint8_t* rdram, recomp_context* ctx, gpr slot, gpr player) {
+    switch (MEM_W(EFFECT_STATE, slot)) {
+        case CHANGE_STOP:
+            aero_guest_call(rdram, ctx, AL_SOUNDS_STOP, player, 0, 0, 0);
+            MEM_W(EFFECT_STATE, slot) = CHANGE_NONE;
+            break;
+        case CHANGE_PLAY:
+            if ((int32_t)aero_guest_result(rdram, ctx, AL_SOUNDS_GET_STATE, player, 0, 0, 0) == SOUND_PLAYING) {
+                aero_guest_call(rdram, ctx, AL_SOUNDS_STOP, player, 0, 0, 0);
+            }
+            MEM_W(EFFECT_STATE, slot) = CHANGE_WAIT_FOR_STOP;
+            break;
+        case CHANGE_WAIT_FOR_STOP:
+            if ((int32_t)aero_guest_result(rdram, ctx, AL_SOUNDS_GET_STATE, player, 0, 0, 0) != SOUND_STOPPED) break;
+            start_effect(rdram, ctx, slot, player);
+            MEM_W(EFFECT_STATE, slot) = CHANGE_NONE;
+            break;
+        default:
+            break;
+    }
+}
+
+static void update_effects(uint8_t* rdram, recomp_context* ctx) {
+    const gpr caller_stack = aero_guest_enter(ctx, 0x40);
+    for (uint32_t i = 0; i < EFFECT_SLOT_COUNT; ++i) {
+        const gpr slot = aero_effect_slot(i);
+        const gpr player = MEM_W(EFFECT_PLAYER, slot);
+        aero_guest_call(rdram, ctx, AL_SOUNDS_SET_SOUND, player, MEM_H(EFFECT_ID, slot), 0, 0);
+        aero_guest_call(rdram, ctx, AL_SOUNDS_SET_VOLUME, player, MEM_H(EFFECT_VOLUME, slot), 0, 0);
+        aero_guest_call(rdram, ctx, AL_SOUNDS_SET_PAN, player, MEM_BU(EFFECT_PAN, slot), 0, 0);
+        aero_guest_call(rdram, ctx, AL_SOUNDS_SET_EFFECT_MIX, player, MEM_BU(EFFECT_MIX, slot), 0, 0);
+        aero_guest_call(rdram, ctx, AL_SOUNDS_SET_PITCH, player, MEM_W(EFFECT_PITCH, slot), 0, 0);
+        change_effect(rdram, ctx, slot, player);
+    }
+    ctx->r29 = caller_stack;
+}
+
+void aero_update_effects(uint8_t* rdram, recomp_context* ctx) {
+    update_effects(rdram, ctx);
+}
+
+void aero_update_audio_players(uint8_t* rdram, recomp_context* ctx) {
+    update_effects(rdram, ctx);
+    update_sequences(rdram, ctx);
+}
+
+void aero_audio_reset_effects(uint8_t* rdram) {
+    for (uint32_t i = 0; i < EFFECT_SLOT_COUNT; ++i) {
+        const gpr slot = aero_effect_slot(i);
+        MEM_H(EFFECT_VOLUME, slot) = i < ENGINE_SLOT_COUNT ? ENGINE_VOLUME : FULL_VOLUME;
+        aero_guest_store_f32(rdram, slot, EFFECT_PITCH, 1.0f);
+        MEM_B(EFFECT_PAN, slot) = PAN_CENTER;
+        MEM_B(EFFECT_MIX, slot) = 0;
+    }
+}
+
+void aero_reset_effects(uint8_t* rdram, recomp_context* ctx) {
+    (void)ctx;
+    aero_audio_reset_effects(rdram);
+}
+
+static void begin_sequence_fade(uint8_t* rdram, gpr slot, float seconds, int fade_in, int32_t volume) {
+    const int32_t steps = aero_float_to_integer(seconds * (float)FRAMES_PER_SECOND);
+    const int32_t current = MEM_H(SEQUENCE_VOLUME, slot);
+    const int32_t change = steps != 0 ? current / steps : current;
+    MEM_W(0, FADE_LENGTH) = steps;
+    MEM_W(0, FADE_STEP) = fade_in ? change : -change;
+    MEM_H(SEQUENCE_VOLUME, slot) = (int16_t)(fade_in ? 0 : volume);
+}
+
+void aero_fade_sequence(uint8_t* rdram, recomp_context* ctx) {
+    const int fade_in = (uint8_t)ctx->r5 != 0;
+    const uint32_t index = (uint8_t)ctx->r6;
+    const int16_t volume = (int16_t)ctx->r7;
+    const gpr slot = aero_sequence_slot(index);
+    const int32_t frame = MEM_W(0, FADE_FRAME);
+    if (frame != 0 && frame == MEM_W(0, FADE_LENGTH)) {
+        if (!fade_in) aero_audio_stop_sequence(rdram, index);
+        MEM_H(SEQUENCE_VOLUME, slot) = volume;
+        MEM_W(0, FADE_FRAME) = 0;
+        ctx->r2 = 1;
+        return;
+    }
+    if (frame == 0) begin_sequence_fade(rdram, slot, ctx->f12.fl, fade_in, volume);
+    else MEM_H(SEQUENCE_VOLUME, slot) = (int16_t)(MEM_H(SEQUENCE_VOLUME, slot) + MEM_W(0, FADE_STEP));
+    MEM_W(0, FADE_FRAME) = (int32_t)((uint32_t)frame + 1);
+    ctx->r2 = 0;
+}

@@ -132,13 +132,19 @@ registry, the USA symbol table, and the USA recompilation configuration. It
 reports:
 
 - **function entries:** complete source-owned entries divided by independent
-  declared entries. A replacement can list non-independent split fragments in
+  declared entries that are not handwritten assembly. A replacement can list non-independent split fragments in
   its `absorbs` field; those fragments are excluded from the denominator
   instead of being counted as remaining work;
 - **code bytes:** ranges covered by complete source replacements divided by
   declared function ranges. Ranges are unioned within each code section and
   then summed, so overlays that reuse one runtime address remain distinct
   bodies;
+- **runtime entries:** recovered source for library functions that the port
+  does not execute, because N64ModernRuntime or host code provides them. They
+  count as recovered source and are listed with their own status;
+- **handwritten assembly:** original assembly with no C form. It is listed with
+  the reason and left out of both denominators instead of being counted as
+  recovered;
 - **byte-matched bytes:** the subset with byte-identical preservation evidence;
 - **overlapping declarations:** bytes named by more than one entry, reported
   separately rather than counted twice in the headline percentage;
@@ -169,12 +175,14 @@ assets, regional overlays, or native runtime integration are complete.
    [decompilation.toml](../decompilation.toml) with the source file,
    documentation, verification summary, and status. Use `behavioral` until a
    byte-matched preservation check exists; reserve `matching` for that stronger
-   state.
+   state. Use `runtime` for a library function whose recovered source is only
+   compared with the ROM because the host runtime executes in its place.
 4. Implement the complete replacement in `src/` using the N64Recomp memory
    helpers for guest RDRAM. Add one row to `NATIVE_REPLACEMENTS` in
    `scripts/gen_syms_toml.py` with the USA entry, the Japan Rev A entry, and the
    native name, then regenerate both regions. Prove both regions before adding
-   the row. Port behavior enters through a function declared in
+   the row. Use `ABSENT` for the region that has no such function. Port
+   behavior enters through a function declared in
    `src/aero_port_seams.h`, never through an instruction hook.
 5. Add the function to an independent ROM oracle. Most functions belong in
    `tests/test_rom_equivalence.c`, which compares persistent memory, ordered
@@ -200,6 +208,31 @@ The registry measures the USA symbol table (`aerogauge.syms.toml`) and
 recompilation configuration (`aerogauge.us.toml`). Japan Rev A
 (`aerogauge.jp.syms.toml` / `aerogauge.jp.toml`) is tracked separately in
 `notes` until a per-region registry is warranted.
+
+Every USA entry and every Japan Rev A entry is either recovered source or one
+of 16 handwritten assembly entries. That is coverage, not byte matching: no
+entry has byte-identical evidence, and data ownership is not measured.
+
+### Library functions the port does not execute
+
+[src/sdk](../src/sdk) holds recovered source for 47 functions that the port
+replaces with host code: libultra messages, threads, video, audio, cartridge,
+RSP and RDP tasks, controllers, EEPROM, and rumble, plus Controller Pak block
+access and `guPerspectiveF`. Each entry is named `sdk_` followed by its symbol.
+Only the differential test compiles these files. Their addresses are not in
+`NATIVE_REPLACEMENTS`, and the port keeps using N64ModernRuntime,
+[aero_pak.cpp](../src/aero_pak.cpp), and
+[aero_draw_distance.cpp](../src/aero_draw_distance.cpp).
+
+### Handwritten assembly
+
+The `[[assembly]]` entries set or read processor control registers, issue cache
+or translation-buffer instructions, or save and load thread registers around an
+exception. The host runtime owns those services. The declared range at
+`0x80070880` also contains the exception handler, which is why it is the
+largest of them.
+
+### Replacements
 
 The current complete behavioral replacements are:
 
@@ -258,6 +291,250 @@ The current complete behavioral replacements are:
 
 The units from scene-driver onward are verified by `rom_equivalence_us` and
 `rom_equivalence_jp`.
+
+The units below are verified by `rom_differential_us_*` and
+`rom_differential_jp_*`. The registry lists every entry address:
+
+- **controller-input** ([aero_controller.c](../src/aero_controller.c)): 11
+  functions; controller discovery, pad reading and filtering, player pad
+  queries, and Controller Pak startup.
+- **guest-math** ([aero_math.c](../src/aero_math.c)): 47 functions;
+  trigonometry, random numbers, vectors, and floating-point and fixed-point
+  matrices.
+- **scene-setup** ([aero_scene_setup.c](../src/aero_scene_setup.c)): 14
+  functions; scene, layer, fog, light and camera setup, node transforms, and
+  full-screen fills.
+- **guest-utility** ([aero_utility.c](../src/aero_utility.c)): 13 functions;
+  value easing, strings, bit lookup, and sorting.
+- **boot** ([aero_boot.c](../src/aero_boot.c)): 13 functions; boot options,
+  thread creation, cartridge reads, and the main message loop.
+- **rcp-tasks** ([aero_rcp_tasks.c](../src/aero_rcp_tasks.c)): 4 functions;
+  scheduler task queues, task start, yield, and completion.
+- **audio-bank** ([aero_audio_bank.c](../src/aero_audio_bank.c)): 8 functions;
+  audio heap, sound bank relocation, and sequencer bank selection.
+- **audio-sequence** ([aero_audio_sequence.c](../src/aero_audio_sequence.c)):
+  16 functions; compact sequence reader and sequence player requests.
+- **sound-player** ([aero_sound_player.c](../src/aero_sound_player.c)): 15
+  functions; sound effect allocation, requests, and envelope events.
+- **synthesizer** ([aero_synthesizer.c](../src/aero_synthesizer.c)): 13
+  functions; synthesizer setup, voice lists, and audio command rendering.
+- **audio-events** ([aero_audio_events.c](../src/aero_audio_events.c)): 5
+  functions; timed audio event queue.
+- **voice-control** ([aero_voice_control.c](../src/aero_voice_control.c)): 13
+  functions; voice allocation, stealing, and parameter updates.
+- **sequence-player**
+  ([aero_sequence_player.c](../src/aero_sequence_player.c)): 19 functions; MIDI
+  events, notes, channels, and player state.
+- **audio-filters** ([aero_audio_filters.c](../src/aero_audio_filters.c)): 26
+  functions; voice decoding, resampling, envelopes, and mix buses.
+- **audio-reverb** ([aero_audio_reverb.c](../src/aero_audio_reverb.c)): 11
+  functions; reverb and chorus delays.
+- **midi-sequence** ([aero_midi_sequence.c](../src/aero_midi_sequence.c)): 12
+  functions; MIDI sequence reading and markers.
+- **runtime-library**
+  ([aero_runtime_library.c](../src/aero_runtime_library.c)): 23 functions;
+  memory, text, and 64-bit arithmetic helpers.
+- **serial-access** ([aero_serial_access.c](../src/aero_serial_access.c)): 4
+  functions; exclusive access to controller hardware.
+- **audio-players** ([aero_audio_players.c](../src/aero_audio_players.c)): 18
+  functions; audio start-up, music and effect slots, oscillators and volume
+  fades.
+- **audio-manager** ([aero_audio_manager.c](../src/aero_audio_manager.c)): 7
+  functions; audio thread, frame building, rsp audio tasks and the sample dma
+  cache.
+- **audio-sequencer**
+  ([aero_audio_sequencer.c](../src/aero_audio_sequencer.c)): 9 functions;
+  sequence player events, midi messages, tempo changes and voice panning.
+- **race-sounds** ([aero_race_sounds.c](../src/aero_race_sounds.c)): 9
+  functions; race sound director, engine, contact, boost, ambience and tunnel
+  echo sounds.
+- **camera-motion** ([aero_camera_motion.c](../src/aero_camera_motion.c)): 19
+  functions; race camera records, grid introductions, follow cameras and debug
+  cameras.
+- **course-scenery** ([aero_course_scenery.c](../src/aero_course_scenery.c)): 7
+  functions; sky and course node lists, camera waypoints and bikini island
+  lights.
+- **title-screens** ([aero_title_screens.c](../src/aero_title_screens.c)): 11
+  functions; boot logos, title screen, mode menu, and controller pak prompts.
+- **results-screen** ([aero_results_screen.c](../src/aero_results_screen.c)):
+  12 functions; results page layout, input, transitions, and scene exits.
+- **results-panels** ([aero_results_panels.c](../src/aero_results_panels.c)):
+  20 functions; results backdrops, race times, craft models, and place panels.
+- **results-table** ([aero_results_table.c](../src/aero_results_table.c)): 5
+  functions; sliding championship standings table.
+- **championship** ([aero_championship.c](../src/aero_championship.c)): 4
+  functions; finish order, time estimates, rival choice, and championship
+  scoring.
+- **course-animation**
+  ([aero_course_animation.c](../src/aero_course_animation.c)): 63 functions;
+  per-frame animators for course objects: spin, sway, billboards, flashing and
+  colour cycles.
+- **course-surfaces**
+  ([aero_course_surfaces.c](../src/aero_course_surfaces.c)): 5 functions;
+  surface plane construction, plane projection and edge tests.
+- **finish-camera** ([aero_finish_camera.c](../src/aero_finish_camera.c)): 9
+  functions; finish and trackside camera selection and movement.
+- **attract** ([aero_attract.c](../src/aero_attract.c)): 25 functions; attract
+  sequence steps, showcase craft drawing and sprite display lists.
+- **credits** ([aero_credits.c](../src/aero_credits.c)): 2 functions; credits
+  scroll state and text drawing.
+- **race-hud** ([aero_race_hud.c](../src/aero_race_hud.c)): 20 functions; race
+  hud records, speed and lap displays, and minimap markers.
+- **tuning** ([aero_tuning.c](../src/aero_tuning.c)): 11 functions; game random
+  numbers and button-driven tuning helpers.
+- **car-effects** ([aero_car_effects.c](../src/aero_car_effects.c)): 30
+  functions; car shadow, exhaust, repair, spark, water spray and damage
+  effects.
+- **text-format** ([aero_text_format.c](../src/aero_text_format.c)): 9
+  functions; printf-style text formatting: field parsing, integers, floating
+  point and padding.
+- **impact-effects** ([aero_impact_effects.c](../src/aero_impact_effects.c)): 7
+  functions; wreck sprites, impact flash, flames and sparks, and their scene
+  nodes.
+- **cpu-driver** ([aero_cpu_driver.c](../src/aero_cpu_driver.c)): 12 functions;
+  computer driver control, racing line steering, demo cars and rivals.
+- **race-flow** ([aero_race_flow.c](../src/aero_race_flow.c)): 11 functions;
+  race phases, countdown, outcomes, pause menu input, exit and race audio.
+- **race-timing** ([aero_race_timing.c](../src/aero_race_timing.c)): 11
+  functions; frame time, race clock, laps, best laps, finish handling and
+  per-car race updates.
+- **race-results** ([aero_race_results.c](../src/aero_race_results.c)): 5
+  functions; race result records, championship rows and standings publication.
+- **race-setup** ([aero_race_setup.c](../src/aero_race_setup.c)): 6 functions;
+  race rules, ghosts, car creation, gate tables and course songs.
+- **race-views** ([aero_race_views.c](../src/aero_race_views.c)): 14 functions;
+  player cameras, camera cycling, player panels and panel markers.
+- **model-drawing** ([aero_model_drawing.c](../src/aero_model_drawing.c)): 5
+  functions; sprite and node texture loading, material render modes and the car
+  model display list.
+- **hud-panels** ([aero_hud_panels.c](../src/aero_hud_panels.c)): 10 functions;
+  race hud panels: clock, course markers, sprites, speed, rank, view selector
+  and energy gauge.
+- **hud-text** ([aero_hud_text.c](../src/aero_hud_text.c)): 12 functions; text
+  cursor state and drawing, pause menu, round results and championship points
+  pages.
+- **scene-lifecycle**
+  ([aero_scene_lifecycle.c](../src/aero_scene_lifecycle.c)): 10 functions; race
+  setup reset, scene state reset and course overlay loading.
+- **frame-render** ([aero_frame_render.c](../src/aero_frame_render.c)): 19
+  functions; frame drain, framebuffer addresses, split clear, scene draw
+  entries and view projection.
+- **usa-captions** ([aero_usa_captions.c](../src/aero_usa_captions.c)): 5
+  functions; USA-only course caption, safe championship position, and demo
+  position display.
+- **controller-pak** ([aero_controller_pak.c](../src/aero_controller_pak.c)): 5
+  functions; USA-only save note search and free space checks before the title
+  screen.
+- **record-page** ([aero_record_page.c](../src/aero_record_page.c)): 7
+  functions; course record insertion, lap and race time table, and name entry
+  title.
+- **versus-results** ([aero_versus_results.c](../src/aero_versus_results.c)): 8
+  functions; two-player results layout, times, and outcome labels.
+- **options-screen** ([aero_options_screen.c](../src/aero_options_screen.c)):
+  21 functions; options input, sound and music previews, volume sliders, and
+  drawing.
+- **craft-page** ([aero_craft_page.c](../src/aero_craft_page.c)): 12 functions;
+  race setup menu dispatch and craft selection layout, carousel, and model
+  view.
+- **serial-packets** ([aero_serial_packets.c](../src/aero_serial_packets.c)):
+  16 functions; controller, EEPROM, and Controller Pak command packets,
+  replies, and checksums.
+- **kernel-support** ([aero_kernel_support.c](../src/aero_kernel_support.c)):
+  19 functions; thread queues, interrupt mask, timer list, cartridge lock, task
+  addresses, and overlap-safe copy.
+- **pak-files** ([aero_pak_files.c](../src/aero_pak_files.c)): 25 functions;
+  Controller Pak identity, page index, note directory, transfer, creation,
+  deletion, and repair.
+- **device-registers**
+  ([aero_device_registers.c](../src/aero_device_registers.c)): 15 functions;
+  audio, video, graphics, serial and signal processor register access, serial
+  transfers, video state setup, retrace updates and the video manager thread.
+- **cartridge-devices**
+  ([aero_cartridge_devices.c](../src/aero_cartridge_devices.c)): 11 functions;
+  cartridge and disk bus timing, word access, transfers, device registration,
+  the disk interrupt handler and the cartridge manager thread.
+- **craft-select** ([aero_craft_select.c](../src/aero_craft_select.c)): 8
+  functions; single-player craft selection and race launch.
+- **versus-select** ([aero_versus_select.c](../src/aero_versus_select.c)): 17
+  functions; two-player craft selection screen.
+- **course-select** ([aero_course_select.c](../src/aero_course_select.c)): 14
+  functions; course selection and controller pak check.
+- **menu-footer** ([aero_menu_footer.c](../src/aero_menu_footer.c)): 2
+  functions; menu footer bar and mode badge.
+- **menu-borders** ([aero_menu_borders.c](../src/aero_menu_borders.c)): 4
+  functions; shared menu border, rail and palette pictures.
+- **course-records** ([aero_course_records.c](../src/aero_course_records.c)): 4
+  functions; course record screen state and input.
+- **course-records-drawing**
+  ([aero_course_records_drawing.c](../src/aero_course_records_drawing.c)): 12
+  functions; course record screen drawing.
+- **ghost-save** ([aero_ghost_save.c](../src/aero_ghost_save.c)): 4 functions;
+  ghost save page state, controller pak steps and input.
+- **ghost-save-drawing**
+  ([aero_ghost_save_drawing.c](../src/aero_ghost_save_drawing.c)): 7 functions;
+  ghost save page drawing.
+- **trial-menu** ([aero_trial_menu.c](../src/aero_trial_menu.c)): 4 functions;
+  menu shown after a time trial.
+- **options-menu** ([aero_options_menu.c](../src/aero_options_menu.c)): 4
+  functions; options menu and record formatting.
+- **aero-menu-tiles** ([aero_menu_tiles.c](../src/aero_menu_tiles.c)): 21
+  functions; menu fades, flashing colours, tile and sprite drawing, background
+  tiles and fill rectangles.
+- **aero-menu-setup** ([aero_menu_setup.c](../src/aero_menu_setup.c)): 12
+  functions; options menu, footer and border setup, menu pad input, record
+  reset and controller pak notices.
+- **aero-car-setup** ([aero_car_setup.c](../src/aero_car_setup.c)): 14
+  functions; car initialisation and reset, support and ground searches, angles,
+  rotation, model placement and speeds.
+- **aero-car-physics** ([aero_car_physics.c](../src/aero_car_physics.c)): 2
+  functions; car drag, thrust, boost heat, hover, steering and wall contact
+  forces.
+- **car-motion** ([aero_car_motion.c](../src/aero_car_motion.c)): 8 functions;
+  car lean and nose attitude, force and speed limits, grid placement, bearings,
+  control playback, and route planes.
+- **car-lighting** ([aero_car_lighting.c](../src/aero_car_lighting.c)): 14
+  functions; per-course car light colors and directions, special light
+  sections, and over-water marks.
+- **car-collision** ([aero_car_collision.c](../src/aero_car_collision.c)): 8
+  functions; sphere-triangle wall collision, impact levels, and section
+  boundary planes.
+- **early-disk-interrupt**
+  ([aero_early_disk_interrupt.c](../src/aero_early_disk_interrupt.c)): 0
+  functions; Disk drive interrupt, reset and cartridge event of the older SDK
+  in the Japanese ROM.
+- **stopwatch** ([aero_stopwatch.c](../src/aero_stopwatch.c)): 0 functions;
+  Unused time measurements left in the Japanese ROM.
+- **car-separation** ([aero_car_separation.c](../src/aero_car_separation.c)): 1
+  functions; car-to-car contact test, push direction, and impact grading.
+- **pak-access** ([aero_pak_access.c](../src/aero_pak_access.c)): 8 functions;
+  Controller Pak session setup, note listing, pak queries and repair, and the
+  rumble test.
+- **ghost-pak** ([aero_ghost_pak.c](../src/aero_ghost_pak.c)): 8 functions;
+  saved ghosts on the Controller Pak: note creation, headers, checksums,
+  saving, and loading.
+- **save-file** ([aero_save_file.c](../src/aero_save_file.c)): 10 functions;
+  EEPROM save format, default records, checksums, verification, and unlock
+  validation.
+- **pak-text** ([aero_pak_text.c](../src/aero_pak_text.c)): 7 functions;
+  Controller Pak font text, numbers, note names, and the stick pointer.
+- **pak-menu** ([aero_pak_menu.c](../src/aero_pak_menu.c)): 3 functions;
+  Controller Pak manager opened with start held: note list, deletion, and pak
+  repair.
+- **scheduler** ([aero_scheduler.c](../src/aero_scheduler.c)): 9 functions; RCP
+  scheduler creation, thread, clients, and retrace and completion events.
+- **championship-reset**
+  ([aero_championship_reset.c](../src/aero_championship_reset.c)): 1 functions;
+  championship progress reset.
+- **controller-setup**
+  ([aero_controller_setup.c](../src/aero_controller_setup.c)): 22 functions;
+  controller setup pages and their steering demonstration.
+- **ghost-select** ([aero_ghost_select.c](../src/aero_ghost_select.c)): 6
+  functions; ghost selection page state and input.
+- **ghost-select-drawing**
+  ([aero_ghost_select_drawing.c](../src/aero_ghost_select_drawing.c)): 13
+  functions; ghost selection page drawing.
+- **record-entry** ([aero_record_entry.c](../src/aero_record_entry.c)): 7
+  functions; record name entry page.
 
 These are behavioral source reconstructions, not byte-matched preservation.
 

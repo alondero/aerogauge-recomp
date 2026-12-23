@@ -13,24 +13,24 @@ def function_addresses(symbols):
     }
 
 
-def native_replacements(config, symbols):
-    """Return (VRAM address, native name) for every source-owned game function."""
+def native_functions(config, symbols):
+    """Return (VRAM address, native name) for every function the port provides in place of the ROM body."""
     addresses_by_name = function_addresses(symbols)
     patch_config = config.get("patches", {})
     names = patch_config.get("aero_native_replacements", [])
     invalid = sorted(set(names) - (addresses_by_name.keys() & set(patch_config.get("ignored", []))))
     if invalid:
         raise ValueError("native replacements must be ignored symbols: " + ", ".join(invalid))
-    return sorted((addresses_by_name[name], name) for name in names)
+    return sorted((addresses_by_name[name], name) for name in patch_config.get("ignored", []))
 
 
 def protected_addresses(config, symbols):
-    """Return sorted VRAM addresses of replaced, patched and explicitly guarded functions."""
+    """Return sorted VRAM addresses of port-provided, patched and explicitly guarded functions."""
     addresses_by_name = function_addresses(symbols)
     patch_config = config.get("patches", {})
     protected_names = set(patch_config.get("stubs", []))
     protected_names.update(patch_config.get("aero_mod_guards", []))
-    protected_names.update(patch_config.get("aero_native_replacements", []))
+    protected_names.update(patch_config.get("ignored", []))
     for patch_type in ("hook", "instruction"):
         protected_names.update(
             patch["func"] for patch in patch_config.get(patch_type, [])
@@ -57,7 +57,7 @@ def main():
     addresses = protected_addresses(config, symbols)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     entries = ",\n".join(f"    0x{address:08X}u" for address in addresses)
-    replacements = native_replacements(config, symbols)
+    replacements = native_functions(config, symbols)
     declarations = "\n".join(f'extern "C" recomp_func_t {name};' for _, name in replacements)
     table = ",\n".join(f"    {{0x{address:08X}u, {name}}}" for address, name in replacements)
     args.output.write_text(

@@ -80,7 +80,10 @@ OVERLAY_STUB(func_80019B90, 2)
 OVERLAY_STUB(func_8001C030, 3)
 OVERLAY_STUB(func_8000F990, 4)
 OVERLAY_STUB(func_80019508, 5)
+OVERLAY_STUB(aero_draw_race_clock, 1)
+OVERLAY_STUB(aero_draw_course_markers, 2)
 OVERLAY_STUB(aero_draw_championship_results, 3)
+OVERLAY_STUB(aero_draw_no_controller, 4)
 OVERLAY_STUB(aero_draw_race_outcome, 5)
 OVERLAY_STUB(jp_func_8001A3D8, 1)
 OVERLAY_STUB(jp_func_8001A5D0, 2)
@@ -94,6 +97,25 @@ void func_80009488(uint8_t* rdram, recomp_context* ctx) {
 }
 void jp_func_80009A0C(uint8_t* rdram, recomp_context* ctx) {
     func_80009488(rdram, ctx);
+}
+void aero_present_players(uint8_t* rdram, recomp_context* ctx) {
+    func_80009488(rdram, ctx);
+}
+void aero_format_text(uint8_t* rdram, recomp_context* ctx) {
+    func_8006BA04(rdram, ctx);
+}
+
+#define ORIGINAL_BODY(name, us, jp) \
+    extern recomp_func_t func_##us, jp_func_##jp; \
+    void name(uint8_t* rdram, recomp_context* ctx) { AERO_BRANCH(func_##us, jp_func_##jp)(rdram, ctx); }
+ORIGINAL_BODY(aero_set_text_position, 8001F6B4, 8001FF64)
+ORIGINAL_BODY(aero_set_text_color, 8001F75C, 80020014)
+ORIGINAL_BODY(aero_draw_text, 8001F790, 80020048)
+ORIGINAL_BODY(aero_draw_character, 8001F998, 8002025C)
+
+extern recomp_func_t func_8000D670;
+void aero_find_safe_position(uint8_t* rdram, recomp_context* ctx) {
+    func_8000D670(rdram, ctx);
 }
 
 #define UNREACHABLE(name) \

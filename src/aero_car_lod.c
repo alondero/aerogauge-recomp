@@ -4,10 +4,7 @@
 
 int aero_force_full_lod_enabled(void);
 
-recomp_func_t func_80024240, func_800254F0, func_80020B68;
-#ifdef AERO_JAPAN_SUPPORT
-recomp_func_t jp_func_80024DE0, jp_func_80026130, jp_func_8002152C;
-#endif
+recomp_func_t aero_normalize_vector, aero_approach_in_steps, aero_update_node_matrix_5;
 
 enum {
     DISTANT_DETAIL = 0x01,
@@ -62,7 +59,7 @@ static void set_distant_detail(uint8_t* rdram, gpr car, int distant) {
 
 static float normalize(uint8_t* rdram, recomp_context* ctx, gpr vector) {
     ctx->r4 = vector;
-    AERO_BRANCH(func_80024240, jp_func_80024DE0)(rdram, ctx);
+    aero_normalize_vector(rdram, ctx);
     return ctx->f0.fl;
 }
 
@@ -174,7 +171,7 @@ void aero_update_car_animation(uint8_t* rdram, recomp_context* ctx) {
     ctx->r4 = ADD32(car, 0x64);
     ctx->r5 = (gpr)MEM_W(0x5C, car);
     ctx->r6 = 5;
-    AERO_BRANCH(func_800254F0, jp_func_80026130)(rdram, ctx);
+    aero_approach_in_steps(rdram, ctx);
 
     const unsigned craft = MEM_BU(9, car);
     const float amount = -read_float(rdram, car, 0x64) / 20.0f;
@@ -227,7 +224,7 @@ void aero_update_car_animation(uint8_t* rdram, recomp_context* ctx) {
     const unsigned matrix_count = craft == 3 ? 4 : 2;
     for (unsigned i = 0; i < matrix_count; ++i) {
         ctx->r4 = ADD32(car, RENDER_OFFSET(0x550) + i * PART_STRIDE);
-        AERO_BRANCH(func_80020B68, jp_func_8002152C)(rdram, ctx);
+        aero_update_node_matrix_5(rdram, ctx);
     }
     ctx->r29 = stack;
 }

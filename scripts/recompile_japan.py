@@ -27,6 +27,8 @@ def main():
         parser.error(f"Japanese ROM not found: {rom}")
     subprocess.run([sys.executable, "-B", str(ROOT / "scripts/gen_syms_toml.py"),
                     "--region", "jp", "--rom", str(rom.resolve())], cwd=ROOT, check=True)
+    for stale in (ROOT / "RecompiledFuncsJP").glob("funcs_*.c"):
+        stale.unlink()
     subprocess.run([str(args.recompiler.resolve()), "aerogauge.jp.toml"], cwd=ROOT, check=True)
 
 
