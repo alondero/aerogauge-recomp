@@ -60,6 +60,8 @@ Release targets are:
   builds on older distributions.
 - Android 9 or later, ARM64, with a compatible Vulkan driver. See
   [Android setup](docs/android.md) for touch controls, ROM import, and GPU drivers.
+- Miyoo Mini handhelds, experimental and tried on one device so far. This is
+  a separate build of the stock USA game. See [Miyoo Mini](docs/miyoo.md).
 
 macOS is not a supported target in this branch. A build that compiles on
 another system is not proof that the game runs there.
