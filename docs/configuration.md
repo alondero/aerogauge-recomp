@@ -186,6 +186,7 @@ The file contains separate player assist and rumble settings:
 | rumble_player2 | object (fields below) | All strengths 100; events enabled | Player 2's feedback preferences |
 | gyro_player1 | object | See below | Player 1's motion steering preferences |
 | gyro_player2 | object | See below | Player 2's independent motion steering preferences |
+| simulation_rate | 30, 60, or 120 | 30 | Craft physics and collision steps per second; other values mean 30 |
 | master_volume | integer 0 to 100 | 100 | Host master volume percentage; 0 mutes the game |
 | master_muted | true or false | false | Silences the game's music, effects and announcer |
 
@@ -209,6 +210,12 @@ saved values. See [Controllers](controllers.md#rumble) for event priority.
 
 The assist preserves the game's own boost timer, heat, and overheat logic. It
 only adds the input path described in the [README](../README.md).
+
+Settings > Gameplay > Simulation rate edits `simulation_rate`, and a change
+applies from the next race frame. The default matches the original game. Time
+Trial, replays, and demos always run at 30 because recorded controls depend on
+it. This is not the display frame rate. See the
+[simulation timing reference](reference/simulation-timing.md).
 
 Each gyro object contains `enabled` (boolean, default false), `sensitivity`
 (number 0.25 to 4, default 1), and `dead_zone` (degrees 0 to 5, default 2).
@@ -256,6 +263,7 @@ setting, its value wins for that run.
 | AERO_FORCE_FULL_LOD | 0 or 1 | Overrides force_full_lod |
 | AERO_EASY_TURBO | 0 or 1 | Overrides Player 1's easy_turbo_boost |
 | AERO_EASY_TURBO_P2 | 0 or 1 | Overrides Player 2's easy_turbo_boost_player2 |
+| AERO_SIM_RATE | 30, 60, or 120 | Overrides simulation_rate; other values mean 30 |
 | AERO_MASTER_VOLUME | 0 to 100 | Overrides the saved master_volume percentage; 0 mutes the game |
 | AERO_HEADLESS | 1 | Skips the window and RT64 and uses the software test renderer |
 | RECOMPLAUNCHER_DATA | directory path | Selects the single application data directory when `--data` is absent |
@@ -386,6 +394,7 @@ $env:NAME before running the executable.
 | AERO_FULL_TRACK | Launch or test; 0 or 1 | Unset uses JSON, true by default; set wins | Each full-track policy query | Enables or disables all-course registration; src/aero_config.cpp and src/aero_full_track.cpp | AERO_FULL_TRACK=0 ./build/aerogauge_modern |
 | AERO_FORCE_FULL_LOD | Launch or test; 0 or 1 | Unset uses JSON, false by default; set wins | Car visibility, model rebuild, and animation | Forces near-detail car meshes and removes their distance cutoff; src/aero_car_lod.c | AERO_FORCE_FULL_LOD=1 ./build/aerogauge_modern |
 | AERO_EASY_TURBO | Launch or test; 0 or 1 | Unset uses JSON, false by default; set wins | First semantic input query | Enables the alternate Turbo and Boost Start input path; src/aero_config.cpp and src/aero_turbo_boost.c | AERO_EASY_TURBO=1 ./build/aerogauge_modern |
+| AERO_SIM_RATE | Launch or test; 30, 60, or 120 | Unset uses JSON, 30 by default; set wins and any other value means 30 | First race frame | Sets craft physics steps per second in race and versus modes; src/aero_config.cpp and src/aero_race_timing.c | AERO_SIM_RATE=120 ./build/aerogauge_modern |
 | AERO_MASTER_VOLUME | Launch or test; 0 to 100 | Unset uses JSON, 100 by default; set wins and is clamped | Each master gain publication | Overrides the saved host master volume; 0 mutes the game; src/aero_config.cpp and src/aero_audio.cpp | AERO_MASTER_VOLUME=0 ./build/aerogauge_modern |
 | AERO_HEADLESS | Test or investigation; use 1 or any present value | Unset uses the RT64 window path when available | Startup | Skips the window and selects the software renderer; src/aero_rt64.h and src/main.cpp | AERO_HEADLESS=1 ./build/aerogauge_modern |
 

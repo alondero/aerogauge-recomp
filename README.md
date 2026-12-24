@@ -19,7 +19,8 @@ check the release notes before expecting newly merged features.
 - Rendering: widescreen and high-resolution rendering, adjustable draw
   distance, and experimental full-course geometry.
 - Frame rate: original 30 Hz game logic, with RT64 presentation-rate and
-  interpolation options. This is not a full 60 FPS game-logic conversion.
+  interpolation options. Craft physics can optionally run at 60 or 120 Hz.
+  This is not a full 60 FPS game-logic conversion.
 - Texture packs and mods: experimental.
 - Steam Deck: expected to use the Linux x64 Vulkan build; device-specific
   validation is still incomplete.
@@ -176,7 +177,9 @@ changes or **Discard** to cancel them.
 
 **Gameplay** has a separate **Easy Turbo** switch for each player. It is off by
 default. With it on, press the R button during a race to start Turbo and use the
-assisted Boost Start. The same page has two cheats for Player 1: **No damage**
+assisted Boost Start. **Simulation rate** runs craft physics and collisions at
+60 or 120 Hz instead of the original 30 Hz. Races feel slightly different, and
+Time Trial, replays, and demos stay at 30 Hz. The same page has two cheats for Player 1: **No damage**
 and **Always in first place**. Cheats are experimental and turn off when you
 quit; see [Cheats](docs/cheats.md) for behavior and limits. Gameplay changes
 apply immediately.
@@ -225,7 +228,7 @@ executable selects portable mode unless a data override is set.
 
 `graphics.json` stores display settings, including draw distance and
 full-course geometry. `enhancements.json` stores the Easy Turbo + Boost
-Start assist setting, the per-player rumble and motion preferences, and the
+Start assist setting, the simulation rate, the per-player rumble and motion preferences, and the
 master volume and mute. Game saves are in the `saves` subfolder. Back up
 that folder before testing a new build.
 

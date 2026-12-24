@@ -171,6 +171,7 @@ set(AERO_DIFFERENTIAL_SOURCES
     src/aero_cpu_driver.c
     src/aero_race_flow.c
     src/aero_race_timing.c
+    src/aero_sim_rate.c
     src/aero_race_results.c
     src/aero_race_setup.c
     src/aero_race_views.c
@@ -624,7 +625,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             add_executable(test_rom_equivalence_${region} tests/test_rom_equivalence.c
                 src/aero_scene_frame.c src/aero_hud_layers.c src/aero_race_messages.c
                 src/aero_vehicle_input.c src/aero_car_update.c src/aero_standings.c
-                src/aero_rcp_schedule.c src/aero_scene_lifecycle.c
+                src/aero_sim_rate.c src/aero_rcp_schedule.c src/aero_scene_lifecycle.c
                 src/aero_vehicle_controls.c src/aero_render_nodes.c
                 src/aero_course_registry.c src/aero_frame_render.c ${rom_functions})
             target_include_directories(test_rom_equivalence_${region} PRIVATE src ${N64MR}/N64Recomp/include)
@@ -827,6 +828,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_link_libraries(test_audio_sched PRIVATE aero_log)
     add_test(NAME audio_sched_backlog COMMAND test_audio_sched)
 
+    add_executable(test_audio_sequence tests/test_audio_sequence.c src/aero_audio_sequence.c)
+    target_include_directories(test_audio_sequence PRIVATE src ${N64MR}/N64Recomp/include)
+    target_compile_options(test_audio_sequence PRIVATE -fno-strict-aliasing)
+    if(NOT WIN32)
+        target_link_libraries(test_audio_sequence PRIVATE m)
+    endif()
+    add_test(NAME audio_sequence_open COMMAND test_audio_sequence)
+
     add_executable(test_draw_distance tests/test_draw_distance.cpp src/aero_draw_distance.cpp)
     target_include_directories(test_draw_distance PRIVATE src
         ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
@@ -858,7 +867,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             endif()
             add_executable(test_cheats_${region} tests/test_cheats.cpp
                 src/aero_cheats.cpp src/aero_cheats_runtime.cpp
-                src/aero_car_update.c src/aero_standings.c)
+                src/aero_car_update.c src/aero_sim_rate.c src/aero_standings.c)
             target_include_directories(test_cheats_${region} PRIVATE src ${N64MR}/N64Recomp/include)
             target_compile_definitions(test_cheats_${region} PRIVATE AERO_JAPAN_SUPPORT)
             if(region STREQUAL "jp")
@@ -873,6 +882,15 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_include_directories(test_multiplayer_assists PRIVATE src ${N64MR}/N64Recomp/include)
     target_compile_definitions(test_multiplayer_assists PRIVATE AERO_JAPAN_SUPPORT)
     add_test(NAME multiplayer_assists COMMAND test_multiplayer_assists)
+    add_executable(test_sim_rate tests/test_sim_rate.c src/aero_sim_rate.c src/aero_car_update.c
+        src/aero_car_physics.c src/aero_car_motion.c src/aero_car_collision.c src/aero_car_setup.c
+        src/aero_race_timing.c src/aero_utility.c src/aero_math.c)
+    target_include_directories(test_sim_rate PRIVATE src ${N64MR}/N64Recomp/include)
+    target_compile_options(test_sim_rate PRIVATE -fno-strict-aliasing)
+    if(NOT WIN32)
+        target_link_libraries(test_sim_rate PRIVATE m)
+    endif()
+    add_test(NAME sim_rate COMMAND test_sim_rate)
     if(WIN32)
         add_test(NAME turbo_boost_e2e
             COMMAND powershell -NoProfile -ExecutionPolicy Bypass
