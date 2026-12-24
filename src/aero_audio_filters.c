@@ -393,6 +393,20 @@ void aero_render_raw_wave(uint8_t* rdram, recomp_context* ctx) {
     ctx->r29 = caller_stack;
 }
 
+static gpr decoder_state_command(uint8_t* rdram, gpr list, uint32_t type, uint32_t parameter, gpr filter,
+                                 int32_t field) {
+    MEM_W(0, list) = (int32_t)(type << 24 | (parameter & 0xFFFFFFu));
+    MEM_W(4, list) = (int32_t)((uint32_t)MEM_W(field, filter) & SEGMENT_MASK);
+    return ADD32(list, COMMAND_SIZE);
+}
+
+static gpr load_codebook(uint8_t* rdram, gpr filter, gpr list) {
+    MEM_W(0, list) = (int32_t)(AUDIO_LOAD_CODEBOOK << 24 | ((uint32_t)MEM_W(DECODER_BOOK_BYTES, filter) & 0xFFFFFFu));
+    const uint32_t book = (uint32_t)MEM_W(WAVE_BOOK, MEM_W(DECODER_WAVE, filter)) + BOOK_ENTRIES;
+    MEM_W(4, list) = (int32_t)(book & SEGMENT_MASK);
+    return ADD32(list, COMMAND_SIZE);
+}
+
 static gpr decode_frames(uint8_t* rdram, recomp_context* ctx, gpr filter, int32_t bytes, int32_t samples,
                          int16_t output, int16_t input, uint32_t flags, gpr list) {
     uint32_t alignment = 0;
@@ -401,11 +415,10 @@ static gpr decode_frames(uint8_t* rdram, recomp_context* ctx, gpr filter, int32_
         list = load_input(rdram, ctx, filter, bytes, list, &alignment, &target, 0);
     }
     if (flags & DECODE_LOOP) {
-        list = aero_audio_command(rdram, list, AUDIO_SET_LOOP, 0, (uint32_t)MEM_W(DECODER_LOOP_STATE, filter) & SEGMENT_MASK);
+        list = decoder_state_command(rdram, list, AUDIO_SET_LOOP, 0, filter, DECODER_LOOP_STATE);
     }
     list = aero_audio_buffer(rdram, list, (uint32_t)input + alignment, (uint32_t)output, (uint32_t)samples * 2);
-    list = aero_audio_command(rdram, list, AUDIO_DECODE, (flags & 0xFF) << 16,
-                              (uint32_t)MEM_W(DECODER_STATE, filter) & SEGMENT_MASK);
+    list = decoder_state_command(rdram, list, AUDIO_DECODE, (flags & 0xFF) << 16, filter, DECODER_STATE);
     MEM_W(DECODER_FIRST, filter) = 0;
     return list;
 }
@@ -504,8 +517,7 @@ void aero_render_decoder(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     const gpr caller_stack = aero_guest_enter(ctx, 0xC8);
-    const uint32_t book = (uint32_t)MEM_W(WAVE_BOOK, MEM_W(DECODER_WAVE, filter)) + BOOK_ENTRIES;
-    list = aero_audio_command(rdram, list, AUDIO_LOAD_CODEBOOK, (uint32_t)MEM_W(DECODER_BOOK_BYTES, filter), book & SEGMENT_MASK);
+    list = load_codebook(rdram, filter, list);
     const int32_t last = MEM_W(DECODER_LAST_SAMPLE, filter);
     const int32_t left = last != 0 ? FRAME_SAMPLES - last : 0;
     list = crosses_loop(rdram, filter, samples) ? decode_loop(rdram, ctx, filter, output, samples, left, list)

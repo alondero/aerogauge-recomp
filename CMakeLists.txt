@@ -405,6 +405,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_android_launcher)
     set_tests_properties(android_launcher PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+    add_test(NAME guest_address_guard
+        COMMAND ${CMAKE_COMMAND} -E env CC=${CMAKE_C_COMPILER}
+            ${Python3_EXECUTABLE} -B -m unittest tests.test_guest_address_guard)
+    set_tests_properties(guest_address_guard PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
     add_test(NAME shader_endian_swap
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_shader_endian_swap)
     set_tests_properties(shader_endian_swap PROPERTIES
@@ -835,6 +840,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(test_audio_sequence PRIVATE m)
     endif()
     add_test(NAME audio_sequence_open COMMAND test_audio_sequence)
+
+    if(NOT WIN32)
+        add_executable(test_audio_decoder tests/test_audio_decoder.c src/aero_audio_filters.c)
+        target_include_directories(test_audio_decoder PRIVATE src ${N64MR}/N64Recomp/include)
+        target_compile_options(test_audio_decoder PRIVATE -fno-strict-aliasing)
+        target_link_libraries(test_audio_decoder PRIVATE m)
+        add_test(NAME audio_decoder_commands COMMAND test_audio_decoder)
+    endif()
 
     add_executable(test_draw_distance tests/test_draw_distance.cpp src/aero_draw_distance.cpp)
     target_include_directories(test_draw_distance PRIVATE src
