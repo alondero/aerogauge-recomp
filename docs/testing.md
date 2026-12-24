@@ -395,6 +395,7 @@ The current CMake file registers these tests:
 | audio_playback_buffering | Host | SDL2 test libraries; no ROM |
 | audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, one gain per buffer under concurrent changes, an oversize request dropped without being read, and the virtual drain while muted |
 | audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery seam; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
+| audio_sequence_open | Host | N64Recomp headers; no ROM. Calls the recovered sequence parser with guest addresses whose high bit is set, checking the parsed track table, cursor, initial track delta and tempo division |
 | draw_distance | Host | N64Recomp headers; no ROM. Calls the shipped `guPerspectiveF` replacement with synthetic RDRAM: the original frustum, an extended and an unlimited far plane, unchanged fog normalization, and degenerate planes |
 | warp_gating | Host | N64Recomp headers; no ROM. Calls the shipped warp seam with synthetic RDRAM and a stand-in course loader |
 | aspect_overscan and viewproj_decompose | Host | RT64 headers and math sources from the initialized submodule; no ROM or graphics device |
