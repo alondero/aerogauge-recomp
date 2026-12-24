@@ -395,7 +395,7 @@ void aero_render_raw_wave(uint8_t* rdram, recomp_context* ctx) {
 
 static gpr decoder_state_command(uint8_t* rdram, gpr list, uint32_t type, uint32_t parameter, gpr filter,
                                  int32_t field) {
-    MEM_W(0, list) = (int32_t)(type << 24 | parameter);
+    MEM_W(0, list) = (int32_t)(type << 24 | (parameter & 0xFFFFFFu));
     MEM_W(4, list) = (int32_t)((uint32_t)MEM_W(field, filter) & SEGMENT_MASK);
     return ADD32(list, COMMAND_SIZE);
 }

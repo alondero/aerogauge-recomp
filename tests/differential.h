@@ -1,6 +1,9 @@
 #ifndef DIFFERENTIAL_H
 #define DIFFERENTIAL_H
 
+#include <limits.h>
+#include <stdint.h>
+
 #include "recomp.h"
 
 #undef MEM_W
@@ -16,9 +19,15 @@ extern uint32_t differential_generation;
 
 uint8_t* differential_memory(uint8_t* rdram, gpr address, unsigned size);
 
+#if ULONG_MAX > UINT32_MAX
+#define UNSIGNED_LONG_ADDRESS(address) unsigned long: (address),
+#else
+#define UNSIGNED_LONG_ADDRESS(address)
+#endif
 #define SIGN_EXTENDED_ADDRESS(offset, reg) _Generic((reg) + (offset), \
+    UNSIGNED_LONG_ADDRESS((reg) + (offset)) \
     int: (reg) + (offset), long: (reg) + (offset), long long: (reg) + (offset), \
-    unsigned long: (reg) + (offset), unsigned long long: (reg) + (offset))
+    unsigned long long: (reg) + (offset))
 
 #define MEM_W(offset, reg) (*(int32_t*)differential_memory(rdram, SIGN_EXTENDED_ADDRESS(offset, reg), 4))
 #define MEM_H(offset, reg) (*(int16_t*)differential_memory(rdram, SIGN_EXTENDED_ADDRESS(offset, reg), 2))
@@ -57,11 +66,11 @@ static inline void differential_swr(uint8_t* rdram, gpr address, gpr value) {
 }
 
 #undef LD
-#define LD(offset, reg) differential_load_doubleword(rdram, (reg) + (offset))
-#define do_lwl(rdram, initial, offset, reg) differential_lwl(rdram, initial, (offset) + (reg))
-#define do_lwr(rdram, initial, offset, reg) differential_lwr(rdram, initial, (offset) + (reg))
-#define do_swl(rdram, offset, reg, value) differential_swl(rdram, (offset) + (reg), value)
-#define do_swr(rdram, offset, reg, value) differential_swr(rdram, (offset) + (reg), value)
+#define LD(offset, reg) differential_load_doubleword(rdram, SIGN_EXTENDED_ADDRESS(offset, reg))
+#define do_lwl(rdram, initial, offset, reg) differential_lwl(rdram, initial, SIGN_EXTENDED_ADDRESS(offset, reg))
+#define do_lwr(rdram, initial, offset, reg) differential_lwr(rdram, initial, SIGN_EXTENDED_ADDRESS(offset, reg))
+#define do_swl(rdram, offset, reg, value) differential_swl(rdram, SIGN_EXTENDED_ADDRESS(offset, reg), value)
+#define do_swr(rdram, offset, reg, value) differential_swr(rdram, SIGN_EXTENDED_ADDRESS(offset, reg), value)
 
 enum {
     DIFF_ARGUMENTS = 0x0F, DIFF_F12 = 0x10, DIFF_F14 = 0x20,
