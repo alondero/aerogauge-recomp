@@ -1,0 +1,13 @@
+{
+  "id": "aero",
+  "title": "AeroGauge",
+  "folder": "AeroGauge",
+  "exe": "aerogauge",
+  "files": ["aerogauge"],
+  "icon": "icon.png",
+  "env": "AERO",
+  "data": "data",
+  "rom": {"name": "AeroGauge (USA)", "sha1": "77626171c35fb1a4dfebb0927280897f362225ed", "size": 8388608},
+  "system": "AEROGAUGE",
+  "minui_tag": "AERO"
+}

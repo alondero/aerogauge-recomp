@@ -66,3 +66,4 @@ tests/*.exe
 *.jks
 *.keystore
 *.apk
+miyoo/*.zip
