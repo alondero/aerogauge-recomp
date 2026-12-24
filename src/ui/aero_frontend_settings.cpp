@@ -215,6 +215,7 @@ void seed_gameplay() {
     auto& page = recompui::config::get_config("gameplay");
     sync(page, "easy_turbo", aero::config::easy_turbo_boost());
     sync(page, "easy_turbo_player2", aero::config::easy_turbo_boost_player2());
+    sync(page, "simulation_rate", uint32_t(aero::config::simulation_rate()));
     for (const auto& entry : aero::cheats::catalog)
         sync(page, entry.id, aero::cheats::enabled(entry.cheat));
 }
@@ -468,6 +469,20 @@ void create_gameplay_page() {
                     enqueue([setter, enabled = std::get<bool>(value)] { setter(enabled); });
             });
     }
+    recompui::config::add_section("gameplay", "simulation_rate", "Simulation");
+    page.add_enum_option("simulation_rate", "Simulation rate",
+        "How often craft physics and collisions run. Original matches the Nintendo 64 game exactly. "
+        "Higher rates handle and collide in finer steps, so races do not play out identically."
+        "<br /><br />Time Trial, replays and demos always use Original, because ghosts depend on it. "
+        "This does not change the frame rate, which is in Graphics.",
+        {{30u, "Original", "Original (30 Hz)"}, {60u, "60", "60 Hz"}, {120u, "120", "120 Hz"}},
+        uint32_t(aero::config::simulation_rate()));
+    lock(page, "simulation_rate", {"AERO_SIM_RATE"});
+    page.add_option_change_callback("simulation_rate",
+        [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
+            if (context == OptionChangeContext::Permanent)
+                enqueue([rate = std::get<uint32_t>(value)] { aero::config::set_simulation_rate(int(rate)); });
+        });
     recompui::config::add_section("gameplay", aero::cheats::catalog.front().id, "Cheats (reset when you quit)");
     for (const auto& entry : aero::cheats::catalog) {
         page.add_bool_option(entry.id, entry.name, entry.description, aero::cheats::enabled(entry.cheat));

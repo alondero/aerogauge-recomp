@@ -554,10 +554,12 @@ int main(int argc, char** argv) {
         auto& gameplay = recompui::config::get_config("gameplay");
         gameplay.set_option_value("easy_turbo", true);
         gameplay.set_option_value("easy_turbo_player2", true);
+        gameplay.set_option_value("simulation_rate", uint32_t(60));
         require(!aero::config::easy_turbo_boost(), "assist escaped main-thread queue");
         flush();
         require(aero::config::easy_turbo_boost(), "easy turbo update");
         require(aero::config::easy_turbo_boost_player2(), "P2 easy turbo update");
+        require(aero::config::simulation_rate() == 60, "simulation rate update");
         aero::config::set_easy_turbo_boost_player2(false);
         require(aero::config::easy_turbo_boost() && !aero::config::easy_turbo_boost_player2(),
                 "player assists must be independent");
@@ -571,6 +573,7 @@ int main(int argc, char** argv) {
         require(saved.at("texture_pack") == "seed-pack", "Graphics lost the legacy pack key");
         require(read(path / "enhancements.json").at("easy_turbo_boost") == true, "enhancement persistence");
         require(read(path / "enhancements.json").at("easy_turbo_boost_player2") == true, "P2 enhancement persistence");
+        require(read(path / "enhancements.json").at("simulation_rate") == 60, "simulation rate persistence");
         aero::config::set_easy_turbo_boost(false);
         aero::menu::refresh_settings();
         require(!std::get<bool>(gameplay.get_option_value("easy_turbo")), "easy turbo refresh");

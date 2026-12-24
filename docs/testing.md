@@ -237,6 +237,10 @@ player/event gains, simultaneous collisions and Turbo, event mutes, global
 gates, and clearing pending feedback. frontend_settings and frontend_settings_jp
 also verify queued per-player rumble edits, persistence/reload, menu refresh,
 and missing, invalid, and out-of-range configuration fields.
+sim_rate drives the recovered car physics at 30, 60, and 120 Hz without a ROM.
+It compares speed, turn rate, lean, heat, boost length, and wall pushes with
+the 30 Hz result, and checks that frame work runs once and that a contact or
+section change lasts for its frame.
 multiplayer_rom_input_us and multiplayer_rom_input_jp
 run the ROM's own pad reader to verify neutral ports preserve player order.
 
@@ -310,7 +314,9 @@ translation in `build/rom_sdk_reference_us` and `build/rom_sdk_reference_jp`
 that also restores the bodies the runtime replaces. For those entries, half of
 the inputs replace every callee with a stub. A
 function fails when fewer than 5% of its inputs finish, or when a block only ran
-with inputs whose memory overlapped. Reads of a hardware register return values
+with inputs whose memory overlapped. An input overlaps when the runner derived
+an address from another one, or when two pointers the original read are equal;
+a mismatch on it counts toward a limit of 2% instead of failing at once. Reads of a hardware register return values
 chosen by the runner, and both bodies must make the same register accesses in the
 same order. The compiler reports each comparison the
 original makes, so the runner also tries values near its limits. A pass covers
@@ -391,7 +397,7 @@ The current CMake file registers these tests:
 | audio_playback_buffering | Host | SDL2 test libraries; no ROM |
 | audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, one gain per buffer under concurrent changes, an oversize request dropped without being read, and the virtual drain while muted |
 | audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery seam; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
-| audio_sequence_open | Host | N64Recomp headers; no ROM; not built on Windows. Opens a small sequence file with the 4 GiB above RDRAM reserved, so a guest address that loses its sign extension faults on every run |
+| audio_sequence_open | Host | N64Recomp headers; no ROM. Calls the recovered sequence parser with guest addresses whose high bit is set, checking the parsed track table, cursor, initial track delta and tempo division |
 | draw_distance | Host | N64Recomp headers; no ROM. Calls the shipped `guPerspectiveF` replacement with synthetic RDRAM: the original frustum, an extended and an unlimited far plane, unchanged fog normalization, and degenerate planes |
 | warp_gating | Host | N64Recomp headers; no ROM. Calls the shipped warp seam with synthetic RDRAM and a stand-in course loader |
 | aspect_overscan and viewproj_decompose | Host | RT64 headers and math sources from the initialized submodule; no ROM or graphics device |

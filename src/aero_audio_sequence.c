@@ -211,8 +211,7 @@ void aero_open_sequence(uint8_t* rdram, recomp_context* ctx) {
         MEM_B(SEQ_STATUS + track, sequence) = 0;
         MEM_W(SEQ_REPEAT_CURSOR + track * 4, sequence) = 0;
         MEM_B(SEQ_REPEAT_LENGTH + track, sequence) = 0;
-        const gpr offsets = MEM_W(SEQ_FILE, sequence);
-        const int32_t offset = MEM_W(track * 4, offsets);
+        const int32_t offset = MEM_W(track * 4, (gpr)(int32_t)MEM_W(SEQ_FILE, sequence));
         if (offset == 0) {
             MEM_W(SEQ_CURSOR + track * 4, sequence) = 0;
             continue;

@@ -2,9 +2,11 @@
 #define AERO_CAR_STATE_H
 
 #include "aero_guest_math.h"
+#include "aero_sim_rate.h"
 
 #define NORMALIZE_VECTOR   AERO_ADDR(0x80024240u, 0x80024DE0u)
 #define APPROACH_IN_STEPS  AERO_ADDR(0x800254F0u, 0x80026130u)
+#define APPROACH_BY_RATIO  AERO_ADDR(0x80025578u, 0x800261B8u)
 #define RACE_CLOCK_WORD  AERO_GUEST(0x8013FC88u, 0x8013CD08u)
 #define COURSE_PATH AERO_GUEST(0x8013FF68u, 0x8013CFE8u)
 #define RACE_TRACK_BYTE  AERO_GUEST(0x8013FF9Bu, 0x8013D01Bu)
@@ -178,6 +180,17 @@ static inline float aero_car_f32(uint8_t* rdram, gpr car, int32_t offset) {
 
 static inline void aero_car_call(uint8_t* rdram, recomp_context* ctx, uint32_t function, gpr argument) {
     aero_guest_call(rdram, ctx, function, argument, ctx->r5, ctx->r6, ctx->r7);
+}
+
+static inline void aero_sim_approach(uint8_t* rdram, recomp_context* ctx, gpr value, float target,
+                                     int32_t retail_steps) {
+    const gpr goal = aero_float_to_word(target);
+    if (aero_sim_step.count == 1) {
+        aero_guest_call(rdram, ctx, APPROACH_IN_STEPS, value, goal, retail_steps, ctx->r7);
+    } else {
+        aero_guest_call(rdram, ctx, APPROACH_BY_RATIO, value, goal,
+                        aero_float_to_word(aero_sim_approach_ratio(retail_steps)), ctx->r7);
+    }
 }
 
 recomp_func_t aero_find_ground_below;

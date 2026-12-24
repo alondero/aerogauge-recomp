@@ -14,6 +14,7 @@ void aero_turbo_boost_tick(uint8_t* rdram, gpr car);
 void aero_haptics_race_tick(uint8_t* rdram, gpr car);
 float aero_cheat_damage(uint8_t* rdram, gpr car, float collision);
 void aero_cheat_standings(uint8_t* rdram);
+int aero_sim_steps_per_frame(void);
 void aero_audio_sched_schedule(uint8_t* rdram, gpr scheduler);
 int aero_full_track_sections(uint8_t* rdram, recomp_context* ctx);
 int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx);

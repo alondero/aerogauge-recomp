@@ -52,9 +52,11 @@ static int has_car_contact(uint8_t* rdram, gpr car) {
 
 static float contact_push(uint8_t* rdram, gpr car, int32_t axis) {
     const float strength = 9000.0f;
+    if (!aero_sim_is_first_step()) return 0.0f;
     if (!has_wall_contact(rdram, car) && !has_car_contact(rdram, car)) return 0.0f;
     const int32_t normal = has_wall_contact(rdram, car) ? CAR_WALL_NORMAL : CAR_OTHER_CAR_NORMAL;
-    return strength * aero_dot(aero_guest_load_vector(rdram, car, axis), aero_guest_load_vector(rdram, car, normal));
+    return aero_sim_impulse(strength * aero_dot(aero_guest_load_vector(rdram, car, axis),
+                                                aero_guest_load_vector(rdram, car, normal)));
 }
 
 static float lean_strength(uint8_t* rdram, gpr car) {
@@ -74,12 +76,13 @@ static float nose_strength(uint8_t* rdram, gpr car) {
 static float step_sprung_angle(uint8_t* rdram, gpr car, int32_t angle, int32_t rate, float push) {
     const float stiffness = -30.0f;
     const float damping = -7.0f;
+    const double step_rate = aero_sim_rate();
     float torque = 0.0f;
     torque += push;
     torque += stiffness * load(rdram, car, angle);
     torque += damping * load(rdram, car, rate);
-    store(rdram, car, rate, (float)((double)load(rdram, car, rate) + (double)torque / 30.0));
-    store(rdram, car, angle, (float)((double)load(rdram, car, angle) + (double)load(rdram, car, rate) / 30.0));
+    store(rdram, car, rate, (float)((double)load(rdram, car, rate) + (double)torque / step_rate));
+    store(rdram, car, angle, (float)((double)load(rdram, car, angle) + (double)load(rdram, car, rate) / step_rate));
     return load(rdram, car, angle);
 }
 
@@ -100,6 +103,7 @@ static void step_nose(uint8_t* rdram, gpr car) {
 
 static void step_shake(uint8_t* rdram, gpr car) {
     const float reach = 0.5f;
+    if (!aero_sim_is_first_step()) return;
     const float shake = load(rdram, car, CAR_SHAKE);
     if (MEM_BU(CAR_AIR_BRAKE, car) == 0) store(rdram, car, CAR_SHAKE, 0.0f);
     else if (shake == reach || shake == 0.0f) store(rdram, car, CAR_SHAKE, -reach);
@@ -124,7 +128,7 @@ static void limit_speed(uint8_t* rdram, gpr car) {
 
 static void rub_against_wall(uint8_t* rdram, gpr car) {
     const gpr settings = MEM_W(CAR_SETTINGS, car);
-    if (!has_wall_contact(rdram, car)) return;
+    if (!has_wall_contact(rdram, car) || !aero_sim_is_first_step()) return;
     for (int32_t axis = 0; axis < 12; axis += 4) {
         const float friction = load(rdram, settings, SETTING_WALL_FRICTION);
         store(rdram, car, CAR_VELOCITY + axis, load(rdram, car, CAR_VELOCITY + axis) * friction);
@@ -132,21 +136,21 @@ static void rub_against_wall(uint8_t* rdram, gpr car) {
 }
 
 void aero_integrate_car_motion(uint8_t* rdram, recomp_context* ctx) {
-    const float frame_seconds = 1.0f / 30.0f;
-    const float frame_rate = 30.0f;
+    const float step_rate = aero_sim_rate();
+    const float step_seconds = 1.0f / step_rate;
     const gpr car = ctx->r4;
     const gpr torque = ctx->r6;
     const AeroVector force = aero_guest_load_vector(rdram, ctx->r5, 0);
     const AeroVector velocity = aero_guest_load_vector(rdram, car, CAR_VELOCITY);
     aero_guest_store_vector(rdram, car, CAR_VELOCITY,
-                            aero_add_vectors(velocity, aero_scale_vector(force, frame_seconds)));
+                            aero_add_vectors(velocity, aero_scale_vector(force, step_seconds)));
     limit_speed(rdram, car);
     rub_against_wall(rdram, car);
     for (int32_t axis = 0; axis < 12; axis += 4) {
-        aero_add_to_field(rdram, car, CAR_SPIN + axis, load(rdram, torque, axis) / frame_rate);
+        aero_add_to_field(rdram, car, CAR_SPIN + axis, load(rdram, torque, axis) / step_rate);
     }
     for (int32_t axis = 0; axis < 12; axis += 4) {
-        store(rdram, car, CAR_SPIN_STEP + axis, load(rdram, car, CAR_SPIN + axis) / frame_rate);
+        store(rdram, car, CAR_SPIN_STEP + axis, load(rdram, car, CAR_SPIN + axis) / step_rate);
     }
 }
 

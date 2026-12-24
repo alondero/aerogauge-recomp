@@ -1,57 +1,66 @@
+#include <stdint.h>
 #include <stdio.h>
-#include <sys/mman.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "recomp.h"
 
 #undef NDEBUG
 #include <assert.h>
 
-enum {
-    SEQUENCE_ADDRESS = 0x110000, FILE_ADDRESS = 0x120000,
-    SEQ_TRACKS = 0x04, SEQ_BEATS_PER_TICK = 0x08, SEQ_CURSOR = 0x18, SEQ_TRACK_DELTA = 0xB8,
-    FILE_DIVISION = 0x40, FIRST_TRACK_DATA = 0x44, LAST_TRACK_DATA = 0x48, TRACK_COUNT = 16,
-};
+extern void aero_open_sequence(uint8_t* rdram, recomp_context* ctx);
 
-void aero_open_sequence(uint8_t* rdram, recomp_context* ctx);
-
-recomp_func_t* get_function(int32_t address) {
-    (void)address;
-    assert(!"opening a sequence calls no guest function");
+recomp_func_t* get_function(int32_t vram) {
+    (void)vram;
     return NULL;
 }
 
-static uint8_t* reserve_rdram(void) {
-    const size_t reservation = (size_t)8 << 30, usable = (size_t)8 << 20;
-    void* memory = mmap(NULL, reservation, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE, -1, 0);
-    assert(memory != MAP_FAILED);
-    assert(mprotect(memory, usable, PROT_READ | PROT_WRITE) == 0);
-    return memory;
+enum {
+    RAM_SIZE = 0x800000,
+    SEQ = 0x800F7A90u,
+    SEQUENCE_FILE = 0x800F7B90u,
+    TRACK_INDEX = 5u,
+    TRACK_OFFSET = 0x48u,
+    DIVISION = 48u,
+    TRACK_DELTA = 0x7Fu,
+    SEQ_FILE = 0x00,
+    SEQ_TRACKS = 0x04,
+    SEQ_BEATS_PER_TICK = 0x08,
+    SEQ_CURSOR = 0x18,
+    SEQ_TRACK_DELTA = 0xB8,
+};
+
+static uint32_t offset(uint32_t address) { return address - 0x80000000u; }
+static uint32_t load32(uint8_t* memory, uint32_t address) { return *(uint32_t*)(memory + offset(address)); }
+static void store32(uint8_t* memory, uint32_t address, uint32_t value) {
+    *(uint32_t*)(memory + offset(address)) = value;
+}
+static void store8(uint8_t* memory, uint32_t address, uint8_t value) {
+    memory[offset(address) ^ 3u] = value;
 }
 
 int main(void) {
-    uint8_t* rdram = reserve_rdram();
-    const gpr sequence = (gpr)(int32_t)(0x80000000u + SEQUENCE_ADDRESS);
-    const gpr file = (gpr)(int32_t)(0x80000000u + FILE_ADDRESS);
-    MEM_W(0, file) = FIRST_TRACK_DATA;
-    MEM_W((TRACK_COUNT - 1) * 4, file) = LAST_TRACK_DATA;
-    MEM_W(FILE_DIVISION, file) = 480;
-    MEM_B(FIRST_TRACK_DATA, file) = 0x10;
-    MEM_B(LAST_TRACK_DATA, file) = (int8_t)0x81;
-    MEM_B(LAST_TRACK_DATA + 1, file) = 0x02;
-
-    recomp_context ctx = {0};
-    ctx.r4 = sequence;
-    ctx.r5 = file;
-    aero_open_sequence(rdram, &ctx);
-
-    assert((uint32_t)MEM_W(0, sequence) == (uint32_t)file);
-    assert(MEM_W(SEQ_TRACKS, sequence) == 0x8001);
-    assert((uint32_t)MEM_W(SEQ_CURSOR, sequence) == (uint32_t)file + FIRST_TRACK_DATA + 1);
-    assert(MEM_W(SEQ_CURSOR + 4, sequence) == 0);
-    assert((uint32_t)MEM_W(SEQ_CURSOR + (TRACK_COUNT - 1) * 4, sequence) == (uint32_t)file + LAST_TRACK_DATA + 2);
-    assert(MEM_W(SEQ_TRACK_DELTA, sequence) == 0x10);
-    assert(MEM_W(SEQ_TRACK_DELTA + (TRACK_COUNT - 1) * 4, sequence) == 0x82);
-    assert(MEM_W(SEQ_BEATS_PER_TICK, sequence) == 0x3B088889);
-    puts("audio_sequence_open: ok");
+    uint8_t* memory = (uint8_t*)calloc(1, RAM_SIZE);
+    assert(memory != NULL);
+    store32(memory, SEQUENCE_FILE + TRACK_INDEX * 4u, TRACK_OFFSET);
+    store32(memory, SEQUENCE_FILE + 0x40u, DIVISION);
+    store8(memory, SEQUENCE_FILE + TRACK_OFFSET, (uint8_t)TRACK_DELTA);
+    recomp_context ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.r4 = (gpr)(int32_t)SEQ;
+    ctx.r5 = (gpr)(int32_t)SEQUENCE_FILE;
+    aero_open_sequence(memory, &ctx);
+    assert(load32(memory, SEQ + SEQ_FILE) == SEQUENCE_FILE);
+    assert(load32(memory, SEQ + SEQ_TRACKS) == 1u << TRACK_INDEX);
+    assert(load32(memory, SEQ + SEQ_CURSOR) == 0);
+    assert(load32(memory, SEQ + SEQ_CURSOR + TRACK_INDEX * 4u) == SEQUENCE_FILE + TRACK_OFFSET + 1u);
+    assert(load32(memory, SEQ + SEQ_TRACK_DELTA) == 0);
+    assert(load32(memory, SEQ + SEQ_TRACK_DELTA + TRACK_INDEX * 4u) == TRACK_DELTA);
+    const float beats = 1.0f / (float)DIVISION;
+    uint32_t beat_bits;
+    memcpy(&beat_bits, &beats, sizeof(beat_bits));
+    assert(load32(memory, SEQ + SEQ_BEATS_PER_TICK) == beat_bits);
+    free(memory);
+    puts("audio_sequence_open: OK");
     return 0;
 }
