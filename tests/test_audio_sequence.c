@@ -19,7 +19,8 @@ enum {
     RAM_SIZE = 0x800000,
     SEQ = 0x800F7A90u,
     SEQUENCE_FILE = 0x800F7B90u,
-    TRACK_OFFSET = 0x44u,
+    TRACK_INDEX = 5u,
+    TRACK_OFFSET = 0x48u,
     DIVISION = 48u,
     TRACK_DELTA = 0x7Fu,
     SEQ_FILE = 0x00,
@@ -41,7 +42,7 @@ static void store8(uint8_t* memory, uint32_t address, uint8_t value) {
 int main(void) {
     uint8_t* memory = (uint8_t*)calloc(1, RAM_SIZE);
     assert(memory != NULL);
-    store32(memory, SEQUENCE_FILE, TRACK_OFFSET);
+    store32(memory, SEQUENCE_FILE + TRACK_INDEX * 4u, TRACK_OFFSET);
     store32(memory, SEQUENCE_FILE + 0x40u, DIVISION);
     store8(memory, SEQUENCE_FILE + TRACK_OFFSET, (uint8_t)TRACK_DELTA);
     recomp_context ctx;
@@ -50,9 +51,11 @@ int main(void) {
     ctx.r5 = (gpr)(int32_t)SEQUENCE_FILE;
     aero_open_sequence(memory, &ctx);
     assert(load32(memory, SEQ + SEQ_FILE) == SEQUENCE_FILE);
-    assert(load32(memory, SEQ + SEQ_TRACKS) == 1u);
-    assert(load32(memory, SEQ + SEQ_CURSOR) == SEQUENCE_FILE + TRACK_OFFSET + 1u);
-    assert(load32(memory, SEQ + SEQ_TRACK_DELTA) == TRACK_DELTA);
+    assert(load32(memory, SEQ + SEQ_TRACKS) == 1u << TRACK_INDEX);
+    assert(load32(memory, SEQ + SEQ_CURSOR) == 0);
+    assert(load32(memory, SEQ + SEQ_CURSOR + TRACK_INDEX * 4u) == SEQUENCE_FILE + TRACK_OFFSET + 1u);
+    assert(load32(memory, SEQ + SEQ_TRACK_DELTA) == 0);
+    assert(load32(memory, SEQ + SEQ_TRACK_DELTA + TRACK_INDEX * 4u) == TRACK_DELTA);
     const float beats = 1.0f / (float)DIVISION;
     uint32_t beat_bits;
     memcpy(&beat_bits, &beats, sizeof(beat_bits));
