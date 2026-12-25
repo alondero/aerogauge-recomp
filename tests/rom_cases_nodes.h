@@ -132,6 +132,19 @@ static void prepare_render_frame(recomp_context* ctx) {
 static uint32_t random_fade(void) { return PICK(0xFF, 0x80, 0, 1, 2, 15, 29, 30, 31, 127, below(31)); }
 static uint32_t random_layer_mode(void) { return PICK(4, 5, 5, 6, 6); }
 static uint32_t random_demo_flags(void) { return PICK(0, 0x1000, 0x1000, 0xFFFF); }
+static void overlay_seams(void) {
+    enum { CURSOR = STACK_TOP - 4 };
+    if (seam_count == 0) {
+        for (unsigned i = 0; i < call_count; ++i) {
+            REQUIRE(native_calls[i].address != AERO_ADDR(0x8001F790u, 0x80020048u));
+        }
+        return;
+    }
+    REQUIRE(seam_count == 2);
+    expect_seam(0, SEAM_PIN_LEFT_BEGIN, 0, FIXED(CURSOR));
+    expect_seam(1, SEAM_PIN_LEFT_END, AERO_BRANCH(3, 2), FIXED(CURSOR));
+}
+
 static void prepare_overlays(recomp_context* ctx) {
     const gpr state = prepare_hud_state();
     const gpr race = GUEST(0x8013FC88u, 0x8013CD08u);
@@ -157,7 +170,7 @@ static void prepare_overlays(recomp_context* ctx) {
 }
 
 #define NODE_CASES(X) \
-    X(80018EA0, 80019930, aero_draw_layer_overlays, prepare_overlays, no_seams, 2000, 0) \
+    X(80018EA0, 80019930, aero_draw_layer_overlays, prepare_overlays, overlay_seams, 2000, 0) \
     X(80020EA8, 80021888, aero_colors_equal, prepare_colors, no_seams, 100, 1) \
     X(80021674, 80022064, aero_select_material, prepare_material, no_seams, 100, 0) \
     X(800216E0, 800220D8, aero_emit_geometry_mode, prepare_material, no_seams, 600, 0) \

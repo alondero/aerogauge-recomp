@@ -93,8 +93,56 @@ static void check_position_group(void) {
     test_aspect = 16.0f / 9.0f;
 }
 
+static void check_replay_banner(void) {
+    enum { LETTERS = 6, LETTER_WIDTH = 14, BANNER_X = 32, BANNER_Y = 32, LAST_PHASE = 7 };
+    uint8_t* rdram = ram;
+    const gpr start = (gpr)(int32_t)0x80200000u;
+    const gpr holder = (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER;
+    const float aspects[] = {4.0f / 3.0f, 16.0f / 10.0f, 16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f};
+    MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR) = 5;
+    for (unsigned a = 0; a < sizeof(aspects) / sizeof(aspects[0]); ++a) {
+        test_aspect = aspects[a];
+        const int wide = a != 0;
+        for (int phase = 1; phase <= LAST_PHASE; ++phase) {
+            for (int countdown = 0; countdown <= 3; ++countdown) {
+                MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = phase;
+                MEM_W(0, (gpr)(int32_t)AERO_RACE_CDOWN_STEP) = countdown;
+                MEM_W(0, holder) = (int32_t)start;
+                aero_ws_hud_scan_begin(ram);
+                const int pinned = aero_ws_pin_left_begin(ram, holder);
+                assert(pinned == wide);
+                gpr cur = MEM_W(0, holder);
+                for (int i = 0; i < LETTERS; ++i) {
+                    rect(&cur, BANNER_X + i * LETTER_WIDTH, BANNER_Y, LETTER_WIDTH);
+                }
+                MEM_W(0, holder) = (int32_t)cur;
+                aero_ws_pin_left_end(ram, holder, pinned);
+                aero_ws_hud_frame_end(ram);
+                const gpr end = MEM_W(0, holder);
+                assert(end == start + LETTERS * 24 + (wide ? 80 : 0));
+                unsigned origin = G_EX_ORIGIN_NONE;
+                int seen = 0;
+                for (gpr p = start; p < end; p += 8) {
+                    const uint32_t w0 = MEM_W(0, p);
+                    if (w0 == ((RT64_EXTENDED_OPCODE << 24) | G_EX_SETRECTALIGN_V1)) {
+                        origin = MEM_W(4, p) & 0xFFFu;
+                        p += 8;
+                    } else if ((w0 >> 24) == 0xE4) {
+                        assert(origin == (wide ? G_EX_ORIGIN_LEFT : G_EX_ORIGIN_NONE));
+                        ++seen;
+                    }
+                }
+                assert(seen == LETTERS && origin == G_EX_ORIGIN_NONE);
+            }
+        }
+    }
+    MEM_W(0, (gpr)(int32_t)AERO_RACE_CDOWN_STEP) = 0;
+    test_aspect = 16.0f / 9.0f;
+}
+
 int main(void) {
     check_position_group();
+    check_replay_banner();
     uint8_t* rdram = ram;
     const gpr start = (gpr)(int32_t)0x80200000u;
     gpr cur = start;

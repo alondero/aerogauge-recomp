@@ -146,7 +146,8 @@ typedef struct {
 typedef enum {
     SEAM_HAPTICS_FRAME, SEAM_WARP, SEAM_SAVESTATE, SEAM_TURBO, SEAM_HAPTICS_RACE,
     SEAM_CHEAT_DAMAGE, SEAM_CHEAT_STANDINGS, SEAM_AUDIO, SEAM_HUD_BEGIN, SEAM_HUD_END,
-    SEAM_MESSAGE_BEGIN, SEAM_MESSAGE_END, SEAM_COURSE_SECTIONS, SEAM_COURSE_OBJECTS,
+    SEAM_MESSAGE_BEGIN, SEAM_MESSAGE_END, SEAM_PIN_LEFT_BEGIN, SEAM_PIN_LEFT_END,
+    SEAM_COURSE_SECTIONS, SEAM_COURSE_OBJECTS,
 } SeamId;
 
 typedef struct {
@@ -427,6 +428,15 @@ void aero_cheat_standings(uint8_t* memory) { (void)memory; record_seam(SEAM_CHEA
 void aero_audio_sched_schedule(uint8_t* memory, gpr scheduler) { (void)memory; record_seam(SEAM_AUDIO, scheduler); }
 void aero_ws_hud_scan_begin(uint8_t* memory) { (void)memory; record_seam(SEAM_HUD_BEGIN, 0); }
 void aero_ws_hud_frame_end(uint8_t* memory) { (void)memory; record_seam(SEAM_HUD_END, 0); }
+int aero_ws_pin_left_begin(uint8_t* memory, gpr holder) {
+    (void)memory;
+    record_seam(SEAM_PIN_LEFT_BEGIN, holder);
+    return 1;
+}
+void aero_ws_pin_left_end(uint8_t* memory, gpr holder, int opened) {
+    (void)memory;
+    if (opened) record_seam(SEAM_PIN_LEFT_END, holder);
+}
 void aero_ws_message_begin(uint8_t* memory, gpr cursor) { (void)memory; record_seam(SEAM_MESSAGE_BEGIN, cursor); }
 void aero_ws_message_end(uint8_t* memory, gpr cursor) { (void)memory; record_seam(SEAM_MESSAGE_END, cursor); }
 
