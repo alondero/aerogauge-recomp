@@ -80,6 +80,30 @@ static float aero_ws_needle_shift_scale(void) {
     return aero_ws_hud_shift_scale_for_aspect(aspect);
 }
 
+static int aero_ws_retag_enabled(void) {
+    static int s_cached = -1;
+    if (s_cached < 0) {
+        const char* env = getenv("AERO_WS_RETAG");
+        s_cached = (env == NULL || atoi(env) != 0) ? 1 : 0;
+    }
+    return s_cached;
+}
+
+int aero_ws_pin_left_begin(uint8_t* rdram, gpr holder) {
+    if (!aero_ws_retag_enabled() || !(aero_ws_needle_shift_scale() > 0.0f)) return 0;
+    gpr cursor = MEM_W(0, holder);
+    bracket_open_at(rdram, &cursor, AERO_WS_PIN_LEFT);
+    MEM_W(0, holder) = (int32_t)cursor;
+    return 1;
+}
+
+void aero_ws_pin_left_end(uint8_t* rdram, gpr holder, int opened) {
+    if (!opened) return;
+    gpr cursor = MEM_W(0, holder);
+    bracket_close_at(rdram, &cursor);
+    MEM_W(0, holder) = (int32_t)cursor;
+}
+
 static int aero_ws_pinnable_hud(uint8_t* rdram) {
     return aero_ws_hud_gate((uint32_t)MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR),
                             (uint32_t)MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE),
@@ -155,15 +179,6 @@ static int aero_ws_is_message(gpr address) {
         if (address >= s_messages[i].start && address < s_messages[i].end) return 1;
     }
     return 0;
-}
-
-static int aero_ws_retag_enabled(void) {
-    static int s_cached = -1;
-    if (s_cached < 0) {
-        const char* env = getenv("AERO_WS_RETAG");
-        s_cached = (env == NULL || atoi(env) != 0) ? 1 : 0;
-    }
-    return s_cached;
 }
 
 static int aero_ws_is_geometry_op(uint32_t op) {

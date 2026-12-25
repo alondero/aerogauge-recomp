@@ -21,6 +21,8 @@ int aero_full_track_sections(uint8_t* rdram, recomp_context* ctx);
 int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx);
 void aero_ws_hud_scan_begin(uint8_t* rdram);
 void aero_ws_hud_frame_end(uint8_t* rdram);
+int aero_ws_pin_left_begin(uint8_t* rdram, gpr holder);
+void aero_ws_pin_left_end(uint8_t* rdram, gpr holder, int opened);
 void aero_ws_message_begin(uint8_t* rdram, gpr cursor);
 void aero_ws_message_end(uint8_t* rdram, gpr cursor);
 

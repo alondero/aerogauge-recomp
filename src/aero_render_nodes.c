@@ -1,4 +1,5 @@
 #include "aero_guest.h"
+#include "aero_port_seams.h"
 
 #define DISPLAY_LIST_HOLDER AERO_GUEST(0x8016C508u, 0x80169508u)
 #define LIGHT_TABLE         AERO_GUEST(0x8016C50Cu, 0x8016950Cu)
@@ -412,6 +413,7 @@ static void step_fade(uint8_t* rdram, gpr layer, int32_t offset) {
 static void draw_demo_banner(uint8_t* rdram, recomp_context* ctx, gpr cursor) {
     enum { BLINK_FRAMES = 20 };
     if ((uint32_t)MEM_W(0, RACE_STATE) % BLINK_FRAMES < BLINK_FRAMES / 2) return;
+    const int pinned = aero_ws_pin_left_begin(rdram, cursor);
     ctx->r4 = 0x20;
     ctx->r5 = 0x20;
     AERO_CALL(0x8001F6B4u, 0x8001FF64u);
@@ -422,6 +424,7 @@ static void draw_demo_banner(uint8_t* rdram, recomp_context* ctx, gpr cursor) {
     ctx->r5 = AERO_GUEST(0x80096BA0u, 0x80094480u);
     ctx->r6 = AERO_GUEST(0x8008C31Cu, 0x8008BEBCu);
     AERO_CALL(0x8001F790u, 0x80020048u);
+    aero_ws_pin_left_end(rdram, cursor, pinned);
 }
 
 void aero_draw_layer_overlays(uint8_t* rdram, recomp_context* ctx) {
