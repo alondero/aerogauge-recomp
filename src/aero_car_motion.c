@@ -1,4 +1,6 @@
 #include "aero_car_state.h"
+#include "aero_control_tape.h"
+#include "aero_port_seams.h"
 
 #define START_GRIDS       AERO_GUEST(0x8008F6C0u, 0x8008D620u)
 #define PLAYBACK_CONTROLS AERO_GUEST(0x8008FA00u, 0x8008D960u)
@@ -225,7 +227,9 @@ void aero_play_back_controls(uint8_t* rdram, recomp_context* ctx) {
     const gpr recording = MEM_W(0, PLAYBACK_CONTROLS);
     if (recording == 0) return;
     const uint8_t mode = MEM_BU(CAR_CONTROL_MODE, car);
-    MEM_H(CAR_CONTROLS, car) = MEM_H(0, ADD32(recording, (uint32_t)MEM_W(0, RACE_CLOCK_WORD) * 2));
+    const uint16_t frame = MEM_HU(0, ADD32(recording, (uint32_t)MEM_W(0, RACE_CLOCK_WORD) * 2));
+    MEM_H(CAR_CONTROLS, car) = (int16_t)(frame & ~AERO_TAPE_TURBO_START);
+    if ((frame & AERO_TAPE_TURBO_START) != 0) aero_turbo_boost_start(rdram, car);
     if (mode >= sizeof(modes) / sizeof(modes[0])) return;
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     aero_guest_call(rdram, ctx, modes[mode], car, ctx->r5, ctx->r6, ctx->r7);

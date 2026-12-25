@@ -10,7 +10,7 @@
 int aero_japan = 0;
 static bool enabled[2] = {true, true};
 extern "C" int aero_easy_turbo_enabled_for_player(int player) { return enabled[player]; }
-extern "C" void aero_turbo_boost_tick(uint8_t*, gpr);
+extern "C" int aero_turbo_boost_tick(uint8_t*, gpr);
 extern "C" void aero_haptics_race_tick(uint8_t*, gpr);
 extern "C" void aero_haptics_frame(uint8_t*);
 
@@ -28,7 +28,10 @@ static void check_region(int japan) {
     MEM_W(0, phase) = 3;
     MEM_W(0, step) = 3;
     MEM_B(0x28, settings) = 13;
-    for (auto car : cars) MEM_W(0x20, car) = settings;
+    for (auto car : cars) {
+        MEM_B(0x02, car) = 1;
+        MEM_W(0x20, car) = settings;
+    }
     auto tick = [&](int player) {
         aero_turbo_boost_tick(rdram, cars[player]);
     };

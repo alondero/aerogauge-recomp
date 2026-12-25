@@ -263,6 +263,10 @@ its own press/release state, so a held or simultaneous Turbo press cannot
 trigger the other car. The original timers, heat limits, steering, and drift
 controls remain under the game's control.
 
+Time Trial recordings include assisted boosts, so replays and ghosts repeat
+them even after the setting changes. Recordings made before this was added do
+not contain their boosts and still drift from the original run.
+
 When that player's Easy Turbo is enabled, the assist reads its N64 R button
 before the game maps semantic controls. With the default bindings this is the
 keyboard E or R key, gamepad right shoulder, or right trigger. A remapped
