@@ -8,7 +8,7 @@
 #undef NDEBUG
 #include <assert.h>
 
-extern "C" void aero_turbo_boost_tick(uint8_t* rdram, gpr car);
+extern "C" int aero_turbo_boost_tick(uint8_t* rdram, gpr car);
 static int g_enabled = 1;
 static int g_enabled_p2 = 1;
 extern "C" int aero_easy_turbo_enabled_for_player(int player) { return player == 0 ? g_enabled : g_enabled_p2; }
@@ -47,6 +47,7 @@ static void set_turn(int turn) {
 static void reset_guest(uint32_t phase, uint32_t step, uint8_t controls, int turn) {
     memset(rdram, 0, RDRAM_SIZE);
     w32(CAR + 4, 0x8005C750u);
+    w8(CAR + 2, phase == 3 ? 1 : 0);
     w32(RACE_PHASE, phase);
     w32(RACE_STEP, step);
     w8(CAR + 0x40u, controls);
@@ -54,7 +55,9 @@ static void reset_guest(uint32_t phase, uint32_t step, uint8_t controls, int tur
 }
 
 static void tick_with_car(gpr car) {
-    aero_turbo_boost_tick(rdram, car);
+    const uint8_t timer = r8(CAR + 0x55u);
+    const int started = aero_turbo_boost_tick(rdram, car);
+    assert(started == (r8(CAR + 0x55u) != timer));
 }
 
 static void tick(void) {
@@ -173,6 +176,7 @@ int main(void) {
     turbo(1);
     tick();
     w32(RACE_PHASE, 3);
+    w8(CAR + 2, 1);
     turbo(1);
     tick();
     assert(r8(CAR + 0x55u) == 0);

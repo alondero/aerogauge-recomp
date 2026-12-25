@@ -131,6 +131,13 @@ uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
     return rdram + (offset ^ (size == 2 ? 2 : 3));
 }
 
+int aero_turbo_boost_start(uint8_t* memory, gpr car) {
+    enum { CAR_CONTROLS = 0x40, RETAIL_CONTROL_BIT = 0x1000 };
+    uint16_t* controls = (uint16_t*)differential_memory(memory, ADD32(car, CAR_CONTROLS), 2);
+    *controls |= RETAIL_CONTROL_BIT;
+    return 1;
+}
+
 void __sanitizer_cov_trace_pc(void) {
     if (!running) return;
     if (--budget < 0) siglongjmp(escape, EXHAUSTED);

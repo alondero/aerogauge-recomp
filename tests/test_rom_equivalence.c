@@ -415,7 +415,7 @@ static void record_seam(SeamId id, gpr value) {
 void aero_haptics_frame(uint8_t* memory) { (void)memory; record_seam(SEAM_HAPTICS_FRAME, 0); }
 void aero_warp_tick(uint8_t* memory, recomp_context* ctx) { (void)memory; record_seam(SEAM_WARP, ctx->r29); }
 void aero_savestate_tick(uint8_t* memory) { (void)memory; record_seam(SEAM_SAVESTATE, 0); }
-void aero_turbo_boost_tick(uint8_t* memory, gpr car) { (void)memory; record_seam(SEAM_TURBO, car); }
+int aero_turbo_boost_tick(uint8_t* memory, gpr car) { (void)memory; record_seam(SEAM_TURBO, car); return 0; }
 void aero_haptics_race_tick(uint8_t* memory, gpr car) { (void)memory; record_seam(SEAM_HAPTICS_RACE, car); }
 float aero_cheat_damage(uint8_t* memory, gpr car, float collision) {
     (void)memory;

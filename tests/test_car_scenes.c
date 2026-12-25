@@ -55,6 +55,13 @@ uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
     return memory + (size == 4 ? offset : offset ^ (4 - size));
 }
 
+int aero_turbo_boost_start(uint8_t* memory, gpr car) {
+    enum { CAR_CONTROLS = 0x40, RETAIL_CONTROL_BIT = 0x1000 };
+    uint16_t* controls = (uint16_t*)differential_memory(memory, ADD32(car, CAR_CONTROLS), 2);
+    *controls |= RETAIL_CONTROL_BIT;
+    return 1;
+}
+
 void __sanitizer_cov_trace_pc(void) {}
 void __sanitizer_cov_trace_switch(uint64_t value, uint64_t* cases) { (void)value; (void)cases; }
 #define TRACE(name, type) void __sanitizer_cov_trace_##name(type a, type b) { (void)a; (void)b; }

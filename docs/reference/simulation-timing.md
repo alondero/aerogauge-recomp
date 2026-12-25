@@ -110,6 +110,25 @@ and `aero_integrate_car_motion` (0x8005C1A0 / 0x8005C6DC).
 `aero_play_back_controls` (0x8005C95C / 0x8005CED4) indexes a recording by the
 race clock and only runs in modes that stay at 30 Hz.
 
+A recording holds one 16-bit control word per frame. An Easy Turbo boost sets
+car state instead of a control, so `aero_player1_vehicle_input` marks its frame
+with bit 0x1000 (`AERO_TAPE_TURBO_START` in `src/aero_control_tape.h`).
+Playback clears the bit and starts the same boost.
+
+Bit 0x1000 is not unused: it is the retail air brake control, `CONTROL_AIR_BRAKE`
+in `src/aero_vehicle_controls.c`, which `aero_control_race` still reads. The port
+reuses it because the retail control mapper never sets it for a player, and a
+recording has no free bit. The six staff ghosts in the USA ROM do not set it, and
+the Japan Rev A ROM holds the same six recordings. The cost is that a tape from
+another source with the bit set starts a boost instead of an air brake.
+
+`aero_turbo_boost_start` holds every condition for a boost, so recording and
+playback accept the same frames: the car must be in the race or respawn control
+mode, have no boost running, be below 80 heat, and have a valid settings
+pointer. Otherwise the marker is ignored. The bit is saved with a ghost on the Controller Pak. Playback
+does not depend on the current Easy Turbo setting. The `control_tape` test
+compares a recorded run with its playback.
+
 ## Collision
 
 `src/aero_car_collision.c`: `aero_collide_with_walls` (0x8005EAF0 /

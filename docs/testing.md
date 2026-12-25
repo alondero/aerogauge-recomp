@@ -443,6 +443,7 @@ The current CMake file registers these tests:
 | rom_picker_explicit_invalid_no_dialog | Host | Real startup adapter with scripted SDL/NFD fixtures; checks that an invalid explicit ROM path exits through diagnostics without opening any interactive dialog; dependency headers, no ROM or desktop |
 | full_track_registration and full_track_registration_jp | Host | Synthetic sparse course tables and 150-object registration in both regional address layouts; runtime headers, no ROM |
 | turbo_boost_gate | Host | No ROM |
+| control_tape | Host | No ROM |
 | logging_policy | Host | No ROM. Checks the logging switches: an invalid `--log-level` is rejected, the console threshold follows the requested level, the session file keeps `info` and above even when the console is narrowed, and records below the file threshold never reach the file. It also checks that a logging switch and the value of a space-separated `--log-level` are never reported as the port's own argument, so neither can become the ROM path |
 | frontend_settings | Host | RecompFrontend and SDL2 test libraries; no ROM |
 | frontend_settings_full_track_override, frontend_settings_draw_distance_override, and frontend_settings_car_detail_override | Host | Same libraries, one launch override each; checks which Graphics option locks, that quality choices still match, and that the override never reaches graphics.json; no ROM |

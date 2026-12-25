@@ -1,3 +1,4 @@
+#include "aero_control_tape.h"
 #include "aero_guest.h"
 #include "aero_port_seams.h"
 
@@ -30,13 +31,14 @@ static void read_semantic_controls(uint8_t* rdram, recomp_context* ctx, gpr car,
                     (gpr)(int64_t)stick_x, (gpr)(int64_t)stick_y);
 }
 
-static void record_replay_controls(uint8_t* rdram, gpr car) {
+static void record_replay_controls(uint8_t* rdram, gpr car, int turbo_started) {
     if (MEM_B(0, RACE_MODE) != 0) return;
     const uint32_t frame = (uint32_t)MEM_W(0, RACE_FRAME);
     if (frame >= REPLAY_FRAME_LIMIT) return;
     const gpr buffer = MEM_W(0, REPLAY_BUFFER);
     if (buffer == 0) return;
-    MEM_H(frame * 2, buffer) = MEM_HU(CAR_CONTROLS, car);
+    const uint16_t controls = MEM_HU(CAR_CONTROLS, car);
+    MEM_H(frame * 2, buffer) = (int16_t)(turbo_started ? controls | AERO_TAPE_TURBO_START : controls);
 }
 
 static void apply_control_mode(uint8_t* rdram, recomp_context* ctx, gpr car) {
@@ -56,9 +58,9 @@ static void update_vehicle_input(uint8_t* rdram, recomp_context* ctx, int player
     ctx->r29 = ADD32(caller_stack, -INPUT_FRAME_SIZE);
 
     read_semantic_controls(rdram, ctx, car, player);
-    aero_turbo_boost_tick(rdram, car);
+    const int turbo_started = aero_turbo_boost_tick(rdram, car);
     if (player == 0) {
-        record_replay_controls(rdram, car);
+        record_replay_controls(rdram, car, turbo_started);
     }
     apply_control_mode(rdram, ctx, car);
 
