@@ -196,7 +196,10 @@ graphics task; a root may still contain multiple viewport/course/shadow/car
 sequences, so the scanner resets its course gate after each car mode and keeps
 looking until the list end. A later HUD command reusing `00504240` has no fresh
 course mode and remains untouched. The same scanner is host-testable with
-synthetic RDRAM. It leaves unexpected patterns intact. A future named
+synthetic RDRAM. It leaves unexpected patterns intact. `AERO_SHADOW_TRACE=1`
+logs its counts when they change. In a race with visible racers, `patched=0`
+means the correction did not apply. HUD passes that reuse `00504240` count as
+`unpatched`, so a nonzero `unpatched` value alone is not a fault. A future named
 game-source patch to the shadow-list builder should replace this RDRAM bridge.
 
 The diagnostic capture is an unpaused replay of a saved Bikini Island tunnel

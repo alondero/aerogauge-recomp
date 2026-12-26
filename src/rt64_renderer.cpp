@@ -338,6 +338,16 @@ public:
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
 
+    static void trace_shadow_depth(const AeroShadowDepthResult& result) {
+        static const bool enabled = std::getenv("AERO_SHADOW_TRACE") != nullptr;
+        static AeroShadowDepthResult previous;
+        if (!enabled || result == previous) return;
+        previous = result;
+        AERO_LOG_INFO("shadow", "course modes=%u car modes=%u patched=%u unpatched=%u\n",
+                      result.course_modes, result.car_modes, result.patched_passes,
+                      result.unpatched_passes);
+    }
+
     void send_dl(const OSTask* task) override {
         const auto fp_start = std::chrono::steady_clock::now();
         static int count = 0;
@@ -347,7 +357,7 @@ public:
                          (uint32_t)task->t.data_ptr);
         }
         app->state->rsp->reset();
-        aero_patch_racer_shadow_depth(app->core.RDRAM, 0x00800000u, task);
+        trace_shadow_depth(aero_patch_racer_shadow_depth(app->core.RDRAM, 0x00800000u, task));
         if (task && app->core.RDRAM) {
             static const char* s_skip_env = std::getenv("AERO_DL_SKIP_DL");
             if (s_skip_env) {
