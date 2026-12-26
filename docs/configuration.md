@@ -339,6 +339,7 @@ and remove the files after a run.
 | --- | --- | --- |
 | AERO_WS_RETAG | 0 or another value | Disables or enables the widescreen HUD retag pass |
 | AERO_WS_TRACE | 1 or 2 | Logs HUD gate and rectangle classification |
+| AERO_SHADOW_TRACE | present | Logs racer-shadow depth corrections |
 | AERO_WS_NEEDLE_DX | number | Replaces the measured widescreen needle shift |
 | AERO_WS_INTRO | 0 or another value | Disables or enables the race-intro widescreen pass |
 | AERO_SCENE_OVERSCAN | 0 or another value | Disables or enables full-screen scene overscan removal |
@@ -449,6 +450,7 @@ renderer; use them only with a saved investigation command.
 | --- | --- | --- | --- | --- | --- |
 | AERO_WS_RETAG | Renderer investigation; 0 disables, another value enables | Enabled when unset | First HUD pass | Re-emits HUD rectangles with RT64 alignment commands; src/aero_hud_widescreen.c | AERO_WS_RETAG=0 ./build/aerogauge_modern |
 | AERO_WS_TRACE | Renderer investigation; 1 or 2 | Unset means off | First HUD trace call | Logs HUD gates and rectangle classes; src/aero_hud_widescreen.c | AERO_WS_TRACE=2 ./build/aerogauge_modern |
+| AERO_SHADOW_TRACE | Renderer investigation; any present value | Unset means off | First RT64 display-list submission | Logs course, car, patched, and unpatched render-mode counts when they change; src/rt64_renderer.cpp | AERO_SHADOW_TRACE=1 ./build/aerogauge_modern |
 | AERO_WS_NEEDLE_DX | Renderer investigation; number | Unset uses 53.333 pixels | Each shifted HUD frame | Changes the speedometer needle translation; src/aero_hud_widescreen.c | AERO_WS_NEEDLE_DX=53.333 ./build/aerogauge_modern |
 | AERO_WS_INTRO | Renderer investigation; 0 disables, another value enables | Enabled when unset | Each ticker or fade draw | Adds the widescreen intro rectangle path; src/aero_race_intro.c | AERO_WS_INTRO=0 ./build/aerogauge_modern |
 | AERO_SCENE_OVERSCAN | Renderer investigation; 0 disables, another value enables | Enabled when unset | Each scene viewport build | Expands only the measured full-screen scissor and background clear; src/aero_scene_scissor.c | AERO_SCENE_OVERSCAN=0 ./build/aerogauge_modern |
