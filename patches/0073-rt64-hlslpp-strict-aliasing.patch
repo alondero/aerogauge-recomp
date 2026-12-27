@@ -1,0 +1,17 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2fb01e5..4129615 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -433,6 +433,12 @@ else()
+     add_library(rt64 SHARED ${SOURCES})
+ endif()
+ 
++# hlslpp's matrix operator[] returns a vector reference into the matrix's own storage. That breaks the strict aliasing
++# rules, and GCC 15 drops the element writes at -O2. The headers are inline, so every user of the target needs this.
++if ((CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang") AND NOT (CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC"))
++    target_compile_options(rt64 PUBLIC -fno-strict-aliasing)
++endif()
++
+ set_target_properties(rt64 PROPERTIES OUTPUT_NAME "rt64")
+ set_target_properties(rt64 PROPERTIES PREFIX "")
+ 

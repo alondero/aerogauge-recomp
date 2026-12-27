@@ -891,13 +891,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_executable(test_aspect_overscan tests/test_aspect_overscan.cpp
         lib/rt64/src/common/rt64_common.cpp)
     target_include_directories(test_aspect_overscan PRIVATE lib/rt64/src/contrib/hlslpp/include)
-    target_compile_options(test_aspect_overscan PRIVATE -w)
+    target_compile_options(test_aspect_overscan PRIVATE -w $<TARGET_PROPERTY:rt64,INTERFACE_COMPILE_OPTIONS>)
     add_test(NAME aspect_overscan COMMAND test_aspect_overscan)
 
     add_executable(test_viewproj_decompose tests/test_viewproj_decompose.cpp
         lib/rt64/src/common/rt64_math.cpp)
     target_include_directories(test_viewproj_decompose PRIVATE lib/rt64/src/contrib/hlslpp/include)
-    target_compile_options(test_viewproj_decompose PRIVATE -w)
+    target_compile_options(test_viewproj_decompose PRIVATE -w $<TARGET_PROPERTY:rt64,INTERFACE_COMPILE_OPTIONS>)
     add_test(NAME viewproj_decompose COMMAND test_viewproj_decompose)
     if(TARGET RecompiledFuncs)
         foreach(region us jp)
