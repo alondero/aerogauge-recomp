@@ -64,7 +64,7 @@ package does not turn into a boot loop.
 Companion RT64 texture packs are planned under two variants targeting the USA ROM (`aerogauge`):
 
 - **HUD variant** (`aerogauge-rt64-text-hud.rtz`): fonts, race banners, craft name banners, HUD, minimaps, menus, boot splash, and title screen.
-- **Text-only variant** (`aerogauge-rt64-text-only.rtz`): fonts, race banners, and craft name banners.
+- **Text-only variant** (`aerogauge-rt64-text-only.rtz`): fonts, race banners, and craft name banners. [HD text pack](hd-text.md) explains how to build this from your own ROM.
 
 Because these packs ship a `mod.json` manifest targeting the USA ROM, they appear in Mods only when running USA (`aerogauge`), not Japan Rev A (`aerogauge.jp.rev_a`). When distributed, copy the desired `.rtz` into the user-data `mods/` directory or select it using **Install Mods** in the pre-game launcher (`AERO_LAUNCHER=1`).
 
