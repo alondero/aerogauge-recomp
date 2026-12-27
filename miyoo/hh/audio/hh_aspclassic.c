@@ -36,7 +36,12 @@ static inline int16_t rd16(uint32_t a) { return *(int16_t *)ram(a ^ 2); }
 static inline void wr16(uint32_t a, int16_t v) { *(int16_t *)ram(a ^ 2) = v; }
 static void load16(int16_t *d, uint32_t a, int n) { int i; for (i = 0; i < n; i++) d[i] = rd16(a + 2 * i); }
 static void save16(uint32_t a, const int16_t *s, int n) { int i; for (i = 0; i < n; i++) wr16(a + 2 * i, s[i]); }
+#if defined(__arm__) && defined(__ARM_FEATURE_SAT)
+/* the ARM's saturating instruction (gcc 8 made two compares and branches of the C below): the same values */
+static inline int16_t clamp16(int32_t v) { int32_t r; __asm__("ssat %0, #16, %1" : "=r"(r) : "r"(v)); return (int16_t)r; }
+#else
 static inline int16_t clamp16(int32_t v) { return v < -32768 ? -32768 : v > 32767 ? 32767 : (int16_t)v; }
+#endif
 static inline int16_t *S(uint32_t a) { return (int16_t *)(dmem + (a & 0xFFE)); }
 
 /* ADPCMDEC: the output starts with the 16 samples of the frame before (the state, or the loop's state), then the

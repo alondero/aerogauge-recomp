@@ -386,6 +386,14 @@ static void hh_perf_frame(uint32_t render_us)
                         (unsigned)hh_audio_underruns, (unsigned)hh_audio_overruns, (unsigned)hh_ai_drops,
                         (unsigned)hh_audio_fill_ms(), (unsigned)(hh_rsp_yields - sPerfYields));
 #endif
+#if defined(MIYOO)
+        { /* how many refreshes of the panel the pictures stayed up (gfx/hh_even.h) */
+            extern unsigned hh_shown[4];
+            if (hh_shown[0] + hh_shown[1] + hh_shown[2] + hh_shown[3])
+                port_log_always("SHOWN refreshes 1: %u, 2: %u, 3: %u, more: %u\n", hh_shown[0], hh_shown[1], hh_shown[2], hh_shown[3]);
+            memset(hh_shown, 0, sizeof hh_shown);
+        }
+#endif
         sPerfYields = hh_rsp_yields;
 #if defined(MIYOO)
         sPerfSteps = 0;
@@ -453,6 +461,23 @@ void hh_gfx_run_task(OSTask *task)
     gfx_start_frame();
     gfx_run(dl);
     gfx_end_frame();
+    {   /* AERO_STATEHASH=<n> (tests): every n-th frame, a hash of N64 RAM and of the picture on stdout. Two builds that
+         * run the game alike print the same lines. */
+        static int every SAVESTATE_EXCLUDE = -1;
+        if (every < 0) { const char *e = getenv("AERO_STATEHASH"); every = e ? atoi(e) : 0; }
+        if (every > 0 && hh_frames % (unsigned)every == 0) {
+            extern uint32_t *gfx_soft_get_framebuffer(int *w, int *h);
+            extern unsigned int hh_vicount;
+            const uint32_t *ram = (const uint32_t *)(uintptr_t)0x80000000u, *fb;
+            uint32_t a = 2166136261u, b = 2166136261u;
+            int w = 0, h = 0, i;
+            for (i = 0; i < 0x800000 / 4; i++) a = (a ^ ram[i]) * 16777619u;
+            fb = gfx_soft_get_framebuffer(&w, &h);
+            for (i = 0; fb && i < w * h; i++) b = (b ^ fb[i]) * 16777619u;
+            printf("STATE frame %u vi %u ram %08x picture %08x\n", (unsigned)hh_frames, hh_vicount, (unsigned)a, (unsigned)b);
+            fflush(stdout);
+        }
+    }
     {   /* AERO_GFXDELAY=<ms> (tests only, off): every frame's draw takes at least this long, as on the Mini's
          * slower scenes (25-40 ms), so a fast host reproduces the device's retrace/audio interleave */
         static int ms SAVESTATE_EXCLUDE = -1;

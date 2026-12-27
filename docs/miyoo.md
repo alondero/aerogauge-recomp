@@ -3,7 +3,7 @@
 Status: experimental. The game has run on one Miyoo Mini at 30 frames per
 second, its full rate. The first build's music crackled; the second build's
 deep bass sounded wrong. The cause found for the bass has been fixed, but that
-fix has not been tried on a device. See
+fix and the later move to miyoo64 1.7.0 have not been tried on a device. See
 [What has been checked](#what-has-been-checked).
 
 This is a separate build of the stock USA game for the Miyoo Mini family of
@@ -66,11 +66,11 @@ A save state does not roll either save file back. Rumble is not available.
 
 | Part | Desktop | Miyoo |
 | --- | --- | --- |
-| Recompiler inputs | `aerogauge.us.toml` with enhancement hooks | `scripts/gen_miyoo_recomp.py`: the same function map and stubs, one hook |
+| Recompiler inputs | `aerogauge.us.toml` with native replacements | `scripts/gen_miyoo_recomp.py`: the same function map and stubs, one hook |
 | Runtime | N64ModernRuntime | `miyoo/hh`, vendored from miyoo64 |
 | Renderer | RT64 on a GPU | Software renderer in `miyoo/hh/gfx` |
 | Audio microcode | Generated `src/aspMain.cpp` | C version of the same microcode in `miyoo/hh/audio` |
-| Functions replaced by port code | Yes | ROM bodies recompiled, except the Controller Pak access routines |
+| Functions replaced by port code | Yes | ROM bodies recompiled, except the Controller Pak access routines and four number conversions |
 
 The one hook is the scheduler audio-backlog recovery described in the
 [audio reference](reference/audio.md#scheduler-audio-backlog). Threads here
@@ -93,11 +93,22 @@ longer than one retrace (16.7 ms) delayed the sound task until the game had
 rebuilt its command list. Blocks of sound were then joined out of step, which
 added a rumble below 60 Hz.
 
+From miyoo64 1.7.0, common kinds of triangle and 2D row have a function of their
+own, which draws four or eight pixels at a time. They are ARM code, so the PC
+build does not use them.
+
+A finished picture waits for its own refresh of the screen, which keeps the steps
+between pictures even. The game's clock follows the screen's, and the sound is
+resampled to match. If no retrace shows a picture, it is shown before the next
+frame is drawn.
+
 The runtime comes from [miyoo64](https://github.com/mr-finster/miyoo64) (MIT,
-commit `fe82033`) through the
+release 1.7.0, commit `459dc642`, its Dr. Mario 64 port) through the
 [Automobili Lamborghini port](https://github.com/alondero/automobililamborghini-recomp).
 Its licence is `miyoo/LICENSE.miyoo64`. Changes made here are under this
-repository's licence.
+repository's licence. The zip carries both, and N64Recomp's, in
+`App/AeroGauge/licenses`. miyoo64 1.7.0's shortcut for held notes is left out: this
+port's volume ramp already follows the game's own microcode exactly.
 
 ## Build
 
@@ -133,9 +144,20 @@ AERO_ROM=rom.z64 AERO_NOPACE=1 AERO_EXIT_AT=1800 AERO_DUMP=frames \
 Create the `frames` directory first. The log goes to
 `aero_save/console.log` in the current directory.
 
+The ARM build runs on a PC under `qemu-arm` (package `qemu-user`):
+
+~~~sh
+miyoo/tools/smoke_arm.sh <build dir>
+~~~
+
+It needs both builds. It plays from boot into a race with the fast rows, without
+them, and without the second drawing thread. It fails unless every run, and the
+PC build, print the same hashes of N64 memory and of the picture.
+
 The `build-miyoo` job in the release workflow runs the host tests, the ROM
-build, a short PC run and the packaging gates. It removes the ROM and the
-generated code before it uploads the zip.
+build, a short PC run, the packaging gates and `smoke_arm.sh`. It removes the ROM
+and the generated code before it uploads the zip. A release is not published if
+this job fails.
 
 ### Runtime knobs
 
@@ -159,6 +181,15 @@ settings are in [Configuration](configuration.md).
 | `AERO_SPYIELD=0` | Make sound tasks wait for the frame being drawn |
 | `AERO_GFXDELAY=<ms>` | Make every frame take at least this long to draw |
 | `AERO_PRIO=0` | Run the game at normal priority |
+| `AERO_THREADS=1` | Draw on one core |
+| `AERO_PANEL=0` | Show each picture as soon as it is drawn |
+| `AERO_LOADPIC=0` | Show the boot frames before a resumed save state |
+| `AERO_QROW=0`, `AERO_QROW8=0`, `AERO_ROWFAST=0`, `AERO_ROWNP2=0`, `AERO_ROWQ=0`, `AERO_ROWE=0`, `AERO_ROWZ=0`, `AERO_ROW2D=0`, `AERO_QUADSPAN=0`, `AERO_WHITESPAN=0`, `AERO_CMBNOZ=0`, `AERO_BLENDBIL=0`, `AERO_2DBILNEON=0` | Turn off one kind of fast row or span (A/B test) |
+| `AERO_MIPLOD=<0-3>` | How distant textures pick a smaller copy. `2` (default) smooths every one; `1` smooths only those the game asks for |
+| `AERO_ACMPBLEND=0` | Ignore the game's own alpha-compare threshold (A/B test) |
+| `AERO_BLEND2=0` | Blend once where the game asks for two blends (A/B test) |
+| `AERO_2DFADE=0` | Turn off miyoo64 1.7.0's handling of faded 2D pictures (A/B test) |
+| `AERO_STATEHASH=<n>` | Print a hash of N64 memory and the picture every n frames |
 | `AERO_WATCH=<hex address>` | Log changes to one word of N64 memory |
 | `AERO_LOGVERBOSE=1` | Log frame and task counts every second |
 
@@ -170,7 +201,8 @@ sound buffer ran empty. `cb max` is the longest time in milliseconds between
 two turns of the sound card thread, and `late` counts turns over 20 ms. The
 one device log so far shows about 30 and 200 to 270 in every line, with no
 dropouts reported. `yield` counts the times drawing was interrupted: near 300
-means that most frames took longer than one retrace.
+means that most frames took longer than one retrace. The `SHOWN` line counts how many
+screen refreshes each picture stayed up; at full speed nearly all are under `2`.
 
 ## What has been checked
 
@@ -206,6 +238,21 @@ sound thread changes, the crackling was gone but the deep bass sounded wrong.
 Checked without a ROM, by the tests listed in
 [Testing](testing.md#miyoo-mini-checks): the generated recompiler inputs, the
 renderer helpers, and the runtime around a stand-in game.
+
+Checked on 2026-12-27, for the move to miyoo64 1.7.0, with the USA ROM in the
+release workflow:
+
+- PC build against the build before the move: the same button script from boot
+  into a Canyon Rush qualifying race, 697 frames compared one by one. Each frame
+  is shown one refresh later. At most 983 of its 76,800 pixels differ clearly; in
+  the frames looked at, they are the outline of an overhead banner, now cut at
+  the alpha threshold the game asks for. With `AERO_ACMPBLEND=0`, all 140 frames
+  sampled were identical.
+- ARM build under `qemu-arm`: the runs of `smoke_arm.sh` agreed with each other
+  and with the PC build.
+
+The 1.7.0 runtime has not been run on a device, so its speed, picture pacing
+and sound there are unknown.
 
 Not checked: the current sound output on a device; a finished race; saving and
 reloading records or Controller Pak ghosts from the game; save states; the other
