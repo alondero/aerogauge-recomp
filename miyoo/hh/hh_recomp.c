@@ -150,6 +150,13 @@ void hle_osGetTime(uint8_t *rdram, recomp_context *ctx)
     RET(t >> 32);
     ctx->r3 = (gpr)(int64_t)(int32_t)t;
 }
+/* libultra's conversions to 64-bit integers (trunc.l, which N64Recomp does not translate); a negative number gives the
+ * unsigned ones' largest value, as src/aero_runtime_library.c has it for the desktop */
+static void ret_wide(recomp_context *ctx, int64_t v) { ctx->r2 = (gpr)(int32_t)(v >> 32); ctx->r3 = (gpr)(int32_t)v; }
+void aero_double_to_s64(uint8_t *rdram, recomp_context *ctx) { ret_wide(ctx, (int64_t)ctx->f12.d); }
+void aero_float_to_s64(uint8_t *rdram, recomp_context *ctx) { ret_wide(ctx, (int64_t)ctx->f12.fl); }
+void aero_double_to_u64(uint8_t *rdram, recomp_context *ctx) { const int64_t v = (int64_t)ctx->f12.d; ret_wide(ctx, v < 0 ? -1 : v); }
+void aero_float_to_u64(uint8_t *rdram, recomp_context *ctx) { const int64_t v = (int64_t)ctx->f12.fl; ret_wide(ctx, v < 0 ? -1 : v); }
 void hle_osSetTime(uint8_t *rdram, recomp_context *ctx) { osSetTime((uint64_t)A0 << 32 | A1); }
 void hle_osVirtualToPhysical(uint8_t *rdram, recomp_context *ctx) { RET(osVirtualToPhysical(PTR(A0))); }
 void hle_osInvalDCache(uint8_t *rdram, recomp_context *ctx) {}
