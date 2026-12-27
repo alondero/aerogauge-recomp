@@ -317,7 +317,7 @@ static void vi_pace_probe() {
 }
 
 static void render_health_probe() {
-    if (const auto health = aero::render_health::monitor().tick(g_swaps.load(), std::chrono::steady_clock::now())) {
+    if (const auto health = aero::render_health::monitor().tick(g_swaps.load())) {
         const std::string text = aero::render_health::format(*health);
         if (health->recovered) AERO_LOG_INFO("render", "%s\n", text.c_str());
         else AERO_LOG_WARN("render", "%s\n", text.c_str());

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -46,7 +47,7 @@ inline double recent_average(const double* values, size_t size, size_t next, siz
     size_t used = 0;
     for (size_t back = 1; back <= std::min(size, wanted); ++back) {
         const double value = values[(next + size - back) % size];
-        if (value <= 0.0) continue;
+        if (!std::isfinite(value) || value <= 0.0) continue;
         total += value;
         ++used;
     }
@@ -103,6 +104,7 @@ inline std::string format(const Report& report) {
 }
 
 inline std::string format_driver(uint32_t vendor, uint64_t version, bool windows_version) {
+    if (version == 0) return "unknown";
     char text[96];
     if (!windows_version) {
         std::snprintf(text, sizeof(text), "0x%llx", (unsigned long long)version);
@@ -120,17 +122,24 @@ inline std::string format_driver(uint32_t vendor, uint64_t version, bool windows
 
 class Monitor {
 public:
+    void begin(Step step) {
+        std::lock_guard lock(mutex_);
+        begin_locked(step, Clock::now());
+    }
+
     void begin(Step step, Clock::time_point now) {
         std::lock_guard lock(mutex_);
-        step_ = step;
-        step_since_ = now;
-        active_ = true;
+        begin_locked(step, now);
+    }
+
+    void end() {
+        std::lock_guard lock(mutex_);
+        end_locked(Clock::now());
     }
 
     void end(Clock::time_point now) {
         std::lock_guard lock(mutex_);
-        settle(now);
-        step_ = Step::Idle;
+        end_locked(now);
     }
 
     void set_timings(const Timings& timings) {
@@ -138,8 +147,36 @@ public:
         timings_ = timings;
     }
 
+    std::optional<Report> tick(int total_frames) {
+        std::lock_guard lock(mutex_);
+        return tick_locked(total_frames, Clock::now());
+    }
+
     std::optional<Report> tick(int total_frames, Clock::time_point now) {
         std::lock_guard lock(mutex_);
+        return tick_locked(total_frames, now);
+    }
+
+private:
+    Clock::time_point advance(Clock::time_point now) {
+        latest_ = std::max(latest_, now);
+        return latest_;
+    }
+
+    void begin_locked(Step step, Clock::time_point now) {
+        now = advance(now);
+        settle(now);
+        step_ = step;
+        active_ = true;
+    }
+
+    void end_locked(Clock::time_point now) {
+        settle(advance(now));
+        step_ = Step::Idle;
+    }
+
+    std::optional<Report> tick_locked(int total_frames, Clock::time_point now) {
+        now = advance(now);
         if (!active_) return std::nullopt;
         if (!window_open_) {
             open_window(total_frames, now);
@@ -175,7 +212,6 @@ public:
         return std::nullopt;
     }
 
-private:
     void settle(Clock::time_point now) {
         const auto busy = now - step_since_;
         if (step_ == Step::DisplayList) display_list_busy_ += busy;
@@ -199,6 +235,7 @@ private:
     int window_frames_ = 0;
     Step step_ = Step::Idle;
     Timings timings_;
+    Clock::time_point latest_{};
     Clock::time_point step_since_{};
     Clock::time_point window_start_{};
     Clock::time_point last_warning_{};
@@ -213,8 +250,8 @@ inline Monitor& monitor() {
 
 class StepScope {
 public:
-    explicit StepScope(Step step) { monitor().begin(step, Clock::now()); }
-    ~StepScope() { monitor().end(Clock::now()); }
+    explicit StepScope(Step step) { monitor().begin(step); }
+    ~StepScope() { monitor().end(); }
     StepScope(const StepScope&) = delete;
     StepScope& operator=(const StepScope&) = delete;
 };

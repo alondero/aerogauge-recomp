@@ -2,6 +2,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <string>
 
 using namespace aero::render_health;
 using std::chrono::milliseconds;
@@ -85,6 +87,74 @@ int main() {
         session.now += seconds(120);
         require(!session.monitor.tick(session.frames, session.now), "a suspended session is not reported");
     }
+    {
+        Session session;
+        session.monitor.begin(Step::ScreenUpdate, session.now);
+        std::optional<Report> report;
+        for (int frame = 1; frame <= 30 && !report; ++frame) {
+            session.now += milliseconds(600);
+            report = session.monitor.tick(frame, session.now);
+        }
+        require(report && report->stall == Stall::ScreenUpdate, "long screen updates point at the screen update");
+        require(report->screen_update_share > 0.99 && report->display_list_share == 0.0, "screen update time is kept apart");
+    }
+    {
+        Monitor monitor;
+        const Clock::time_point start(seconds(100));
+        monitor.begin(Step::Idle, start);
+        monitor.tick(0, start);
+        monitor.begin(Step::DisplayList, start + seconds(5));
+        monitor.end(start + seconds(1));
+        const auto report = monitor.tick(1, start + seconds(10));
+        require(report && report->display_list_share == 0.0, "a late end cannot subtract busy time");
+    }
+    {
+        Monitor monitor;
+        const Clock::time_point start(seconds(100));
+        monitor.begin(Step::Idle, start);
+        monitor.tick(0, start);
+        const auto first = monitor.tick(1, start + seconds(10));
+        require(first.has_value(), "the first window is reported");
+        monitor.begin(Step::DisplayList, start + seconds(2));
+        monitor.end(start + seconds(11));
+        std::optional<Report> report;
+        for (int second = 20; second <= 70; second += 10) {
+            const auto next = monitor.tick(second, start + seconds(second));
+            if (second == 20) require(!next, "the repeat limit applies");
+            if (next) report = next;
+        }
+        require(report && report->display_list_share == 0.0, "later windows start clean");
+    }
+    {
+        Monitor monitor;
+        const Clock::time_point start(seconds(100));
+        monitor.begin(Step::Idle, start);
+        monitor.tick(0, start + seconds(5));
+        monitor.begin(Step::DisplayList, start + seconds(1));
+        const auto report = monitor.tick(1, start + seconds(15));
+        require(report && report->display_list_share <= 1.0, "a late begin cannot add time from before the window");
+    }
+    {
+        Report report;
+        report.frames = 15;
+        report.seconds = 10.0;
+        report.fps = 1.5;
+        report.display_list_share = 0.97;
+        report.step = Step::DisplayList;
+        report.timings = {2.0, 5.0, 3.0};
+        report.stall = Stall::Presentation;
+        require(format(report) ==
+                    "slow rendering: 15 frames in 10.0 s (1.5 fps); likely stall: presenting frames to the window"
+                    " | graphics thread in a display list, display lists 97%, screen updates 0%"
+                    " | recent average ms: display list CPU 2.0, render 5.0, GPU 3.0",
+                "the warning carries the stall and its evidence");
+        report.recovered = true;
+        report.fps = 29.9;
+        require(format(report) == "rendering recovered: 29.9 fps", "the recovery line carries the frame rate");
+    }
+    const double broken[3] = {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), 8.0};
+    require(recent_average(broken, 3, 0) == 8.0, "non-finite entries are ignored");
+    require(format_driver(0x10DE, 0, true) == "unknown", "a missing driver version is not decoded");
     const double history[4] = {40.0, 10.0, 0.0, 20.0};
     require(recent_average(history, 4, 2, 3) == (10.0 + 40.0 + 20.0) / 3.0, "the newest entries wrap around");
     require(recent_average(history, 4, 3, 1) == 0.0, "empty entries have no average");
