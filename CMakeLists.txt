@@ -499,6 +499,25 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         ${N64MR}/N64Recomp/include)
     add_test(NAME racer_shadow_depth COMMAND test_shadow_depth)
 
+    foreach(region us jp)
+        add_executable(test_shadow_pipeline_${region} tests/test_shadow_pipeline.cpp
+            src/aero_shadow_depth.cpp src/aero_hud_layers.c src/aero_render_nodes.c
+            src/aero_model_drawing.c src/aero_race_views.c src/aero_car_effects.c)
+        target_include_directories(test_shadow_pipeline_${region} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+            ${N64MR}/ultramodern/include
+            ${N64MR}/N64Recomp/include)
+        target_compile_options(test_shadow_pipeline_${region} PRIVATE -fno-strict-aliasing)
+        if(region STREQUAL "jp")
+            target_compile_definitions(test_shadow_pipeline_${region} PRIVATE AERO_JAPAN_SUPPORT)
+        endif()
+        if(NOT WIN32)
+            target_link_libraries(test_shadow_pipeline_${region} PRIVATE m)
+        endif()
+    endforeach()
+    add_test(NAME racer_shadow_pipeline COMMAND test_shadow_pipeline_us)
+    add_test(NAME racer_shadow_pipeline_jp COMMAND test_shadow_pipeline_jp)
+
     if(TARGET RecompiledFuncs)
         if(NOT Python3_EXECUTABLE)
             if(WIN32)

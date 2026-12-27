@@ -72,14 +72,15 @@ jobs:
       - name: Check cold target graph and region compile variants
         run: python3 -B tests/test_cold_configure.py build/cold
 
-      - name: Build the patched frontend and run its host tests
+      - name: Build the patched frontend and run the frontend and shadow tests
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
           cmake --build build/cold --parallel 4 --target \
-            test_frontend_navigation test_frontend_touch_scroll test_frontend_screen_keyboard
+            test_frontend_navigation test_frontend_touch_scroll test_frontend_screen_keyboard \
+            test_shadow_depth test_shadow_pipeline_us test_shadow_pipeline_jp
           ninja -C build/cold CMakeFiles/aerogauge_modern.dir/src/aero_menu.cpp.o
           ctest --test-dir build/cold \
-            -R '^frontend_(navigation_.*|touch_scroll|screen_keyboard)$' \
+            -R '^(frontend_(navigation_.*|touch_scroll|screen_keyboard)|racer_shadow_(depth|pipeline|pipeline_jp))$' \
             --output-on-failure --no-tests=error

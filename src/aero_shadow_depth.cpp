@@ -33,12 +33,13 @@ void write_word(uint8_t* rdram, uint32_t offset, uint32_t value) {
 
 }
 
-void aero_patch_racer_shadow_depth(uint8_t* rdram, uint32_t rdram_size,
-                                   const OSTask* task) {
-    if (rdram == nullptr || task == nullptr) return;
+AeroShadowDepthResult aero_patch_racer_shadow_depth(uint8_t* rdram, uint32_t rdram_size,
+                                                    const OSTask* task) {
+    AeroShadowDepthResult result;
+    if (rdram == nullptr || task == nullptr) return result;
 
     const uint32_t task_start = static_cast<uint32_t>(task->t.data_ptr) & kRdramAddressMask;
-    if ((task_start & 7u) != 0 || task_start > rdram_size) return;
+    if ((task_start & 7u) != 0 || task_start > rdram_size) return result;
 
     const uint32_t available_commands = (rdram_size - task_start) / 8u;
     const uint32_t command_count = available_commands < kMaxDisplayListCommands
@@ -50,18 +51,24 @@ void aero_patch_racer_shadow_depth(uint8_t* rdram, uint32_t rdram_size,
         const uint32_t offset = task_start + cmd * 8u;
         const uint32_t w0 = read_word(rdram, offset);
         const uint32_t w1 = read_word(rdram, offset + 4u);
-        if ((w0 >> 24) == kEndDisplayListOpcode) return;
+        if ((w0 >> 24) == kEndDisplayListOpcode) return result;
         if (w0 != kSetRenderModeCommand) continue;
 
         if (w1 == kCourseOpaqueRenderMode || w1 == kCourseEdgeRenderMode) {
+            ++result.course_modes;
             saw_depth_course = true;
             continue;
         }
         if (w1 == kCarRenderMode) {
+            ++result.car_modes;
             saw_depth_course = false;
             continue;
         }
-        if (!saw_depth_course || w1 != kShadowRenderMode || cmd < 2u) continue;
+        if (w1 != kShadowRenderMode) continue;
+        if (!saw_depth_course || cmd < 2u) {
+            ++result.unpatched_passes;
+            continue;
+        }
 
         const uint32_t geometry_offset = offset - 16u;
         const uint32_t other_mode_offset = offset - 8u;
@@ -69,11 +76,14 @@ void aero_patch_racer_shadow_depth(uint8_t* rdram, uint32_t rdram_size,
             read_word(rdram, geometry_offset + 4u) != kShadowGeometryMode ||
             read_word(rdram, other_mode_offset) != kSetOtherModeHighRenderModeCommand ||
             read_word(rdram, other_mode_offset + 4u) != 0u) {
+            ++result.unpatched_passes;
             continue;
         }
 
         write_word(rdram, geometry_offset + 4u,
                    kShadowGeometryMode | kZBuffer);
         write_word(rdram, offset + 4u, w1 | kShadowDepthCompare);
+        ++result.patched_passes;
     }
+    return result;
 }

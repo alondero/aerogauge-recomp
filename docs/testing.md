@@ -432,6 +432,7 @@ The current CMake file registers these tests:
 | main_thread_event_wait | Runtime host | Patched N64ModernRuntime; no ROM, renderer, or SDL. Checks deadline expiry, immediate consumption of a published wake, and a concurrent wake |
 | runtime_idle_waits | Dependency runtime contract | Initialized N64ModernRuntime submodule and g++; no ROM. Runs the patched main loop and graphics thread: input cadence without polling or catch-up, wakes on game start and quit, and a graphics stop that waits for the main loop |
 | racer_shadow_depth | Host | Synthetic RDRAM and runtime OSTask type; no ROM or renderer |
+| racer_shadow_pipeline, racer_shadow_pipeline_jp | Host | Recovered race drawing functions with a synthetic scene and render-mode table; no ROM or renderer |
 | hud_shift_scale | Host | No ROM |
 | hud_messages | Host | RT64 headers from the initialized submodule |
 | race_intro | ROM-backed | Generated regional code and RT64 headers |
@@ -551,6 +552,13 @@ RT64, including split screen, and measure performance with all racers visible.
 shadow setup match, fail-closed behavior, task-relative bounds, repeated
 course/shadow passes in one root list, and preservation of a HUD pass that
 reuses the shadow render mode.
+
+`racer_shadow_pipeline` and `racer_shadow_pipeline_jp` draw a synthetic eight-car
+race through the recovered layer, node, material, and shadow functions, then run
+the shadow correction on the list they emit. They check that every shadow gets a
+decal depth test in one and two viewports. The render-mode table holds the words
+documented for the USA capture, so the tests do not verify the ROM's own table;
+use `AERO_SHADOW_TRACE` in a real race for that.
 
 `shutdown_contract` links the dependency's real shutdown coordinator and
 checks the coordinated game-thread shutdown contract: `request()` publishes the
