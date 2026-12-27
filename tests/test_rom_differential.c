@@ -782,7 +782,10 @@ static int run_function(unsigned long iterations, int list) {
     reached_count = 0;
     recomp_context rom_ctx, native_ctx;
     unsigned completed = 0, trapped = 0, exhausted = 0, edges = 0, calls = 0, overlapped = 0;
-    random_state = subject->address;
+    const char* seed_text = getenv("DIFFERENTIAL_SEED");
+    const char* show_text = getenv("DIFFERENTIAL_SHOW");
+    unsigned show = show_text != NULL ? (unsigned)atoi(show_text) : 0, seen_overlaps = 0;
+    random_state = subject->address ^ (seed_text != NULL ? strtoull(seed_text, NULL, 0) * 0x9E3779B97F4A7C15ull : 0);
     const long edge_budget = subject->address == PROGRAM_START ? STARTUP_EDGE_BUDGET : EDGE_BUDGET;
     unsigned long iteration = 0;
     for (; iteration < iterations || (iteration < iterations * EXTENSION && reached_count < subject->block_count) ||
@@ -823,7 +826,7 @@ static int run_function(unsigned long iterations, int list) {
         for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
         unsigned errors = 0;
         const int overlaps = aliased || shares_pointer(rom_generation);
-        quiet = overlaps;
+        quiet = overlaps && !(show > 0 && seen_overlaps % 40 == 0);
         if (native_outcome != outcome) {
             complain("  native stopped with outcome %d\n", native_outcome);
             ++errors;
@@ -832,6 +835,12 @@ static int run_function(unsigned long iterations, int list) {
         }
         if (errors != 0 && overlaps) {
             ++overlapped;
+            if (show > 0 && seen_overlaps++ % 40 == 0) {
+                --show;
+                fprintf(stderr, "OVERLAP %s iteration %lu outcome %d/%d shares %d mixed %d related %d\n", subject->name, iteration,
+                        outcome, native_outcome, shares_pointer(rom_generation), mixed_sizes, candidate.related);
+                describe(&candidate);
+            }
             for (unsigned i = 0; i < run_block_count; ++i) mismatched[run_blocks[i]] = 1;
             undo();
             continue;
