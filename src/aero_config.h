@@ -20,6 +20,7 @@ ultramodern::renderer::GraphicsConfig default_graphics_config();
 ultramodern::renderer::GraphicsConfig load_and_apply_graphics();
 
 ultramodern::renderer::GraphicsConfig current_graphics();
+std::string graphics_summary(const ultramodern::renderer::GraphicsConfig& cfg);
 void apply_graphics(const ultramodern::renderer::GraphicsConfig& cfg, bool apply_live = true);
 
 void flush_config_writes();

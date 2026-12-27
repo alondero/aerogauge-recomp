@@ -37,6 +37,7 @@ void state_probe() {}
 void menu_probe() {}
 void warp_at_probe(int) {}
 void pace_probe(int) {}
+void render_health_probe() {}
 void lambo_thread_trace_dump(int) {}
 
 @PRODUCTION_WIRING@

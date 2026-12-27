@@ -68,3 +68,7 @@ add_test(NAME logging_policy COMMAND test_aero_log)
 add_executable(test_render_workers tests/test_render_workers.cpp)
 target_include_directories(test_render_workers PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME render_workers COMMAND test_render_workers)
+
+add_executable(test_render_health tests/test_render_health.cpp)
+target_include_directories(test_render_health PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME render_health COMMAND test_render_health)

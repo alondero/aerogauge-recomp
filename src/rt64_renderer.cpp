@@ -26,6 +26,7 @@
 #include "aero_rt64.h"
 #include "aero_config.h"
 #include "aero_mods.h"
+#include "aero_render_health.h"
 #include "aero_render_workers.h"
 #include "aero_hud_widescreen.h"
 #include "aero_paths.h"
@@ -166,6 +167,14 @@ ultramodern::renderer::GraphicsApi map_graphics_api(RT64::UserConfiguration::Gra
     return ultramodern::renderer::GraphicsApi::Auto;
 }
 
+void log_graphics_settings(const ultramodern::renderer::GraphicsConfig& config) {
+    AERO_LOG_INFO("rt64", "graphics settings: %s\n", aero::config::graphics_summary(config).c_str());
+}
+
+double recent_average(const RT64::ProfilingTimer& timer) {
+    return aero::render_health::recent_average(timer.data(), timer.size(), timer.index());
+}
+
 class RT64Context final : public ultramodern::renderer::RendererContext {
 public:
     RT64Context(uint8_t* rdram, ultramodern::renderer::WindowHandle window_handle, bool debug) {
@@ -235,6 +244,7 @@ public:
         app = std::make_unique<RT64::Application>(appCore, appConfig);
 
         auto cur_config = ultramodern::renderer::get_graphics_config();
+        log_graphics_settings(cur_config);
         set_application_user_config(app.get(), cur_config);
         app->userConfig.developerMode = debug;
         app->enhancementConfig.f3dex.forceBranch = true;
@@ -264,6 +274,11 @@ public:
         }
 
         AERO_LOG_INFO("rt64", "RT64 renderer initialised (api=%d)\n", (int)chosen_api);
+        const auto device = app->device->getDescription();
+        const bool windows_version = chosen_api == ultramodern::renderer::GraphicsApi::D3D12;
+        AERO_LOG_INFO("rt64", "GPU: %s vendor=0x%X driver=%s\n", device.name.c_str(), uint32_t(device.vendor),
+                      aero::render_health::format_driver(uint32_t(device.vendor), device.driverVersion,
+                                                         windows_version).c_str());
         AERO_LOG_INFO("rt64", "RT64 workers: logical=%u raster=%u ubershader=%u texture=%zu\n",
                       app->threadsAvailable, app->rasterShaderCache->threadCount,
                       app->rasterShaderCache->ubershaderThreadCount,
@@ -307,6 +322,7 @@ public:
         if (old_config == new_config) {
             return false;
         }
+        log_graphics_settings(new_config);
         set_application_user_config(app.get(), new_config);
         app->updateUserConfig(true);
         if (new_config.msaa_option != old_config.msaa_option) {
@@ -349,6 +365,7 @@ public:
     }
 
     void send_dl(const OSTask* task) override {
+        const aero::render_health::StepScope health_step(aero::render_health::Step::DisplayList);
         const auto fp_start = std::chrono::steady_clock::now();
         static int count = 0;
         if (++count == 1) {
@@ -418,6 +435,9 @@ public:
         }
         app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
         app->processDisplayLists(app->core.RDRAM, task->t.data_ptr & 0x3FFFFFF, 0, true);
+        aero::render_health::monitor().set_timings({recent_average(app->state->dlCpuProfiler),
+                                                    recent_average(app->workloadQueue->rendererCPUProfiler),
+                                                    recent_average(app->workloadQueue->rendererGPUProfiler)});
         if (aero::config::harness_log() && count % 30 == 0) {
             const ultramodern::renderer::ViRegs* vr = ultramodern::renderer::get_vi_regs();
             RT64::SharedQueueResources* sq = app->sharedQueueResources.get();
@@ -475,6 +495,7 @@ public:
     }
 
     void update_screen() override {
+        const aero::render_health::StepScope health_step(aero::render_health::Step::ScreenUpdate);
         if (auto paths = aero::mods::take_texture_pack_update()) {
             std::vector<RT64::ReplacementDirectory> directories;
             directories.reserve(paths->size() + 1);
