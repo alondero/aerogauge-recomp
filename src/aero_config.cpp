@@ -526,6 +526,14 @@ ultramodern::renderer::GraphicsConfig default_graphics_config() {
 }
 
 
+std::string graphics_summary(const ultramodern::renderer::GraphicsConfig& cfg) {
+    nlohmann::json summary = graphics_config_json(cfg);
+    summary["draw_distance_scale"] = draw_distance_scale();
+    summary["full_track"] = full_track();
+    summary["force_full_lod"] = force_full_lod();
+    return summary.dump();
+}
+
 ultramodern::renderer::GraphicsConfig load_and_apply_graphics() {
     ultramodern::renderer::GraphicsConfig cfg = default_graphics_config();
     const std::filesystem::path path = graphics_json_path();

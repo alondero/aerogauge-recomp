@@ -50,6 +50,7 @@
 #include "aero_input_cadence.h"
 #include "aero_replay_runtime.h"
 #include "aero_harness_report.h"
+#include "aero_render_health.h"
 #include "aero_devkeys.h"
 #include "aero_crash.h"
 #include "aero_log.h"
@@ -315,6 +316,14 @@ static void vi_pace_probe() {
     last = now;
 }
 
+static void render_health_probe() {
+    if (const auto health = aero::render_health::monitor().tick(g_swaps.load())) {
+        const std::string text = aero::render_health::format(*health);
+        if (health->recovered) AERO_LOG_INFO("render", "%s\n", text.c_str());
+        else AERO_LOG_WARN("render", "%s\n", text.c_str());
+    }
+}
+
 static void vi_cb() {
     vi_pace_probe();
     state_probe();
@@ -322,6 +331,7 @@ static void vi_cb() {
     int n = ++g_vis;
     warp_at_probe(n);
     pace_probe(n);
+    render_health_probe();
     if ((n % 50) == 0) lambo_thread_trace_dump(n);
     if (!g_first_vi.exchange(true)) AERO_LOG_INFO("probe", "FIRST VI retrace\n");
     if (aero::replay_runtime::should_exit()) {

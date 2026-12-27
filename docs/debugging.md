@@ -80,6 +80,37 @@ records stay out of the file unless they are asked for.
 
 `AERO_HARNESS_LOG=1` is an alias for `--verbose`.
 
+### Graphics details and slow rendering
+
+Every RT64 session logs the graphics settings and the GPU name and driver
+version at startup. The settings are logged again when a renderer setting such
+as resolution, anti-aliasing or frame rate changes during play. Changing only
+draw_distance_scale, full_track or force_full_lod does not add a line.
+
+If the game draws fewer than 10 frames per second over about 10 seconds, the
+log gets a `[render]` warning. It repeats at most once a minute while the
+slowdown lasts, and one line records the recovery.
+
+The warning names a likely stall and prints the times behind it:
+
+| Likely stall | What was measured |
+| --- | --- |
+| presenting frames to the window | Frames are far apart, but display list and render times are short |
+| GPU rendering | Render time fills most of the frame, and most of it is GPU time |
+| render thread | Render time fills most of the frame, but GPU time is short |
+| display list processing on the CPU | Reading the game's display list fills most of the frame |
+| screen update | The graphics thread spends most of its time in screen updates |
+| outside the renderer | The graphics thread is mostly waiting for the game |
+| no frames completed | No frame finished in the period; the graphics thread's current step is shown |
+
+The stall is an estimate from recent averages. Display list CPU time is per
+display list, and a frame can contain several. Render and GPU times are read
+while RT64 may be updating them, so a bad sample can change both the printed
+times and the likely stall. The frame count that triggers the warning is not
+affected. To check a presentation or GPU
+result on Windows, compare the same scene with **Settings > Graphics >
+Graphics API** set to Direct3D 12 and to Vulkan, restarting after each change.
+
 ### Focused probes
 
 These switches add focused evidence:
