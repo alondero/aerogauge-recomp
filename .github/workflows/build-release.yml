@@ -18,6 +18,9 @@ on:
         description: "Create the release as a draft (review before publishing)"
         type: boolean
         default: true
+      texture_pack_tag:
+        description: "aerogauge-textures release to include (empty uses its latest published release)"
+        required: false
 
 permissions:
   contents: write
@@ -39,6 +42,41 @@ jobs:
             echo "::error::A release tag is required when publish is true."
             exit 1
           fi
+
+  texture-packs:
+    needs: validate-inputs
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.fetch.outputs.tag }}
+    steps:
+      - name: Fetch HD texture packs
+        id: fetch
+        env:
+          GH_TOKEN: ${{ secrets.TEXTURES_PAT || secrets.ROM_ASSETS_PAT }}
+          TEXTURES_REPO: ${{ vars.TEXTURES_REPO || format('{0}/aerogauge-textures', github.repository_owner) }}
+          TEXTURE_PACK_TAG: ${{ inputs.texture_pack_tag }}
+        run: |
+          set -euo pipefail
+          if ! tag=$(gh release view ${TEXTURE_PACK_TAG:+"$TEXTURE_PACK_TAG"} --repo "$TEXTURES_REPO" --json tagName --jq .tagName); then
+            echo "::error::Cannot read a published texture release. Publish one in $TEXTURES_REPO, and give TEXTURES_PAT or ROM_ASSETS_PAT read access to its contents."
+            exit 1
+          fi
+          gh release download "$tag" --repo "$TEXTURES_REPO" --dir packs --pattern SHA256SUMS \
+            --pattern aerogauge-rt64-hd.rtz --pattern aerogauge-rt64-hd-text.rtz
+          cd packs
+          for pack in aerogauge-rt64-hd.rtz aerogauge-rt64-hd-text.rtz; do
+            grep -F "  $pack" SHA256SUMS | tr -d '\r' | sha256sum -c -
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Upload texture packs
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerogauge-texture-packs
+          path: packs/*.rtz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   build-linux:
     needs: validate-inputs
@@ -458,7 +496,7 @@ jobs:
 
   release:
     if: ${{ (inputs.publish == true || inputs.publish == 'true') }}
-    needs: [build-linux, build-windows, build-android, build-miyoo]
+    needs: [texture-packs, build-linux, build-windows, build-android, build-miyoo]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -478,7 +516,10 @@ jobs:
           windows_x64=(artifacts/aerogauge-recomp-windows-x64/aerogauge-recomp-*-windows-x64.zip)
           android_arm64=(artifacts/aerogauge-recomp-android-arm64/aerogauge-recomp-*-android-arm64.apk)
           miyoo=(artifacts/aerogauge-recomp-miyoo/aerogauge-recomp-*-miyoo.zip)
-          for asset in "${linux_x64[0]}" "${linux_arm64[0]}" "${windows_x64[0]}" "${android_arm64[0]}" "${miyoo[0]}"; do
+          hd_pack=artifacts/aerogauge-texture-packs/aerogauge-rt64-hd.rtz
+          hd_text_pack=artifacts/aerogauge-texture-packs/aerogauge-rt64-hd-text.rtz
+          for asset in "${linux_x64[0]}" "${linux_arm64[0]}" "${windows_x64[0]}" "${android_arm64[0]}" "${miyoo[0]}" \
+            "$hd_pack" "$hd_text_pack"; do
             if [ ! -f "$asset" ]; then
               echo "::error::Expected release asset is missing: $asset"
               exit 1
@@ -490,7 +531,9 @@ jobs:
             "${windows_x64[0]}" \
             "${android_arm64[0]}" \
             "${miyoo[0]}" \
+            "$hd_pack" \
+            "$hd_text_pack" \
             --repo "${{ github.repository }}" \
             --title "${{ inputs.tag }}" \
             "${release_flags[@]}" \
-            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no game data.** Linux users: choose the linux-x64 tar.gz for x64 or the linux-arm64 tar.gz for ARM64. The miyoo zip is an experimental USA-only build for Miyoo Mini handhelds; see docs/miyoo.md. See BUILDING.md and docs/android.md."
+            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no ROM or game code.** Linux users: choose the linux-x64 tar.gz for x64 or the linux-arm64 tar.gz for ARM64. The miyoo zip is an experimental USA-only build for Miyoo Mini handhelds; see docs/miyoo.md. The aerogauge-rt64-hd files are optional HD texture packs for the USA game (textures ${{ needs.texture-packs.outputs.tag }}): install one of them as described in docs/modding.md. See BUILDING.md and docs/android.md."

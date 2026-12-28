@@ -53,6 +53,12 @@ Extract the Windows archive, place `AeroGauge (USA).z64` beside the
 executable, and start `aerogauge_modern.exe`. F11 and Alt+Enter switch
 fullscreen. The README lists the settings menu and default controls.
 
+### HD textures (optional, USA only)
+
+Download `aerogauge-rt64-hd.rtz` for every texture, or
+`aerogauge-rt64-hd-text.rtz` for sharper lettering only, and copy one of them
+into the user-data `mods/` directory. See docs/modding.md.
+
 ## Build provenance
 
 - Commit: `<SHORT_SHA>` (<YYYY-MM-DD>)
