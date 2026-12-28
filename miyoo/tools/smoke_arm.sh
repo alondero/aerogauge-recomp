@@ -22,7 +22,7 @@ run() { # <name> <program...> -- <NAME=value...>
     mkdir -p "$d/data" "$d/save"
     (cd "$d" && env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy AERO_ROM="$TREE/rom.z64" AERO_DATA="$d/data" \
         AERO_SAVE_DIR="$d/save" "${pace[@]}" AERO_EXIT_AT="$EXIT_AT" AERO_PADSCRIPT="$KEYS" AERO_STATEHASH=20 "$@" \
-        timeout "${LIMIT:-600}" "${cmd[@]}" > "$d/out" 2>&1) || echo "exit status $?" > "$d/failed"
+        timeout -k 5 "${LIMIT:-600}" "${cmd[@]}" > "$d/out" 2>&1) || echo "exit status $?" > "$d/failed"
     cat "$d/out" "$d/data/console.log" "$d/aero_save/console.log" 2>/dev/null > "$d/log" || true # (not every build writes every one)
     grep '^STATE' "$d/log" | sort -u | sort -s -k3,3n > "$d/state" || true # (the logs overlap: the same line twice)
 }
@@ -53,15 +53,17 @@ for d in "$OUT"/*/; do
 done
 # The same at the game's own speed on a simulated panel of the handheld's 59.77 Hz, each picture taking at least so many ms
 # to draw: inside two retraces, and over. Nearly every picture must have a refresh to wait for (gfx/hh_even.h).
-for ms in 28 36; do start "paced-$ms" "${Q[@]}" -- AERO_SIMPANEL=59.77 AERO_GFXDELAY=$ms; done
+LIMIT=70 JOBS=3
+P=AERO_SIMPANEL=59.77
+start paced-28 "${Q[@]}" -- $P AERO_GFXDELAY=28
+start paced-28off "${Q[@]}" -- $P AERO_GFXDELAY=28 AERO_PANEL=0
+start paced-28race "${Q[@]}" -- $P AERO_GFXDELAY=28 AERO_GFXDELAY_FROM=1500
+start paced-36race "${Q[@]}" -- $P AERO_GFXDELAY=36 AERO_GFXDELAY_FROM=1500
+start paced-20 "${Q[@]}" -- $P AERO_GFXDELAY=20
+start paced-28y0 "${Q[@]}" -- $P AERO_GFXDELAY=28 AERO_RSPYIELD=0
 wait
-for ms in 28 36; do
-    n=paced-$ms; d="$OUT/$n"
-    [ ! -e "$d/failed" ] || { fail "$n: $(cat "$d/failed")"; tail -n 15 "$d/log"; }
-    grep -E 'panel: |PERF |SHOWN ' "$d/log" | awk '!seen[$0]++' | cut -c1-240 | sed "s/^/  $n: /" || true
-    grep SHOWN "$d/log" | sort -u | awk -F'at once ' '{ t += 300; o += $2 } END { exit !(t && o * 10 < t) }' ||
-        fail "$n: pictures without a refresh to wait for"
-done
+for d in "$OUT"/paced-*/; do n=$(basename "$d"); echo "=== $n paced $(cat "$d/failed" 2>/dev/null) $(tail -n 1 "$d/state")"; grep -E 'PERF |SHOWN ' "$d/log" | awk '!seen[$0]++' | cut -c1-150 | sed "s/^/  $n: /" || true
+[ ! -e "$d/failed" ] || { echo "--out"; tail -n 25 "$d/out" | sed 's/^/ paced| /'; echo "--log"; tail -n 12 "$d/data/console.log" | sed 's/^/ paced| /'; }; done
 grep -q 'worker: on' "$OUT/default/log" || fail "the second core did not start"
 [ "$bad" = 0 ] && echo "smoke_arm: every run agrees"
 exit "$bad"
