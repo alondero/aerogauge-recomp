@@ -61,14 +61,14 @@ package does not turn into a boot loop.
 
 ### Companion texture packs
 
-`tools/hd_text` builds two RT64 texture packs from your own USA ROM (`aerogauge`):
+Each release includes two RT64 texture packs for the USA ROM (`aerogauge`) beside the game archives:
 
-- **Text-only variant** (`aerogauge-rt64-text-only.rtz`): fonts, menu lettering, the race display, course signs, and craft lettering.
-- **Full variant** (`aerogauge-rt64-hd.rtz`): every texture, including all of the above.
+- **HD** (`aerogauge-rt64-hd.rtz`): every texture, including all lettering.
+- **HD text** (`aerogauge-rt64-hd-text.rtz`): lettering only, in fonts, menus, the race display, course signs, and craft.
 
-[HD texture packs](hd-text.md) explains how to build them.
+Install one of them, not both. Copy it into the user-data `mods/` directory, or select it using **Install Mods** in the pre-game launcher (`AERO_LAUNCHER=1`). The packs ship a `mod.json` manifest that targets the USA ROM, so they appear in Mods only when running USA (`aerogauge`), not Japan Rev A (`aerogauge.jp.rev_a`).
 
-Because these packs ship a `mod.json` manifest targeting the USA ROM, they appear in Mods only when running USA (`aerogauge`), not Japan Rev A (`aerogauge.jp.rev_a`). Copy the desired `.rtz` into the user-data `mods/` directory or select it using **Install Mods** in the pre-game launcher (`AERO_LAUNCHER=1`).
+The images and the tool that draws them from the ROM are in the `aerogauge-textures` repository. [BUILDING.md](../BUILDING.md) explains how a release fetches the packs.
 
 ## Legacy texture pack setting
 

@@ -15,6 +15,8 @@ EXPECTED_ASSETS=(
   "aerogauge-recomp-${VERSION_NO_V}-windows-x64.zip"
   "aerogauge-recomp-${VERSION_NO_V}-android-arm64.apk"
   "aerogauge-recomp-${VERSION_NO_V}-miyoo.zip"
+  "aerogauge-rt64-hd.rtz"
+  "aerogauge-rt64-hd-text.rtz"
 )
 
 PASS=0

@@ -15,7 +15,7 @@ fills in the prose.
 The expected output is a published GitHub release for the requested tag with
 `draft: false, prerelease: false`, titled `AeroGauge Recompiled <version>`, the
 workflow's five build artifacts (Linux x64, Linux ARM64, Windows x64,
-Android ARM64, and Miyoo Mini) attached, and a
+Android ARM64, and Miyoo Mini) and two HD texture packs attached, and a
 rich release-notes body replacing the `Automated build from commit ...`
 placeholder.
 
@@ -32,6 +32,10 @@ If the output is empty, this repository does not have the workflow needed for
 this release. Stop and record that gap in the release issue or pull request;
 do not copy another project's workflow without a project-specific review.
 The release scripts cannot run if the workflow is missing.
+
+The workflow copies the HD texture packs from the latest published release of
+`alondero/aerogauge-textures`. If the textures changed, publish a release there
+first. The `texture-packs` job fails within a minute when it cannot read one.
 
 ## When to invoke
 
@@ -136,7 +140,8 @@ Checks, in order:
 4. `isDraft: false`, `isPrerelease: false`
 5. All expected assets uploaded
    (the versioned `linux-x64.tar.gz`, `linux-arm64.tar.gz`,
-   `windows-x64.zip`, `android-arm64.apk`, and `miyoo.zip` files)
+   `windows-x64.zip`, `android-arm64.apk`, and `miyoo.zip` files, and the two
+   `aerogauge-rt64-hd*.rtz` texture packs)
 
 If any check fails, prints a diagnostic and exits non-zero. Common failures:
 

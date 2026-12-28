@@ -149,6 +149,13 @@ repository, with Japanese Rev A named `AeroGauge (Japan) (Rev A).n64`.
 Both inputs and the normalized Japanese copy are removed before packaging.
 No ROM belongs in this public repository or a release archive.
 
+Its `texture-packs` job copies the two HD packs from the latest published
+release of the private `aerogauge-textures` repository. Set the repository
+variable `TEXTURES_REPO` to use another one, or the `texture_pack_tag` input to
+use another release. The job signs in with the secret `TEXTURES_PAT`, or with
+`ROM_ASSETS_PAT` when that is not set, which needs read access to the contents
+of that repository.
+
 For manual regeneration after changing Japanese boundaries:
 
 ~~~text

@@ -246,7 +246,7 @@ def check_release_assets() -> list[str]:
     uploaded = {
         PurePosixPath(token).name
         for token in re.findall(
-            r"(?<![\w./-])(artifacts/\S*aerogauge-recomp-[^\s)]+)", workflow_text
+            r"(?<![\w./-])(artifacts/\S*aerogauge-(?:recomp|rt64)-[^\s)]+)", workflow_text
         )
     }
     expected = {name.replace("${VERSION_NO_V}", "*") for name in expected}

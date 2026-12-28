@@ -56,6 +56,40 @@ class PublishWorkflowTests(unittest.TestCase):
                                         env={**os.environ, "PUBLISH": publish, "RELEASE_TAG": tag})
                 self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
 
+    @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "POSIX bash needed to run the workflow step")
+    def test_texture_packs_are_checked_before_release(self):
+        step, = [body for _, name, body in workflow_steps(read_workflow()) if name == "Fetch HD texture packs"]
+        script = textwrap.dedent(step.split("run: |\n", 1)[1])
+        fake_gh = textwrap.dedent("""\
+            #!/usr/bin/env bash
+            echo "$*" >> "$CALLS"
+            case "$2" in
+              view) [ "$CASE" != unpublished ] && echo v0.2.0 ;;
+              download)
+                mkdir packs && cd packs
+                echo full > aerogauge-rt64-hd.rtz
+                echo text > aerogauge-rt64-hd-text.rtz
+                sha256sum aerogauge-rt64-hd.rtz aerogauge-rt64-hd-text.rtz | sed 's/$/\\r/' > SHA256SUMS
+                if [ "$CASE" = damaged ]; then echo x >> aerogauge-rt64-hd-text.rtz; fi
+                if [ "$CASE" = unlisted ]; then sed -i 1d SHA256SUMS; fi ;;
+            esac
+            """)
+        for case, tag, allowed in (("latest", "", True), ("chosen", "v0.2.0", True), ("unpublished", "", False),
+                                   ("damaged", "", False), ("unlisted", "", False)):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / "gh").write_text(fake_gh)
+                (root / "gh").chmod(0o755)
+                result = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, cwd=root,
+                                        env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "CASE": case,
+                                             "CALLS": str(root / "calls"), "GITHUB_OUTPUT": str(root / "output"),
+                                             "TEXTURES_REPO": "owner/textures", "TEXTURE_PACK_TAG": tag})
+                self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
+                self.assertTrue((root / "calls").read_text().startswith(
+                    f"release view {tag + ' ' if tag else ''}--repo owner/textures "))
+                if allowed:
+                    self.assertEqual((root / "output").read_text(), "tag=v0.2.0\n")
+
     def test_release_signing_secrets_are_publish_only(self):
         workflow = read_workflow()
         signing = [step for step in workflow_steps(workflow) if SIGNING in step[2]]
