@@ -2,6 +2,7 @@
 # Menu picture: address palette format size draw-tiles kind
 # Race sprite: "sprite" glyph-records kind, where records joined by + stack into one picture
 # Kind: plain has no lettering, art is lettering kept as drawn, anything else is the wording to set again.
+#   "art under" names a picture that the game draws over this one, and where, to hide part of it.
 # Wording: | separates pieces and /n breaks a line, with marks {left,top,right,bottom} bounds, {#rrggbb} ink,
 # {on #rrggbb} or {on clear} ground, {slanted}, {weight texels}, and {tiny} to accept a loose match.
 01004e68 010051d0 CI4 192x9 192x9 CANYON RUSH
@@ -48,10 +49,10 @@
 80338158 00000000 I4 144x9 144x9 art
 803383e8 00000000 I4 32x16 32x16 plain
 803384f0 00000000 I4 96x26 96x26 art
-803388e8 00000000 I4 160x13 160x13 Do not save ghost data {14,2,136,12}{weight 1.5}
-80338d00 00000000 I4 160x13 160x13 Do not save ghost {28,2,126,12}{weight 1.5}
-80339118 00000000 I4 160x13 160x13 Save ghost data {35,2,119,12}{weight 1.5}
-80339530 00000000 I4 160x13 160x13 Save ghost {46,2,106,12}{weight 1.5}
+803388e8 00000000 I4 160x13 160x13 Do not save g {14,2,88,12}{weight 1.5}|host data {88,2,136,12}{weight 1.5}
+80338d00 00000000 I4 160x13 160x13 Do not save g {28,2,101,12}{weight 1.5}|host {101,2,126,12}{weight 1.5}
+80339118 00000000 I4 160x13 160x13 Save g {35,2,71,12}{weight 1.5}|host data {71,2,119,12}{weight 1.5}
+80339530 00000000 I4 160x13 160x13 Save g {46,2,81,12}{weight 1.5}|host {82,2,106,11}{weight 1.5}
 80339948 00000000 I4 144x54 144x54 art
 8033a880 00000000 I4 160x32 160x32 Warning ; No/ncontroller pak found {3,3,157,29}{weight 1.25}
 8033b288 00000000 I4 160x32 160x32 Failed to access/ncontroller pak {3,3,157,29}{weight 1.25}
@@ -114,7 +115,7 @@
 803534c8 00000000 IA4 64x101 64x101 plain
 80354170 00000000 IA8 64x25 64x25 BEST {#000000}
 803547b8 00000000 IA8 48x25 48x25 LAP {#000000}
-80354c70 00000000 IA8 56x25 56x25 TIME {#000000}
+80354c70 00000000 IA8 56x25 56x25 T {5,0,24,24}|IME {24,8,55,24}
 803551f0 00000000 IA8 40x24 40x24 plain
 803555b8 00000000 IA8 16x35 16x35 plain
 803557f0 00000000 IA8 32x31 32x31 plain
@@ -277,8 +278,8 @@
 80372ef0 80373078 CI4 48x16 48x16 frict09 {slanted}{weight 2.3}
 803730a0 80373228 CI4 48x16 48x16 frict10 {slanted}{weight 2.3}
 80373250 803733d8 CI4 48x16 48x16 reverse {slanted}{weight 2.3}
-80373408 80384c10 CI8 320x224 64x32 art
-80384e18 80385648 CI4 144x29 72x29 art
+80373408 80384c10 CI8 320x224 64x32 art under 80386c60 56 165
+80384e18 80385648 CI4 144x29 72x29 SELECT WINDOW {19,0,72,4}{tiny}{#d22d2d}{on #aa0a0a}|MODESELECT {86,23,130,29}{tiny}
 80385670 803856b8 CI4 16x8 16x8 plain
 803856d0 80385718 CI4 16x8 16x8 plain
 80385730 80385778 CI4 16x8 16x8 plain
@@ -316,10 +317,10 @@
 80394128 803944f0 CI4 80x24 80x24 DECISION {8,4,66,20}
 80394518 80394a70 CI4 80x34 80x34 DECISION {8,8,64,22}
 80394a98 80394de8 CI4 112x15 105x15 art
-80394e10 80395070 CI4 48x25 41x25 DECI {2,3,38,13}{on #000000}|SION {2,13,38,23}{on #000000}
-80395098 803952f8 CI4 48x25 34x25 SIDE {2,3,31,13}|1 {24,13,30,23}
-80395320 80395580 CI4 48x25 35x25 SIDE {3,3,32,13}|2 {3,13,13,23}
-803955a8 80395808 CI4 48x25 41x25 DECI {2,3,38,13}{on #000000}|SION {2,13,38,23}{on #000000}
+80394e10 80395070 CI4 48x25 41x25 art
+80395098 803952f8 CI4 48x25 34x25 art
+80395320 80395580 CI4 48x25 35x25 art
+803955a8 80395808 CI4 48x25 41x25 art
 80395830 80395c88 CI4 48x46 48x46 DE {1,21,18,35}|CISION {3,36,39,44}
 80395ca0 80395ee8 CI4 96x12 96x12 THE MACHINE SELECT {1,0,65,6}|SYSTEM IS DEPENDENT ON G.L.P.S {1,5,96,11}{tiny}{on #000000}
 80395f10 803960a8 CI4 80x10 80x10 art

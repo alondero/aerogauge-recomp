@@ -296,6 +296,33 @@ class HdTextTests(unittest.TestCase):
         np.testing.assert_allclose(result[2:30, 24:, :3].mean(axis=(0, 1)), (200, 40, 10), atol=6)
         self.assertEqual(result[..., 3].min(), 255)
 
+    def test_only_solid_lettering_gets_a_redrawn_shadow(self):
+        scale, cover = 4, np.zeros((12, 20))
+        cover[3:9, 5:9] = cover[3:9, 11:15] = 1
+        face = np.kron(cover, np.ones((scale, scale)))
+        region = np.zeros((12, 20, 4))
+        region[4:10, 6:10] = region[4:10, 12:16] = 0, 0, 0, 255
+        region[cover > 0] = 200, 200, 200, 255
+        shadow = pictures.draw_shadow(region, cover, face, scale)
+        self.assertGreater(shadow[9 * scale + 1, 7 * scale, 3], 0)
+        self.assertEqual(shadow[0, 0, 3], 0)
+        button = np.full((12, 20, 4), 255.0)
+        button[cover > 0] = 0
+        self.assertIsNone(pictures.draw_shadow(button, cover, face, scale))
+
+    def test_covered_part_leaves_no_trace_outside(self):
+        source = np.zeros((12, 12, 4), np.uint8)
+        source[..., 3] = 255
+        clean = artwork.enlarge(source, 4)
+        source[4:8, 4:8, :3] = 255
+        cover = np.zeros((4, 4, 4), np.uint8)
+        cover[..., 3] = 255
+        drawn = pictures.enlarge_under(source, cover, 4, 4, 4, artwork.enlarge)
+        outside = np.ones(drawn.shape[:2], bool)
+        outside[16:32, 16:32] = False
+        np.testing.assert_array_equal(drawn[outside], clean[outside])
+        self.assertGreater(drawn[24, 24, 0], 200)
+
     def test_sky_keeps_its_haze_and_its_edges(self):
         source = np.full((16, 16, 4), 120, np.uint8)
         detail = np.full((64, 64, 4), 220, np.uint8)

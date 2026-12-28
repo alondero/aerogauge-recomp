@@ -263,7 +263,8 @@ def even_out(line):
     for glyph in line.glyphs:
         width = glyph.right - glyph.left
         wanted = min(width, line.stem * 1.05)
-        if glyph.character in "il!" or glyph.character == "I" and width < 0.42 * (glyph.bottom - glyph.top):
+        serifs = width >= max(0.42 * (glyph.bottom - glyph.top), 2.5 * line.stem)
+        if glyph.character in "il!" or glyph.character == "I" and not serifs:
             middle = (glyph.left + glyph.right) / 2
             glyph.left, glyph.right = middle - wanted / 2, middle + wanted / 2
         elif glyph.character == "'":

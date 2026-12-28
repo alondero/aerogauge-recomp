@@ -13,6 +13,7 @@ FORMATS = {"CI": rdp.FORMAT_CI, "IA": rdp.FORMAT_IA, "I": rdp.FORMAT_I}
 SUPERSAMPLE = 3
 FACE_EDGE = 0.12
 LEAST_LIKENESS, CLEAR_LIKENESS = 0.42, 0.66
+SHADOW_SHARE, SHADOW_LIKENESS, SHADOW_REACH = 0.1, 0.7, 3
 
 
 class PictureError(ValueError):
@@ -41,6 +42,7 @@ class Picture:
     tiles: list
     kind: str = "plain"
     wording: list = field(default_factory=list)
+    cover: tuple = None
 
     shift = "half"
 
@@ -77,6 +79,9 @@ def read_catalogue(path=CATALOGUE):
                 width, height = map(int, size.split("x"))
                 picture = Picture(int(address, 16), int(palette, 16), texel.rstrip("48"), int(texel[-1]), width,
                                   height, [tuple(map(int, tile.split("x"))) for tile in tiles.split(",")])
+            if words.startswith("art under "):
+                name, left, top = words.split()[2:]
+                picture.cover, words = (name, int(left), int(top)), "art"
             if words in ("art", "plain"):
                 picture.kind = words
             else:
@@ -249,6 +254,40 @@ def split_lines(cover, count):
     return cuts + [cover.shape[0]]
 
 
+def widen(face, reach, scale):
+    """Grow lettering by whole source texels towards the left, top, right, and bottom."""
+    left, top, right, bottom = (texels * scale for texels in reach)
+    padded = np.pad(face, ((bottom, top), (right, left)))
+    grown = ndimage.maximum_filter(padded, (top + bottom + 1, left + right + 1), mode="constant",
+                                   origin=((top + bottom) // 2 - top, (left + right) // 2 - left))
+    return grown[bottom:bottom + face.shape[0], right:right + face.shape[1]]
+
+
+def draw_shadow(region, cover, face, scale):
+    """Return a clean outline or shadow in premultiplied color, if that is all there is besides the letters."""
+    alpha = region[..., 3] / 255
+    if (alpha * cover).sum() < 0.6 * cover.sum():
+        return None
+    dark = (alpha > 0.4) & (cover < 0.3)
+    if (alpha < 0.12).mean() < 0.01 or dark.sum() < SHADOW_SHARE * cover.sum():
+        return None
+    if np.median(alpha[dark]) < 0.9:
+        return None
+    seen, (height, width) = alpha > 0.4, alpha.shape
+    best = 0.0, None
+    for reach in np.ndindex((SHADOW_REACH,) * 4):
+        grown = widen(face, reach, scale)
+        filled = grown.reshape(height, scale, width, scale).mean(axis=(1, 3)) > 0.5
+        likeness = (filled & seen).sum() / max(1, (filled | seen).sum())
+        if likeness > best[0]:
+            best = likeness, grown
+    if best[0] < SHADOW_LIKENESS:
+        return None
+    colors = region[dark]
+    deepest = colors[colors[:, :3].sum(axis=1) <= np.median(colors[:, :3].sum(axis=1))]
+    return artwork.premultiply(np.median(deepest, axis=0)[None, None]) * best[1][..., None]
+
+
 def reletter(region, enlarged, words, scale):
     """Replace the lettering in one box of an enlarged picture; return the lines that were set."""
     cover, rows, placed = read_lines(region, words)
@@ -262,6 +301,10 @@ def reletter(region, enlarged, words, scale):
         face[span] = lettering.shrink(typesetting.paint(line, size, scale * SUPERSAMPLE), SUPERSAMPLE) / 255
         color[span] = typesetting.gradient(line, size, scale)
         owned |= typesetting.footprint(line, face.shape, top, scale)
+    ink = artwork.premultiply(color)
+    shadow = draw_shadow(region, cover, face, scale)
+    if shadow is not None:
+        return artwork.unpremultiply(ink * face[..., None] + shadow * (1 - face[..., None])), placed
     old = artwork.resize(cover, scale)
     covered = ndimage.binary_dilation(old > FACE_EDGE, iterations=max(1, round(scale * 0.3)))
     covered &= owned
@@ -271,7 +314,6 @@ def reletter(region, enlarged, words, scale):
         filled = surround[nearest[0], nearest[1]]
         soft = np.stack([ndimage.gaussian_filter(filled[..., channel], scale * 0.3) for channel in range(4)], axis=2)
         surround = np.where(covered[..., None], soft, surround)
-    ink = artwork.premultiply(color)
     result = ink * face[..., None] + surround * (1 - face[..., None])
     return artwork.unpremultiply(result), placed
 
@@ -297,6 +339,17 @@ def pieces(memory, picture, enlarged, scale):
         return
     for digest, *box in tile_hashes(memory, picture):
         yield digest, cut(enlarged, scale, *box)
+
+
+def enlarge_under(source, cover, left, top, scale, enlarge):
+    """Enlarge a picture whose covered part must leave no trace outside when the game hides it."""
+    height, width = cover.shape[:2]
+    hidden = source.copy()
+    hidden[top:top + height, left:left + width] = cover
+    result = enlarge(hidden, scale).copy()
+    place = np.s_[top * scale:(top + height) * scale, left * scale:(left + width) * scale]
+    result[place] = enlarge(source, scale)[place]
+    return result
 
 
 def redraw(picture, source, scale, enlarge=artwork.enlarge):

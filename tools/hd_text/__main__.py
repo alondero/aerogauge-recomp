@@ -48,7 +48,13 @@ def draw_picture(memory, picture, scale, enlarge):
         enlarge = artwork.enlarge
     else:
         scale = ART_SCALE
-    drawn, _, problems = pictures.redraw(picture, source, scale, enlarge)
+    if getattr(picture, "cover", None):
+        name, *corner = picture.cover
+        cover = next(other for other in pictures.read_catalogue() if other.name == name)
+        drawn = pictures.enlarge_under(source, pictures.source_pixels(memory, cover), *corner, scale, enlarge)
+        problems = []
+    else:
+        drawn, _, problems = pictures.redraw(picture, source, scale, enlarge)
     entries, names = [], {}
     for digest, part in pictures.pieces(memory, picture, drawn, scale):
         name = names.setdefault(part.tobytes(), f"pictures/{picture.name}_{len(names)}.dds")

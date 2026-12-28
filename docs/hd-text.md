@@ -100,7 +100,8 @@ marks. Each line is one of three kinds:
 - `plain`, for pictures without lettering, which only the full pack replaces.
 
 Race sprites and pictures with a wording are always enlarged by edge tracing,
-because the network leaves traces of the old letters around the new ones.
+because the network leaves traces of the old letters around the new ones. A solid
+outline or drop shadow around such a wording is drawn again to fit the new letters.
 
 ## Courses, craft, and effects
 
