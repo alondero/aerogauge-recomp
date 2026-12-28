@@ -427,6 +427,8 @@ The current CMake file registers these tests:
 | render_workers | Host | No ROM; `AERO_RT64_WORKERS` accepts exactly three decimal counts from 0 to 64 and rejects anything else as a whole |
 | render_health | Host | No ROM or graphics device; synthetic timing for the slow-rendering warning, its likely-stall choice, repeat limit and recovery, and driver version decoding |
 | gyro_steering | Host | Synthetic calibrated motion steering and manual input; no ROM or SDL |
+| texture_pack_download | Host | Release selection, SHA-256, staged download and pending-update install with a fake transport; N64ModernRuntime's JSON header, no ROM or network |
+| http_client | Host | The real HTTP client against `tests/http_client_server.py` on the loopback address: redirects, error replies, refusal and cancellation of stalled requests; Python and, on Linux, libcurl |
 | gyro_sdl_bridge | Host | Real SDL bridge with synthetic events/devices; SDL and frontend headers, no ROM or driver |
 | eeprom_exit_flush | Runtime host | Built N64ModernRuntime |
 | rsp_task_submission | Runtime host | Patched N64ModernRuntime; no ROM or audio device |

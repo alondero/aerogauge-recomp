@@ -36,11 +36,29 @@ foreach(frontend_target recompui recompinput rmlui_core rmlui_debugger)
     endif()
     target_include_directories(${frontend_target} PRIVATE ${SDL2_INCLUDE_DIRS})
 endforeach()
-target_sources(aerogauge_modern PRIVATE src/ui/aero_frontend_settings.cpp)
+target_sources(aerogauge_modern PRIVATE src/ui/aero_frontend_settings.cpp
+    src/ui/aero_texture_pack_ui.cpp)
+target_link_libraries(aerogauge_modern PRIVATE ${CMAKE_DL_LIBS})
+if(WIN32)
+    target_link_libraries(aerogauge_modern PRIVATE winhttp)
+endif()
 target_include_directories(aerogauge_modern PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(aerogauge_modern PRIVATE recompui recompinput)
 
 if(NOT ANDROID)
+add_executable(test_texture_pack_download tests/test_texture_pack_download.cpp
+    src/aero_texture_pack.cpp src/aero_http.cpp)
+target_include_directories(test_texture_pack_download PRIVATE src ${N64MR}/thirdparty)
+target_link_libraries(test_texture_pack_download PRIVATE Threads::Threads ${CMAKE_DL_LIBS} aero_log)
+if(WIN32)
+    target_link_libraries(test_texture_pack_download PRIVATE winhttp)
+endif()
+add_test(NAME texture_pack_download COMMAND test_texture_pack_download
+    ${CMAKE_CURRENT_BINARY_DIR}/texture-pack-download-test)
+add_test(NAME http_client COMMAND ${Python3_EXECUTABLE} -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/http_client_server.py $<TARGET_FILE:test_texture_pack_download>)
+set_tests_properties(texture_pack_download http_client PROPERTIES TIMEOUT 150)
+
 add_executable(test_texture_packs tests/test_texture_packs.cpp src/aero_mods.cpp)
 target_include_directories(test_texture_packs PRIVATE src ${N64MR}/N64Recomp/include)
 target_link_libraries(test_texture_packs PRIVATE librecomp ultramodern aero_log)
@@ -94,11 +112,15 @@ add_test(NAME controller_db_sdl COMMAND test_controller_db_sdl)
 
 add_executable(test_frontend_settings tests/test_frontend_settings.cpp
     tests/test_multiplayer_input.cpp src/ui/aero_frontend_settings.cpp src/aero_config.cpp src/aero_gyro_sdl.cpp
-    src/aero_cheats.cpp src/aero_audio.cpp)
+    src/aero_cheats.cpp src/aero_audio.cpp
+    src/ui/aero_texture_pack_ui.cpp src/aero_texture_pack.cpp src/aero_http.cpp)
 target_include_directories(test_frontend_settings PRIVATE src ${SDL2_INCLUDE_DIRS}
     ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include)
 target_compile_definitions(test_frontend_settings PRIVATE AERO_JAPAN_SUPPORT)
-target_link_libraries(test_frontend_settings PRIVATE recompui recompinput librecomp ultramodern rt64 Threads::Threads aero_log)
+target_link_libraries(test_frontend_settings PRIVATE recompui recompinput librecomp ultramodern rt64 Threads::Threads aero_log ${CMAKE_DL_LIBS})
+if(WIN32)
+    target_link_libraries(test_frontend_settings PRIVATE winhttp)
+endif()
 target_link_options(test_frontend_settings PRIVATE "LINKER:--wrap=SDL_GameControllerGetSerial"
     "LINKER:--wrap=SDL_GameControllerHasSensor")
 add_executable(test_frontend_navigation tests/test_frontend_navigation.cpp)

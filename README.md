@@ -209,6 +209,9 @@ To install a texture pack, set `AERO_LAUNCHER=1`, open **Mods** in the launcher,
 and use **Install Mods** to select its `.rtz` archive. You can also copy the
 archive into your user-data `mods/` folder before launching. Manage texture
 packs in Mods; Graphics has no separate texture-pack path control.
+On Windows and Linux with the USA ROM, **Mods** can also download and update the
+[HD texture packs](docs/modding.md#companion-texture-packs) from this project's
+GitHub releases.
 Mod support is experimental; see [Modding](docs/modding.md) for package
 requirements and limits.
 

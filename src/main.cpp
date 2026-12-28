@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "librecomp/game.hpp"
+#include "librecomp/mods.hpp"
 #include "librecomp/rsp.hpp"
 #include "ultramodern/ultramodern.hpp"
 #include "ultramodern/events.hpp"
@@ -44,6 +45,7 @@
 #include "aero_cli.h"
 #include "aero_config.h"
 #include "aero_mods.h"
+#include "aero_texture_pack.h"
 #include "aero_menu.h"
 #include "aero_input.h"
 #include "aero_gyro_sdl.h"
@@ -1140,8 +1142,12 @@ static int application_main(int argc, char** argv) {
         }
     }
 
+    aero::texture_pack::apply_pending(recomp::mods::get_mods_directory());
+
     AERO_LOG_INFO("probe", "calling recomp::start\n");
     recomp::start(cfg);
+
+    aero::menu::shutdown();
 
     aero::audio::shutdown();
     if (g_port_window != nullptr) {

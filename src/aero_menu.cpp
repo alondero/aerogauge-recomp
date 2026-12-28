@@ -4,6 +4,7 @@
 #include "aero_mods.h"
 #include "aero_region.h"
 #include "ui/aero_frontend_settings.h"
+#include "ui/aero_texture_pack_ui.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
 #include "recompui/program_config.h"
@@ -108,12 +109,18 @@ void update() {
     auto pending = std::move(actions);
     actions.clear();
     for (auto& action : pending) action();
+    tick_texture_packs();
     recompui::apply_screen_keyboard_request(window);
 }
 
 void run_input_update(const std::function<void()>& update) {
     std::lock_guard lock(frontend_mutex);
     update();
+}
+
+void shutdown() {
+    std::lock_guard lock(frontend_mutex);
+    shutdown_texture_packs();
 }
 
 void attach(SDL_Window* value) {
