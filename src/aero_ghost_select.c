@@ -82,7 +82,7 @@ void aero_find_pak_ghosts(uint8_t* rdram, recomp_context* ctx) {
     find_pak_ghosts(rdram);
 }
 
-static void load_staff_ghost(uint8_t* rdram, recomp_context* ctx) {
+static void load_race_staff_ghost(uint8_t* rdram, recomp_context* ctx) {
     const int32_t race = MEM_B(SETUP_GROUP, RACE_SETUP) * COURSES_PER_GROUP + MEM_B(SETUP_COURSE, RACE_SETUP);
     const int32_t number = MEM_B(0, ADD32(STAFF_GHOST_NUMBERS, race));
     if (number == 0) return;
@@ -94,13 +94,18 @@ static void load_staff_ghost(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(0, STAFF_GHOST_FOUND) = 1;
 }
 
-void aero_load_staff_ghost(uint8_t* rdram, recomp_context* ctx) {
+static void load_staff_ghost(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, 0x18);
-    load_staff_ghost(rdram, ctx);
+    load_race_staff_ghost(rdram, ctx);
     ctx->r29 = caller_stack;
 }
 
+void aero_load_staff_ghost(uint8_t* rdram, recomp_context* ctx) {
+    load_staff_ghost(rdram, ctx);
+}
+
 static void find_ghosts(uint8_t* rdram, recomp_context* ctx) {
+    const gpr caller_stack = aero_guest_enter(ctx, 0x18);
     const gpr saved = aero_ghost_entry(SAVED_GHOST);
     load_staff_ghost(rdram, ctx);
     if (MEM_W(ENTRY_TIME, saved) != 0 &&
@@ -108,12 +113,11 @@ static void find_ghosts(uint8_t* rdram, recomp_context* ctx) {
         MEM_B(0, SAVED_GHOST_FOUND) = 1;
     }
     find_pak_ghosts(rdram);
+    ctx->r29 = caller_stack;
 }
 
 void aero_check_ghost_sources(uint8_t* rdram, recomp_context* ctx) {
-    const gpr caller_stack = aero_guest_enter(ctx, 0x18);
     find_ghosts(rdram, ctx);
-    ctx->r29 = caller_stack;
 }
 
 static void layout_ghost_details(uint8_t* rdram) {
