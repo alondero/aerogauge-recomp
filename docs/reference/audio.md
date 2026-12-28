@@ -90,6 +90,23 @@ is unreachable on console, so console-timed sessions are unchanged.
 AERO_AUDIO_BACKLOG_DRAIN=0 keeps the ROM rule for comparison. The addresses
 are in the [ROM reference](rom.md#audio-scheduling).
 
+## A sound player's lost frame event
+
+The sound-effect and music players each keep one frame event going: a player
+queues the next one as it takes the last. It then takes events until one lies
+in the future. The queue holds a fixed number of events and drops the rest.
+When the sound falls far enough behind the game, the queue fills and the frame
+event can be dropped too. `func_8006A3A0` then returns no event with a delay of
+0 for an empty queue, so the player never returns and the game stops.
+
+This was seen with two copies of the Miyoo build under `qemu-arm` on the same
+two cores: every such run stopped near the race, in `func_80066F9C`. The Miyoo
+build now hooks `func_8006A3A0` and gives a player with an empty queue its
+frame event back (`hh_aero_take_event_entry` in miyoo/hh/hh_aero.c). It logs
+"a sound player's queue ran empty". The desktop and Android ports have the same
+loop in src/aero_sound_player.c and src/aero_sequence_player.c, without this
+guard; the stop has not been seen there.
+
 Normal player audio uses SDL on the supported Windows and Linux targets. An
 unavailable host device is a host setup problem; it does not prove that the
 generated audio task is wrong. Use the audio statistics and RMS probes in

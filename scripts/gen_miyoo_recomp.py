@@ -23,8 +23,9 @@ Controller Pak routines src/aero_pak.cpp replaces on desktop, and the
 conversions to 64-bit integers, whose trunc.l the pinned N64Recomp cannot
 translate (miyoo/hh/hh_recomp.c).
 
-HOOKS holds the one patch the retail code needs on any cooperative host: the
-scheduler audio-backlog recovery described in docs/reference/audio.md.
+HOOKS holds the two patches the retail code needs on any cooperative host: the
+scheduler audio-backlog recovery and the sound players' lost frame event, both
+described in docs/reference/audio.md.
 """
 import hashlib
 import sys
@@ -44,6 +45,11 @@ HOOKS = '''
 func = "func_80065240"
 before_vram = 0x80065240
 text = "{ extern void hh_aero_sched_entry(recomp_context *); hh_aero_sched_entry(ctx); }"
+
+[[patches.hook]]
+func = "func_8006A3A0"
+before_vram = 0x8006A3A0
+text = "{ extern void hh_aero_take_event_entry(recomp_context *); hh_aero_take_event_entry(ctx); }"
 '''
 
 

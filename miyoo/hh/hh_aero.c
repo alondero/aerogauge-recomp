@@ -214,6 +214,50 @@ void hh_aero_sched_entry(recomp_context *ctx)
         hh_wr32(sc + SC_DO_AUDIO, 1);
 }
 
+/* ---- the sound players' lost frame event ------------------------------------------------------------------------- */
+/* The entry of the game's alEvtqNextEvent (0x8006A3A0, a0 the queue), hooked by scripts/gen_miyoo_recomp.py. Each player
+ * keeps one frame event going: it queues the next as it takes one, and then takes events until one lies in the future.
+ * A full queue drops what is queued, that event too, and an empty one answers "now" for ever: the audio thread never
+ * comes back and the game stops. Events pile up when the sound falls behind the game (docs/reference/audio.md). So a
+ * player that finds its queue empty gets its frame event back. */
+#define EVQ_FREE 0x0u
+#define EVQ_PENDING 0x8u
+#define EV_NEXT 0x0u
+#define EV_PREV 0x4u
+#define EV_DELTA 0x8u
+#define EV_TYPE 0xCu
+#define PLAYER_HANDLER 0x8u
+static const struct { uint32_t handler, queue, frame_time; uint16_t frame_event; } kPlayers[] = {
+    { 0x80066F9Cu, 0x14u, 0x48u, 5 }, /* the sound effects' */
+    { 0x8006983Cu, 0x48u, 0x5Cu, 9 }, /* the music's */
+};
+void hh_aero_take_event_entry(recomp_context *ctx)
+{
+    static unsigned lost SAVESTATE_EXCLUDE;
+    const uint32_t q = (uint32_t)ctx->r4;
+    unsigned i;
+    if (!in_ram(q, 0x10) || (q & 3) != 0 || hh_rd32(q + EVQ_PENDING) != 0)
+        return;
+    for (i = 0; i < sizeof(kPlayers) / sizeof(kPlayers[0]); i++) {
+        const uint32_t player = q - kPlayers[i].queue, ev = hh_rd32(q + EVQ_FREE);
+        uint32_t next;
+        if (!in_ram(player, 0x60) || hh_rd32(player + PLAYER_HANDLER) != kPlayers[i].handler || ev == 0)
+            continue;
+        next = hh_rd32(ev + EV_NEXT);
+        hh_wr32(q + EVQ_FREE, next);
+        if (next != 0)
+            hh_wr32(next + EV_PREV, q + EVQ_FREE);
+        hh_wr32(ev + EV_NEXT, 0);
+        hh_wr32(ev + EV_PREV, q + EVQ_PENDING);
+        hh_wr32(ev + EV_DELTA, hh_rd32(player + kPlayers[i].frame_time));
+        hh_wr32(ev + EV_TYPE, (uint32_t)kPlayers[i].frame_event << 16);
+        hh_wr32(q + EVQ_PENDING, ev);
+        if ((lost++ & lost) == 0) /* the 1st, 2nd, 4th ... */
+            fprintf(stderr, "[audio] vi %u: a sound player's queue ran empty, restarted (%u so far)\n", hh_vicount, lost);
+        return;
+    }
+}
+
 /* ---- each retrace ------------------------------------------------------------------------------------------------ */
 void hh_aero_vi_retrace(void)
 {

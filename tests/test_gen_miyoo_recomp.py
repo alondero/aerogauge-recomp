@@ -66,12 +66,15 @@ class GeneratedInputTests(unittest.TestCase):
         self.assertEqual(self.config["stubs"], self.patches["stubs"])
         self.assertFalse(set(self.stubs) & set(self.ignored))
 
-    def test_the_audio_backlog_hook_is_the_only_patch(self):
+    def test_the_audio_hooks_are_the_only_patches(self):
         self.assertEqual(set(self.config), {"stubs", "ignored", "hook"})
-        hook, = self.config["hook"]
-        self.assertEqual((hook["func"], hook["before_vram"]), ("func_80065240", 0x80065240))
-        self.assertIn("hh_aero_sched_entry", hook["text"])
-        self.assertIn(hook["func"], self.names)
+        hooks = {hook["func"]: hook for hook in self.config["hook"]}
+        self.assertEqual(set(hooks), {"func_80065240", "func_8006A3A0"})
+        for name, hook in hooks.items():
+            self.assertEqual(f"func_{hook['before_vram']:08X}", name)
+            self.assertIn(name, self.names)
+        self.assertIn("hh_aero_sched_entry", hooks["func_80065240"]["text"])
+        self.assertIn("hh_aero_take_event_entry", hooks["func_8006A3A0"]["text"])
 
     def test_function_table_is_sorted_and_complete(self):
         addresses = [int(a, 16) for a in re.findall(r"\{ 0x([0-9A-F]{8})u, ", self.files["aero_functable.c"])]
