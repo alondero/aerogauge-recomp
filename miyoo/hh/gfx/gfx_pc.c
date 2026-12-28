@@ -5446,6 +5446,7 @@ static int gfx_hold_on(void) {
     if (on < 0) { const char *e = getenv("AERO_PANEL"); on = !(e && e[0] == '0'); }
     return on;
 }
+unsigned gfx_held_unasked SAVESTATE_EXCLUDE; /* held pictures shown because the next frame began first (the SHOWN line) */
 static void gfx_present_held(void) {
     if (!gfx_held || gfx_in_frame || gfx_wapi == NULL) return;
     gfx_held = 0;
@@ -6160,6 +6161,7 @@ void gfx_savestate_fixup(void) {
 
 void gfx_start_frame(void) {
 #if defined(HH_XRAM)
+    if (gfx_held) gfx_held_unasked++;
     gfx_present_held(); /* no retrace brought the last picture, and this frame draws over it */
 #endif
 #ifdef PORT_RAWCC

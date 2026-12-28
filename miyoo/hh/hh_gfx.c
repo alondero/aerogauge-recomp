@@ -388,12 +388,14 @@ static void hh_perf_frame(uint32_t render_us)
 #endif
 #if defined(MIYOO)
         { /* how many refreshes of the panel the pictures stayed up (gfx/hh_even.h) */
-            extern unsigned hh_shown[4], hh_paced[2];
+            extern unsigned hh_shown[4], hh_paced[2], hh_late_us, gfx_held_unasked;
             if (hh_shown[0] + hh_shown[1] + hh_shown[2] + hh_shown[3])
-                port_log_always("SHOWN refreshes 1: %u, 2: %u, 3: %u, more: %u | paced %u, at once %u\n",
-                                hh_shown[0], hh_shown[1], hh_shown[2], hh_shown[3], hh_paced[1], hh_paced[0]);
+                port_log_always("SHOWN refreshes 1: %u, 2: %u, 3: %u, more: %u | paced %u, at once %u (next frame first %u, latest %.1f ms)\n",
+                                hh_shown[0], hh_shown[1], hh_shown[2], hh_shown[3], hh_paced[1], hh_paced[0],
+                                gfx_held_unasked, hh_late_us / 1000.0f);
             memset(hh_shown, 0, sizeof hh_shown);
             memset(hh_paced, 0, sizeof hh_paced);
+            hh_late_us = gfx_held_unasked = 0;
         }
 #endif
         sPerfYields = hh_rsp_yields;

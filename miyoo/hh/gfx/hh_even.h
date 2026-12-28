@@ -17,6 +17,7 @@
  * <GAME>_PANEL=0: every picture as soon as it is ready. HH_EVEN 0 (GoldenEye): only the count of how long each
  * stayed up, for the log's SHOWN line (hh_gfx.c); it runs either way. */
 unsigned hh_paced[2] SAVESTATE_EXCLUDE; /* the game thread: pictures handed over at once, and with a refresh to wait for */
+unsigned hh_late_us SAVESTATE_EXCLUDE;  /* the longest after its retrace that one of the first kind came */
 unsigned hh_shown[4] SAVESTATE_EXCLUDE; /* pictures up for 1, 2, 3, more refreshes */
 static uint64_t sPresSlot SAVESTATE_EXCLUDE; /* the host time (ns) the picture handed over is due on the panel; 0 = at once */
 extern unsigned long long hh_host_ns(void);
@@ -74,7 +75,9 @@ static uint64_t even_slot(void) {
     uint64_t at = next; /* the retrace just passed */
     while (at > now) at -= r;
     while (now - at >= r) at += r;
-    return now - at < 4000000u ? at + 14000000u - r / 2 : 0; /* (panel_follow puts the refresh half a one after the slot) */
+    if (now - at < 4000000u) return at + 14000000u - r / 2; /* (panel_follow puts the refresh half a one after the slot) */
+    if ((now - at) / 1000u > hh_late_us) hh_late_us = (unsigned)((now - at) / 1000u);
+    return 0;
 }
 #endif
 
