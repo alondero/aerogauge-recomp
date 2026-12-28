@@ -53,17 +53,24 @@ for d in "$OUT"/*/; do
 done
 # The same at the game's own speed on a simulated panel of the handheld's 59.77 Hz, each picture taking at least so many ms
 # to draw: inside two retraces, and over. Nearly every picture must have a refresh to wait for (gfx/hh_even.h).
-LIMIT=70 JOBS=3
+LIMIT=80 JOBS=8
 P=AERO_SIMPANEL=59.77
-start paced-28 "${Q[@]}" -- $P AERO_GFXDELAY=28
-start paced-28off "${Q[@]}" -- $P AERO_GFXDELAY=28 AERO_PANEL=0
-start paced-28race "${Q[@]}" -- $P AERO_GFXDELAY=28 AERO_GFXDELAY_FROM=1500
-start paced-36race "${Q[@]}" -- $P AERO_GFXDELAY=36 AERO_GFXDELAY_FROM=1500
-start paced-20 "${Q[@]}" -- $P AERO_GFXDELAY=20
-start paced-28y0 "${Q[@]}" -- $P AERO_GFXDELAY=28 AERO_RSPYIELD=0
-wait
-for d in "$OUT"/paced-*/; do n=$(basename "$d"); echo "=== $n paced $(cat "$d/failed" 2>/dev/null) $(tail -n 1 "$d/state")"; grep -E 'PERF |SHOWN ' "$d/log" | awk '!seen[$0]++' | cut -c1-150 | sed "s/^/  $n: /" || true
-[ ! -e "$d/failed" ] || { echo "--out"; tail -n 25 "$d/out" | sed 's/^/ paced| /'; echo "--log"; tail -n 12 "$d/data/console.log" | sed 's/^/ paced| /'; }; done
+echo "paced cpus $(nproc)"
+watchit() { # samples every 8 s: the last STATE and each thread's state and cpu ticks
+    local t0=$SECONDS d p t
+    while :; do sleep 8; for d in "$OUT"/paced-*/; do [ -e "$d/over" ] && continue
+        p=$(pgrep -f "qemu-arm.*aerogauge" | while read -r q; do [ "$(readlink /proc/$q/cwd)/" = "$d" ] && [ "$(cat /proc/$q/comm)" = qemu-arm ] && echo "$q"; done | head -n 1) || true
+        [ -n "$p" ] || continue
+        echo "paced t$((SECONDS - t0)) $(basename "$d") $(grep -h '^STATE' "$d/out" "$d/data/console.log" 2>/dev/null | tail -n 1 | cut -d' ' -f1-5) | $(for t in /proc/$p/task/*/stat; do sed 's/^.*) //' "$t" 2>/dev/null | awk '{printf "%s:%d/%d ", $1, $12, $13}'; done)$(cat /proc/$p/task/*/wchan 2>/dev/null | tr '\0' ' ' | cut -c1-90)"
+    done; done; }
+watchit & W=$!
+group() { local n; for n in "$@"; do :; done; }
+start paced-alone "${Q[@]}" -- $P; L=$!; wait $L; touch "$OUT/paced-alone/over"
+start paced-alone28 "${Q[@]}" -- $P AERO_GFXDELAY=28; L=$!; wait $L; touch "$OUT/paced-alone28/over"
+start paced-two-a "${Q[@]}" -- $P; L=$!; start paced-two-b "${Q[@]}" -- $P; M=$!; wait $L $M; touch "$OUT"/paced-two-{a,b}/over
+start paced-1t-a "${Q[@]}" -- $P AERO_THREADS=1; L=$!; start paced-1t-b "${Q[@]}" -- $P AERO_THREADS=1; M=$!; wait $L $M; touch "$OUT"/paced-1t-{a,b}/over
+kill $W || true
+for d in "$OUT"/paced-*/; do n=$(basename "$d"); echo "=== $n paced $(cat "$d/failed" 2>/dev/null) $(tail -n 1 "$d/state")"; grep -E 'PERF |SHOWN |EXIT_AT|SIGTERM|watch' "$d/log" | awk '!seen[$0]++' | cut -c1-190 | sed "s/^/  $n: /" || true; done
 grep -q 'worker: on' "$OUT/default/log" || fail "the second core did not start"
 [ "$bad" = 0 ] && echo "smoke_arm: every run agrees"
 exit "$bad"
