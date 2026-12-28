@@ -17,7 +17,7 @@ OUT=${SMOKE_OUT:-$(mktemp -d)}
 
 run() { # <name> <program...> -- <NAME=value...>
     local name=$1 d="$OUT/$1" cmd=() pace=(AERO_NOPACE=1); shift
-    [ "$name" != paced ] || pace=()
+    [[ "$name" != paced-* ]] || pace=()
     while [ "$1" != -- ]; do cmd+=("$1"); shift; done; shift
     mkdir -p "$d/data" "$d/save"
     (cd "$d" && env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy AERO_ROM="$TREE/rom.z64" AERO_DATA="$d/data" \
@@ -51,12 +51,17 @@ for d in "$OUT"/*/; do
     cmp -s "$OUT/one-thread/state" "$d/state" || { fail "$n differs from one-thread"; diff "$OUT/one-thread/state" "$d/state" | head -n 6 || true; }
     echo "  $n: $s samples, $p different pictures"
 done
-# The same game at its own speed on a simulated panel of the handheld's 59.77 Hz: do the pictures get a refresh to wait for?
-# (how many is this machine's speed as much as the build's, so only none at all fails)
-run paced "${Q[@]}" -- AERO_SIMPANEL=59.77
-[ ! -e "$OUT/paced/failed" ] || { fail "paced: $(cat "$OUT/paced/failed")"; tail -n 15 "$OUT/paced/log"; }
-grep -E 'panel: |PERF |SHOWN ' "$OUT/paced/log" | awk '!seen[$0]++' | cut -c1-240 | sed 's/^/  paced: /' || true
-grep -qE 'paced [1-9][0-9]*,' "$OUT/paced/log" || fail "paced: no picture waited for its refresh"
+# The same at the game's own speed on a simulated panel of the handheld's 59.77 Hz, each picture taking at least so many ms
+# to draw: inside two retraces, and over. Nearly every picture must have a refresh to wait for (gfx/hh_even.h).
+for ms in 28 36; do start "paced-$ms" "${Q[@]}" -- AERO_SIMPANEL=59.77 AERO_GFXDELAY=$ms; done
+wait
+for ms in 28 36; do
+    n=paced-$ms; d="$OUT/$n"
+    [ ! -e "$d/failed" ] || { fail "$n: $(cat "$d/failed")"; tail -n 15 "$d/log"; }
+    grep -E 'panel: |PERF |SHOWN ' "$d/log" | awk '!seen[$0]++' | cut -c1-240 | sed "s/^/  $n: /" || true
+    grep SHOWN "$d/log" | sort -u | awk -F'at once ' '{ t += 300; o += $2 } END { exit !(t && o * 10 < t) }' ||
+        fail "$n: pictures without a refresh to wait for"
+done
 grep -q 'worker: on' "$OUT/default/log" || fail "the second core did not start"
 [ "$bad" = 0 ] && echo "smoke_arm: every run agrees"
 exit "$bad"
