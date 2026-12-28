@@ -59,7 +59,7 @@ for n in a b; do start paced-$n "${Q[@]}" -- $P AERO_WATCHDOG=60; done; wait
 for n in c d; do start paced-$n "${Q[@]}" -- $P AERO_WATCHDOG=60 AERO_RSPYIELD=0; done; wait
 A2L=$(ls "${MIYOO_TOOLCHAIN:-/opt/miyoomini-toolchain}"/usr/bin/arm-linux-gnueabihf-addr2line)
 for d in "$OUT"/paced-*/; do n=$(basename "$d"); echo "=== $n paced $(cat "$d/failed" 2>/dev/null) $(tail -n 1 "$d/state")"
-    grep -hE 'CRASH: signal|crash:|  thread ' "$d/log" | awk '!seen[$0]++' | head -n 20 | cut -c1-200 | sed "s/^/  $n paced: /" || true
+    grep -hE 'CRASH: signal|crash:|  thread |\[audio\]|EXIT_AT|SHOWN' "$d/log" | awk '!seen[$0]++' | head -n 60 | cut -c1-200 | sed "s/^/  $n paced: /" || true
     { grep -hoE 'pc [0-9a-f]+ lr [0-9a-f]+' "$d/log" | awk '{print $2; print $4}'; grep -hoE 'code \[[0-9a-f]+' "$d/log" | cut -c7-; } | awk '!seen[$0]++' | head -n 40 > "$d/pcs" || true
     [ ! -s "$d/pcs" ] || "$A2L" -f -i -p -s -a -e "$ARM" $(sed 's/^/0x/' "$d/pcs") | sed "s/^/  $n paced@ /" || true
 done
