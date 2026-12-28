@@ -8,7 +8,6 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
-#include <stop_token>
 #include <string>
 #include <string_view>
 
@@ -29,9 +28,11 @@ struct Release {
     std::string sha256;
 };
 
+using Stop = std::function<bool()>;
+
 std::optional<Release> newest_release(std::string_view json, std::string_view file_name);
 
-std::string file_sha256(const std::filesystem::path& path, std::stop_token stop = {});
+std::string file_sha256(const std::filesystem::path& path, const Stop& stop = {});
 
 enum class Outcome { Failed, Cancelled, UpToDate, Downloaded };
 struct Result {
@@ -43,7 +44,7 @@ using Progress = std::function<void(std::uint64_t received, std::uint64_t total)
 
 Result fetch(std::string_view file_name, const std::filesystem::path& installed,
              const std::filesystem::path& staging,
-             const std::string& user_agent, const Transport& transport, std::stop_token stop,
+             const std::string& user_agent, const Transport& transport, const Stop& stop,
              const Progress& progress);
 
 bool replace_file(const std::filesystem::path& source, const std::filesystem::path& destination,

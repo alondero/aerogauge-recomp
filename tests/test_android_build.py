@@ -153,5 +153,13 @@ class AssetLayoutTests(unittest.TestCase):
                 android.stage_package_assets(root / "invalid", native, root, {})
 
 
+class AndroidPortabilityTests(unittest.TestCase):
+    def test_texture_pack_download_avoids_std_stop_token(self):
+        for path in ("src/aero_texture_pack.h", "src/aero_texture_pack.cpp"):
+            with self.subTest(path=path):
+                text = (ROOT / path).read_text(encoding="utf-8")
+                self.assertNotIn("stop_token", text)
+
+
 if __name__ == "__main__":
     unittest.main()

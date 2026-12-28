@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <stop_token>
 
 namespace fs = std::filesystem;
 using namespace aero::texture_pack;
@@ -102,7 +103,8 @@ void test_fetch(const fs::path& directory) {
     };
     std::uint64_t last = 0;
     const auto run = [&] {
-        return fetch(file_name, installed, staging, "test", transport, stop.get_token(),
+        return fetch(file_name, installed, staging, "test", transport,
+                     [&stop] { return stop.stop_requested(); },
                      [&](std::uint64_t count, std::uint64_t) { last = count; });
     };
 

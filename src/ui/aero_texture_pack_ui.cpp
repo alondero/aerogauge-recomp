@@ -94,7 +94,8 @@ void press(const Entry& entry) {
     job = &entry;
     worker = std::jthread([name = entry.pack.file_name, installed = target_path(entry),
                            staging = staging_path(entry)](std::stop_token stop) {
-        result = texture_pack::fetch(name, installed, staging, user_agent, http::perform, stop,
+        result = texture_pack::fetch(name, installed, staging, user_agent, http::perform,
+            [stop] { return stop.stop_requested(); },
             [](std::uint64_t count, std::uint64_t size) {
                 total.store(size, std::memory_order_relaxed);
                 received.store(count, std::memory_order_relaxed);
