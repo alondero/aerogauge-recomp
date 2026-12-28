@@ -78,7 +78,6 @@ static void approach_course_direction(uint8_t* rdram, recomp_context* ctx, gpr c
     }
 }
 
-// The course light may lie inside the car, so each channel is read after the previous one is written.
 static void approach_course_color(uint8_t* rdram, recomp_context* ctx, gpr car, int32_t part, float brightness) {
     for (int32_t i = 0; i < 3; ++i) {
         const uint8_t channel = MEM_BU(part + i, MEM_W(0, COURSE_LIGHT));
