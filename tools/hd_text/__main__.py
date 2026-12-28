@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import baked, lettering, pack, pictures, rom_fonts, scenery, upscaler
+from . import artwork, baked, lettering, pack, pictures, rom_fonts, scenery, upscaler
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ROM = ROOT / "AeroGauge (USA).z64"
@@ -44,7 +44,10 @@ def draw_font(font, glyphs, scale):
 
 def draw_picture(memory, picture, scale, enlarge):
     source = pictures.source_pixels(memory, picture)
-    scale = scale if picture.kind == "type" else ART_SCALE
+    if picture.kind == "type" or isinstance(picture, pictures.Sprite):
+        enlarge = artwork.enlarge
+    else:
+        scale = ART_SCALE
     drawn, _, problems = pictures.redraw(picture, source, scale, enlarge)
     entries, names = [], {}
     for digest, part in pictures.pieces(memory, picture, drawn, scale):
@@ -55,6 +58,8 @@ def draw_picture(memory, picture, scale, enlarge):
 
 def draw_texture(texture, enlarge):
     drawn = enlarge(texture.pixels, ART_SCALE, texture.wrap)
+    if texture.is_sky:
+        drawn = upscaler.soften(drawn, texture.pixels, ART_SCALE)
     paint = "" if texture.paint is None else f"_{texture.paint}"
     path = f"textures/{texture.group}/{texture.address & 0xFFFFFF:06x}{paint}_{min(texture.hashes):016x}.dds"
     return [(1.0, digest, (path, "half", drawn)) for digest in texture.hashes], (texture.pixels, drawn), []

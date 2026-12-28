@@ -296,6 +296,12 @@ class HdTextTests(unittest.TestCase):
         np.testing.assert_allclose(result[2:30, 24:, :3].mean(axis=(0, 1)), (200, 40, 10), atol=6)
         self.assertEqual(result[..., 3].min(), 255)
 
+    def test_sky_keeps_its_haze_and_its_edges(self):
+        source = np.full((16, 16, 4), 120, np.uint8)
+        detail = np.full((64, 64, 4), 220, np.uint8)
+        result = upscaler.soften(detail, source, 4)
+        self.assertEqual((result[0, 0, 0], result[32, 32, 0]), (120, 155))
+
     def test_missing_model_is_an_error(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(upscaler.ModelError):
             upscaler.find_model(folder)

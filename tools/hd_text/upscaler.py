@@ -14,6 +14,7 @@ MODEL = "realesrgan-x4plus"
 MODEL_SCALE = 4
 MARGIN = 10
 SOFT_STEP = 40
+HAZE_DETAIL = 0.35
 
 
 class ModelError(ValueError):
@@ -91,6 +92,17 @@ def smooth(pixels, scale, wrap):
     edge = MARGIN * scale
     plane = artwork.resize(ndimage.gaussian_filter(plane, 0.6), scale)[edge:-edge, edge:-edge]
     return np.repeat(np.clip(np.round(plane), 0, 255).astype(np.uint8)[..., None], 4, axis=2)
+
+
+def soften(detail, pixels, scale):
+    """Keep clouds and distant land hazy, and let neighboring sky tiles meet without a seam."""
+    values = pad(pixels.astype(np.float32), MARGIN, (False, False))
+    edge = MARGIN * scale
+    planes = [artwork.resize(values[..., index], scale)[edge:-edge, edge:-edge] for index in range(4)]
+    plain = np.clip(np.stack(planes, axis=2), 0, 255)
+    reach = [np.minimum(np.arange(size), np.arange(size)[::-1]) / (2 * scale) for size in plain.shape[:2]]
+    share = HAZE_DETAIL * np.clip(np.minimum(reach[0][:, None], reach[1][None]), 0, 1)[..., None]
+    return np.round(plain + (detail - plain) * share).astype(np.uint8)
 
 
 def match_color(detail, source, scale, wrap):

@@ -27,10 +27,11 @@ EFFECT_SHEETS = (
 SCROLLING_TILES = (
     (0x8009F268, 0x8009FA70, rdp.SIZE_4, 32, 64, 64), (0x80370E10, 0x80377D18, rdp.SIZE_8, 32, 64, 32),
 )
+SKY_START = 0x803A0000
 CONTROLLER_LABELS = range(0x01017000, 0x0101F000)
 SIGNS = {
     "course_183b90": (0x8035C4B8, 0x8036C5C8, 0x8036D5D8, 0x8036DDE0, 0x8036E5E8, 0x8036EDF0, 0x8036F5F8),
-    "course_2b3f70": (0x80368E20,),
+    "course_2b3f70": (0x80361398, 0x80368E20),
     "course_329af0": (
         0x8035D9B0, 0x8035E1B8, 0x8035F1C8, 0x8036A930, 0x8036B138, 0x8036FFC0, 0x803719D8, 0x80373600, 0x80373E08,
         0x80374C20, 0x80374EA8, 0x803756B0, 0x80375EB8, 0x80377ED8, 0x8037A308, 0x8037D0E8, 0x8037D8F0, 0x8037E900,
@@ -38,7 +39,7 @@ SIGNS = {
         0x8038EFE0, 0x8038F7E8, 0x8038FFF0, 0x803907F8, 0x80391000, 0x80391808, 0x80392010, 0x803927F8),
     "course_20a520": (
         0x8035F588, 0x803609A8, 0x803625C8, 0x803651F8, 0x80366208, 0x80367218, 0x80375220, 0x803835C0, 0x803853E8,
-        0x803863F8, 0x80386E08, 0x80387610, 0x80387818),
+        0x803863F8, 0x80386900, 0x80386E08, 0x80387610, 0x80387818),
 }
 
 
@@ -56,6 +57,11 @@ class Texture:
         """Every craft carries lettering somewhere, so its paint is kept together."""
         return (self.group.startswith("craft_") or self.address in CONTROLLER_LABELS
                 or self.address in SIGNS.get(self.group, ()))
+
+    @property
+    def is_sky(self):
+        """Course data ends with the sky and distant land."""
+        return self.address >= SKY_START
 
 
 @dataclass

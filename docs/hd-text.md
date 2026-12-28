@@ -99,11 +99,15 @@ marks. Each line is one of three kinds:
 - `art`, for logos and hand-drawn lettering, which is enlarged as drawn;
 - `plain`, for pictures without lettering, which only the full pack replaces.
 
+Race sprites and pictures with a wording are always enlarged by edge tracing,
+because the network leaves traces of the old letters around the new ones.
+
 ## Courses, craft, and effects
 
 `tools/hd_text/scenery.py` replays the texture commands in the course, craft, and
 shared model display lists, so it finds textures without playing the game.
-`SIGNS` there names the course textures that carry lettering.
+`SIGNS` there names the course textures that carry lettering. Skies are mostly
+smoothed, because the network draws hard edges into clouds.
 
 Some craft textures are declared larger than their image. Their hash then also
 covers whatever the previous texture left in texture memory. The pack lists the

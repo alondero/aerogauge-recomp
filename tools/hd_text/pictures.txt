@@ -449,9 +449,9 @@ sprite 80082a44 MPH {20,21,41,31}|MAX {1,43,20,52}
 sprite 80082a50 MPH {1,2,23,13}
 sprite 80082a5c POSITION {1,1,49,10}
 sprite 80082a68 art
-sprite 80082a74 TOTAL.TIME {7,0,59,7}{on #525252}
-sprite 80082a80 LAPTIME {15,0,53,7}{on #525252}
-sprite 80082a8c GLPS {13,21,42,29}
+sprite 80082a74 TOTAL.TIME {7,0,59,7}{on #525252}{#f0f0f0}{weight 1.2}
+sprite 80082a80 LAPTIME {15,0,53,7}{on #525252}{#f0f0f0}{weight 1.2}
+sprite 80082a8c art
 sprite 80082aa4 plain
 sprite 80082ab0 TEMP {1,1,24,12}
 sprite 80082ae0 plain
@@ -467,4 +467,4 @@ sprite 80082c68 plain
 sprite 80082c74 plain
 sprite 80082c98 plain
 sprite 80082ca4 plain
-sprite 8008ea60+8008ea6c AeroGauge (TM) {0,0,112,13}{weight 1.3}|(C) 1997 ASCII Entertainment {0,13,224,26}{weight 1.3}|(C) 1997 ASCII {0,26,112,39}{weight 1.3}|(C) 1997 LOCOMOTIVE {0,39,156,52}{weight 1.3}|LICENSED BY NINTENDO {0,53,162,64}{weight 1.3}
+sprite 8008ea60+8008ea6c art
