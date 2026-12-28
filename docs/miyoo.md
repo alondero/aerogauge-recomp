@@ -66,18 +66,19 @@ A save state does not roll either save file back. Rumble is not available.
 
 | Part | Desktop | Miyoo |
 | --- | --- | --- |
-| Recompiler inputs | `aerogauge.us.toml` with native replacements | `scripts/gen_miyoo_recomp.py`: the same function map and stubs, one hook |
+| Recompiler inputs | `aerogauge.us.toml` with native replacements | `scripts/gen_miyoo_recomp.py`: the same function map and stubs, two hooks |
 | Runtime | N64ModernRuntime | `miyoo/hh`, vendored from miyoo64 |
 | Renderer | RT64 on a GPU | Software renderer in `miyoo/hh/gfx` |
 | Audio microcode | Generated `src/aspMain.cpp` | C version of the same microcode in `miyoo/hh/audio` |
 | Functions replaced by port code | Yes | ROM bodies recompiled, except the Controller Pak access routines and four number conversions |
 
-The one hook is the scheduler audio-backlog recovery described in the
+The hooks are the scheduler audio-backlog recovery and the sound players' lost
+frame event, both described in the
 [audio reference](reference/audio.md#scheduler-audio-backlog). Threads here
 are cooperative too, so late retraces can arrive in a burst.
 
 `miyoo/hh/hh_aero.c` holds the game-specific parts: the Controller Pak image,
-its three access routines, and that hook. `miyoo/hh/hh_recomp.c` connects the
+its three access routines, and those hooks. `miyoo/hh/hh_recomp.c` connects the
 recompiled code's libultra calls to the runtime. The reported audio length is
 capped at one retrace, for the reason given under
 [host queue backpressure](reference/audio.md#host-queue-backpressure).
@@ -153,7 +154,9 @@ miyoo/tools/smoke_arm.sh <build dir>
 
 It needs both builds. It plays from boot into a race with the fast rows, without
 them, and without the second drawing thread. It fails unless every run, and the
-PC build, print the same hashes of N64 memory and of the picture.
+PC build, print the same hashes of N64 memory and of the picture. Then it plays the
+same script at the game's own speed on a simulated screen, with drawing made to take
+at least 28 and then 36 ms, and fails if pictures have no refresh to wait for.
 
 The `build-miyoo` job in the release workflow runs the host tests, the ROM
 build, a short PC run, the packaging gates and `smoke_arm.sh`. It removes the ROM

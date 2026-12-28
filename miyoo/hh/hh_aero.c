@@ -231,13 +231,6 @@ static const struct { uint32_t handler, queue, frame_time; uint16_t frame_event;
     { 0x80066F9Cu, 0x14u, 0x48u, 5 }, /* the sound effects' */
     { 0x8006983Cu, 0x48u, 0x5Cu, 9 }, /* the music's */
 };
-static unsigned sPostDrops;
-void hh_aero_post_event_entry(recomp_context *ctx)
-{
-    const uint32_t q = (uint32_t)ctx->r4;
-    if (hh_rd32(q + EVQ_FREE) == 0 && (sPostDrops++ & sPostDrops) == 0)
-        fprintf(stderr, "[audio] vi %u: event for queue %08X dropped, %u so far\n", hh_vicount, (unsigned)q, sPostDrops);
-}
 void hh_aero_take_event_entry(recomp_context *ctx)
 {
     static unsigned lost SAVESTATE_EXCLUDE;

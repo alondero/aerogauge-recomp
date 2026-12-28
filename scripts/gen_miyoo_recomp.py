@@ -50,11 +50,6 @@ text = "{ extern void hh_aero_sched_entry(recomp_context *); hh_aero_sched_entry
 func = "func_8006A3A0"
 before_vram = 0x8006A3A0
 text = "{ extern void hh_aero_take_event_entry(recomp_context *); hh_aero_take_event_entry(ctx); }"
-
-[[patches.hook]]
-func = "func_8006A27C"
-before_vram = 0x8006A27C
-text = "{ extern void hh_aero_post_event_entry(recomp_context *); hh_aero_post_event_entry(ctx); }"
 '''
 
 

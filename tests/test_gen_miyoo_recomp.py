@@ -69,7 +69,7 @@ class GeneratedInputTests(unittest.TestCase):
     def test_the_audio_hooks_are_the_only_patches(self):
         self.assertEqual(set(self.config), {"stubs", "ignored", "hook"})
         hooks = {hook["func"]: hook for hook in self.config["hook"]}
-        self.assertEqual(set(hooks), {"func_80065240", "func_8006A3A0", "func_8006A27C"})
+        self.assertEqual(set(hooks), {"func_80065240", "func_8006A3A0"})
         for name, hook in hooks.items():
             self.assertEqual(f"func_{hook['before_vram']:08X}", name)
             self.assertIn(name, self.names)

@@ -52,16 +52,15 @@ for d in "$OUT"/*/; do
     echo "  $n: $s samples, $p different pictures"
 done
 # The same at the game's own speed on a simulated panel of the handheld's 59.77 Hz, each picture taking at least so many ms
-# to draw: inside two retraces, and over. Nearly every picture must have a refresh to wait for (gfx/hh_even.h).
-LIMIT=75 JOBS=8
-P=AERO_SIMPANEL=59.77
-for n in a b; do start paced-$n "${Q[@]}" -- $P AERO_WATCHDOG=60; done; wait
-for n in c d; do start paced-$n "${Q[@]}" -- $P AERO_WATCHDOG=60 AERO_RSPYIELD=0; done; wait
-A2L=$(ls "${MIYOO_TOOLCHAIN:-/opt/miyoomini-toolchain}"/usr/bin/arm-linux-gnueabihf-addr2line)
-for d in "$OUT"/paced-*/; do n=$(basename "$d"); echo "=== $n paced $(cat "$d/failed" 2>/dev/null) $(tail -n 1 "$d/state")"
-    grep -hE 'CRASH: signal|crash:|  thread |\[audio\]|EXIT_AT|SHOWN' "$d/log" | awk '!seen[$0]++' | head -n 60 | cut -c1-200 | sed "s/^/  $n paced: /" || true
-    { grep -hoE 'pc [0-9a-f]+ lr [0-9a-f]+' "$d/log" | awk '{print $2; print $4}'; grep -hoE 'code \[[0-9a-f]+' "$d/log" | cut -c7-; } | awk '!seen[$0]++' | head -n 40 > "$d/pcs" || true
-    [ ! -s "$d/pcs" ] || "$A2L" -f -i -p -s -a -e "$ARM" $(sed 's/^/0x/' "$d/pcs") | sed "s/^/  $n paced@ /" || true
+# to draw: inside two retraces, and over. Nearly every picture must have a refresh to wait for (gfx/hh_even.h). One at a
+# time: every copy keeps its two threads on cores 0 and 1.
+for ms in 28 36; do LIMIT=150 run "paced-$ms" "${Q[@]}" -- AERO_SIMPANEL=59.77 AERO_GFXDELAY=$ms; done
+for ms in 28 36; do
+    n=paced-$ms; d="$OUT/$n"
+    [ ! -e "$d/failed" ] || { fail "$n: $(cat "$d/failed")"; tail -n 15 "$d/log"; }
+    grep -E 'panel: |PERF |SHOWN ' "$d/log" | awk '!seen[$0]++' | cut -c1-240 | sed "s/^/  $n: /" || true
+    grep SHOWN "$d/log" | sort -u | awk -F'at once ' '{ t += 300; o += $2 } END { exit !(t && o * 10 < t) }' ||
+        fail "$n: pictures without a refresh to wait for"
 done
 grep -q 'worker: on' "$OUT/default/log" || fail "the second core did not start"
 [ "$bad" = 0 ] && echo "smoke_arm: every run agrees"
