@@ -154,10 +154,11 @@ static void shade_found_sources(uint8_t* rdram, recomp_context* ctx, gpr holder,
 }
 
 void aero_shade_unselected_ghosts(uint8_t* rdram, recomp_context* ctx) {
+    enum { FRAME = 0x20 };
     static const AeroRect k_no_ghost_option = {29, 61, 181, 74};
     static const AeroRect k_use_ghost_option = {29, 76, 181, 89};
     const uint8_t choice = MEM_BU(0, GHOST_CHOICE);
-    const AeroListFrame frame = aero_open_list(rdram, ctx, ctx->r4, 0);
+    const AeroListFrame frame = aero_open_sized_list(rdram, ctx, ctx->r4, FRAME);
     if (choice == NO_GHOST || choice == USE_GHOST) {
         shade_rect(rdram, ctx, frame.holder, choice == NO_GHOST ? k_use_ghost_option : k_no_ghost_option);
         shade_found_sources(rdram, ctx, frame.holder, SOURCE_COLUMNS);

@@ -45,6 +45,19 @@ jobs:
       - name: Ghost select with the release input sequence
         run: |
           JP="AeroGauge (Japan) (Rev A).z64"; X=build/test_rom_differential_jp
+          f() { python3 - "$1" <<'EOF'
+          import glob, re, sys
+          name = "rom_jp_func_" + sys.argv[1]
+          for path in glob.glob("build/rom_differential_jp/bodies_*.c"):
+              text = open(path).read()
+              m = re.search(r"\n[^\n;]*\b" + name + r"\([^;{]*\{.*?\n;?\}", text, re.S)
+              if not m: continue
+              for line in m[0].splitlines():
+                  if re.search(r"r29 = ADD32\(ctx->r29, -|MEM_W\([^=]*r29\) = ctx->r[4-7];", line): print(name, line.strip())
+          EOF
+          }
+          for a in 800358A8 80056470 80034F1C 80035308 80035DFC 80056C2C 80033710; do f $a; done
+          $X "$JP" 8/12 2>&1 | cut -c1-200 | grep -E "FAIL|ghost_select|failed" || true
           B=$(nm "$(find build -name 'bodies_0.c.o' -path '*jp*' | head -1)" | awk '$2=="T"{print $3; exit}')
           gap() { echo $(( 0x$(nm $X | awk -v s="$B" '$3==s{print $1; exit}') - 0x$(nm $X | awk '$3=="__sanitizer_cov_trace_pc"{print $1; exit}') )); }
           old=$(gap)
