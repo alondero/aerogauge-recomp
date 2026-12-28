@@ -100,7 +100,7 @@ private:
 
 Result failed(std::string message) { return {Outcome::Failed, std::move(message)}; }
 
-bool matches(const std::filesystem::path& path, const Release& release, std::stop_token stop) {
+bool matches(const std::filesystem::path& path, const Release& release, const Stop& stop) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(path, ec)) return false;
     const auto size = std::filesystem::file_size(path, ec);
@@ -148,13 +148,13 @@ std::optional<Release> newest_release(std::string_view json, std::string_view fi
     return std::nullopt;
 }
 
-std::string file_sha256(const std::filesystem::path& path, std::stop_token stop) {
+std::string file_sha256(const std::filesystem::path& path, const Stop& stop) {
     std::ifstream file(path, std::ios::binary);
     if (!file) return {};
     Sha256 hash;
     std::vector<char> buffer(1024 * 1024);
     while (file) {
-        if (stop.stop_requested()) return {};
+        if (stop && stop()) return {};
         file.read(buffer.data(), std::streamsize(buffer.size()));
         hash.update(buffer.data(), std::size_t(file.gcount()));
     }
@@ -163,19 +163,19 @@ std::string file_sha256(const std::filesystem::path& path, std::stop_token stop)
 
 Result fetch(std::string_view file_name, const std::filesystem::path& installed,
              const std::filesystem::path& staging,
-             const std::string& user_agent, const Transport& transport, std::stop_token stop,
+             const std::string& user_agent, const Transport& transport, const Stop& stop,
              const Progress& progress) {
     const Result cancelled{Outcome::Cancelled, {}};
-    const auto stopped = [stop] { return stop.stop_requested(); };
+    const auto stopped = [stop] { return stop && stop(); };
     const auto list = transport({.url = release_list, .user_agent = user_agent, .stopped = stopped});
-    if (stop.stop_requested()) return cancelled;
+    if (stop && stop()) return cancelled;
     if (list.status != 200) return failed(status_error(list));
     const auto release = newest_release(list.body, file_name);
     if (!release) return failed("No texture pack was found in the project's releases.");
 
     if (matches(installed, *release, stop)) return {Outcome::UpToDate, {}};
     if (matches(staging, *release, stop)) return {Outcome::Downloaded, {}};
-    if (stop.stop_requested()) return cancelled;
+    if (stop && stop()) return cancelled;
 
     std::error_code ec;
     std::filesystem::create_directories(staging.parent_path(), ec);
@@ -202,7 +202,7 @@ Result fetch(std::string_view file_name, const std::filesystem::path& installed,
             progress(received, release->size);
             return true;
         }});
-    if (stop.stop_requested()) return discard(cancelled);
+    if (stop && stop()) return discard(cancelled);
     if (!file) return discard(failed(write_error));
     if (response.status != 200) return discard(failed(status_error(response)));
     file.close();
