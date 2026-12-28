@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
+        seed: [0, 1, 2]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -43,21 +44,11 @@ jobs:
           cmake --build build --target test_rom_differential_us test_rom_differential_jp test_viewproj_decompose | tail -1
           gcc --version | head -1
           build/test_viewproj_decompose
-      - name: Reported failures
-        run: |
-          US="AeroGauge (USA).z64"; JP="AeroGauge (Japan) (Rev A).z64"
-          for s in 0 1 2 3; do
-            echo "== seed $s"
-            DIFFERENTIAL_SEED=$s build/test_rom_differential_us "$US" aero_light_car_from_course 2>&1 | tail -4
-            DIFFERENTIAL_SEED=$s build/test_rom_differential_jp "$JP" aero_run_ghost_select 2>&1 | tail -4
-            DIFFERENTIAL_SEED=$s build/test_rom_differential_us "$US" aero_format_double 2>&1 | tail -4
-            DIFFERENTIAL_SEED=$s DIFFERENTIAL_SHOW=8 build/test_rom_differential_jp "$JP" aero_format_double 2>&1 | tail -260
-          done
       - name: All shards, several seeds
         if: always()
         run: |
           mkdir -p logs
-          for s in 0 1 2; do for r in us jp; do for i in $(seq 0 11); do echo "$s $r $i"; done; done; done > jobs
+          for s in ${{ matrix.seed }}; do for r in us jp; do for i in $(seq 0 11); do echo "$s $r $i"; done; done; done > jobs
           run() { rom="AeroGauge (USA).z64"; [ "$2" = jp ] && rom="AeroGauge (Japan) (Rev A).z64"
             DIFFERENTIAL_SEED=$1 timeout 900 "build/test_rom_differential_$2" "$rom" "$3/12" > "logs/$1.$2.$3" 2>&1 || echo "seed $1 $2 shard $3 failed: $?"; }
           export -f run

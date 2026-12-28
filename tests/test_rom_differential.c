@@ -138,10 +138,18 @@ int aero_turbo_boost_start(uint8_t* memory, gpr car) {
     return 1;
 }
 
+// Sites are measured from a translated ROM body, so editing a recovered source does not change any function's inputs.
+static uintptr_t site_origin;
+
+static void find_site_origin(void) {
+    for (unsigned i = 0; site_origin == 0 && i < k_function_count; ++i) site_origin = (uintptr_t)k_functions[i].rom;
+    assert(site_origin != 0);
+}
+
 void __sanitizer_cov_trace_pc(void) {
     if (!running) return;
     if (--budget < 0) siglongjmp(escape, EXHAUSTED);
-    const uintptr_t pc = (uintptr_t)__builtin_return_address(0) - (uintptr_t)&__sanitizer_cov_trace_pc;
+    const uintptr_t pc = (uintptr_t)__builtin_return_address(0) - site_origin;
     const uint16_t edge = (uint16_t)((pc * 0x9E3779B1u) >> 12 ^ previous_pc);
     previous_pc = (pc * 0x9E3779B1u) >> 13;
     if (run_map[edge] == 0) run_edges[run_edge_count++] = edge;
@@ -158,7 +166,7 @@ static void note_feature(uint32_t site, uint32_t value) {
 static void note_compare(uintptr_t site, uint32_t left, uint32_t right) {
     if (!running) return;
     const uint32_t distance = left > right ? left - right : right - left;
-    note_feature((uint32_t)(site - (uintptr_t)&__sanitizer_cov_trace_pc), bit_length(distance) * 2 + (left < right));
+    note_feature((uint32_t)(site - site_origin), bit_length(distance) * 2 + (left < right));
     if (left == right) return;
     const unsigned slot = run_compare_count < MAX_COMPARES ? run_compare_count : next_random(&random_state) % (run_compare_count + 1);
     if (slot < MAX_COMPARES) run_compares[slot] = (Compare){left, right};
@@ -893,6 +901,7 @@ int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IOLBF, BUFSIZ);
     if (argc < 2) return 2;
     prepare_memory(argv[1]);
+    find_site_origin();
     struct sigaction action;
     memset(&action, 0, sizeof(action));
     action.sa_handler = on_signal;
