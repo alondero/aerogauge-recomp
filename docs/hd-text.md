@@ -99,6 +99,9 @@ marks. Each line is one of three kinds:
 - `art`, for logos and hand-drawn lettering, which is enlarged as drawn;
 - `plain`, for pictures without lettering, which only the full pack replaces.
 
+The game draws a picture either in tiles or whole, so the tool adds a replacement
+for both forms when the picture fits in texture memory.
+
 Race sprites and pictures with a wording are always enlarged by edge tracing,
 because the network leaves traces of the old letters around the new ones. A solid
 outline or drop shadow around such a wording is drawn again to fit the new letters.

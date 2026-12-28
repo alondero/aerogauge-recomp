@@ -141,9 +141,15 @@ def read_palette(memory, picture):
 
 
 def tile_hashes(memory, picture):
-    """Yield (hash, left, top, width, height) for every tile the menus load, as aero_gfx_texture does."""
+    """Yield (hash, left, top, width, height) for every tile the menus load, as aero_gfx_texture does.
+
+    A menu loads a picture either in its tiles or, when it fits in texture memory, whole.
+    """
     packed = picture.bits == 4
-    for width, height in picture.tiles:
+    tiles, room = list(picture.tiles), rdp.TMEM_SIZE // (2 if picture.format == "CI" else 1)
+    if ((picture.width >> packed) + 7 & ~7) * picture.height <= room:
+        tiles.append((picture.width, picture.height))
+    for width, height in dict.fromkeys(tiles):
         line = (width >> packed) + 7 >> 3
         tile = rdp.Tile(FORMATS[picture.format], rdp.SIZE_4 if packed else rdp.SIZE_8, line, width, height,
                         rdp.TLUT_RGBA16 if picture.format == "CI" else rdp.TLUT_NONE)

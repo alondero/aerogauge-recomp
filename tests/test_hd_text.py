@@ -250,7 +250,8 @@ class HdTextTests(unittest.TestCase):
         picture = pictures.Picture(address, palette, "CI", 8, 24, 10, [(16, 5)])
         whole = pictures.source_pixels(memory, picture)
         parts = list(pictures.pieces(memory, picture, whole, 1))
-        self.assertEqual(len(parts), 4)
+        self.assertEqual(len(parts), 5)
+        np.testing.assert_array_equal(parts[4][1], whole)
         np.testing.assert_array_equal(parts[0][1], whole[:5, :16])
         np.testing.assert_array_equal(parts[1][1][:, :8], whole[:5, 16:])
         np.testing.assert_array_equal(parts[1][1][:4, 8:], whole[1:5, :8])
@@ -295,6 +296,16 @@ class HdTextTests(unittest.TestCase):
         result = enlarge(source, 4)
         np.testing.assert_allclose(result[2:30, 24:, :3].mean(axis=(0, 1)), (200, 40, 10), atol=6)
         self.assertEqual(result[..., 3].min(), 255)
+
+    def test_menu_picture_is_hashed_in_tiles_and_whole(self):
+        memory = mock.Mock(bytes=lambda address, size: bytes(index * 7 & 255 for index in range(size)))
+        shapes = {}
+        for width, height, tile in ((144, 14, (140, 14)), (128, 115, (64, 115)), (16, 8, (16, 8))):
+            picture = pictures.Picture(0x80300000, 0, "I", 4, width, height, [tile])
+            shapes[width] = [found[3:] for found in pictures.tile_hashes(memory, picture)]
+        self.assertEqual(shapes[144], [(140, 14), (140, 14), (144, 14)])
+        self.assertEqual(shapes[128], [(64, 115), (64, 115)])
+        self.assertEqual(shapes[16], [(16, 8)])
 
     def test_only_solid_lettering_gets_a_redrawn_shadow(self):
         scale, cover = 4, np.zeros((12, 20))
