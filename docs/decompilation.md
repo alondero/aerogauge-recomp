@@ -564,8 +564,8 @@ percentage:
 
 - **Port seams** such as `aero_hud_widescreen.c`,
   `aero_turbo_boost.c`, `aero_warp.c`, `aero_savestate.c`,
-  `aero_cheats_runtime.cpp`, `aero_haptics.cpp`, `aero_full_track.cpp`, and
-  `aero_audio_sched.c`
+  `aero_cheats_runtime.cpp`, `aero_haptics.cpp`, `aero_full_track.cpp`,
+  `aero_audio_sched.c`, and `aero_audio_frame_event.c`
   are enhancements. Recovered functions call them at the points listed in the
   [ROM reference](reference/rom.md#port-seams).
 - **Ignored or native runtime entries** (`aero_pak_status`, `aero_pak_read`,

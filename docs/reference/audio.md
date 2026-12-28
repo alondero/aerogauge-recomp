@@ -90,6 +90,44 @@ is unreachable on console, so console-timed sessions are unchanged.
 AERO_AUDIO_BACKLOG_DRAIN=0 keeps the ROM rule for comparison. The addresses
 are in the [ROM reference](rom.md#audio-scheduling).
 
+## A sound player's lost frame event
+
+The sound-effect and music players each keep one frame event queued (type 5
+and type 9): a player posts the next one when it handles the last. On each
+call it takes events until one has a non-zero delta. The queue holds a fixed
+number of events, and `aero_post_audio_event` drops an event when none is
+free. If the game posts faster than a player drains, the frame event can be
+the one dropped. Once the queue drains, `aero_take_audio_event` reports type
+-1 with delta 0 on every call, so with the ROM's loop the player never returns
+and the audio thread stops.
+
+`aero_run_sound_player` and `aero_run_sequence_player` call
+`aero_audio_restore_frame_event` (src/aero_audio_frame_event.c) after each
+take. Only for type -1 with delta 0, the empty-queue result, it makes the
+current event the player's frame event and returns the player's frame time as
+the delta. The player's next call then posts a frame event as usual. Any other
+result passes through unchanged. The player must also return that delta in v0:
+the synthesizer advances the player's next call time by it, and a zero there
+would repeat the call forever.
+
+- Addresses: the players enter at 0x80066F9C and 0x8006983C (USA), 0x80067A2C
+  and 0x8006A2CC (Japan Rev A). Player offsets are the same in both regions.
+- Access: on the thread that runs the player, the seam reads the 16-bit event
+  type and, on an empty queue, writes that type and reads the 32-bit frame time
+  in microseconds. All are big-endian guest values inside the player record
+  that the caller already uses, so the seam adds no bounds check.
+- Failure: the frame time is 16000 from player creation. A frame time of 0
+  would still loop, as it does in the ROM with a frame event queued.
+- Evidence: the log reports "a sound player lost its frame event" for the 1st,
+  2nd, 4th, 8th and later doublings of the count. The stop was reproduced on
+  the Miyoo build, which translates these players separately and does not use
+  this seam. It has not been seen on desktop or Android.
+- Removal: the seam is needed while the queue can drop a frame event. A queue
+  that reserves an entry for it would replace the seam.
+
+The ROM differential tests replace the seam with a pass-through, so they still
+compare both loops with the original bodies.
+
 Normal player audio uses SDL on the supported Windows and Linux targets. An
 unavailable host device is a host setup problem; it does not prove that the
 generated audio task is wrong. Use the audio statistics and RMS probes in
@@ -136,6 +174,7 @@ Useful checks are:
 | audio_intro_playback | Windows intro/attract playback with a real device |
 | audio_task_crash | The headless generated audio path does not hit the known task failure |
 | audio_sched_backlog | A queued scheduler audio backlog drains instead of persisting |
+| audio_player_frame_event, audio_player_frame_event_jp | Both sound players return after losing their frame event, and queued events keep their order and times |
 | audio_sequence_open | Opening a loaded music sequence reads its track offsets inside RDRAM |
 | AERO_AUDIO_STATS=1 | Device rate, queue, and rebuffer information |
 | AERO_AUDIO_RMS=1 | Whether submitted PCM is non-zero over time |

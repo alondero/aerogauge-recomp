@@ -370,6 +370,7 @@ and is asserted by `rom_equivalence_us` and `rom_equivalence_jp`.
 | Car update | After the collision damage is stored at car+0x24, before accumulation | Haptics, then damage protection |
 | Standings | After sorting, before unique ranks are assigned | Standings protection |
 | `__scSchedule` | Entry | Audio backlog recovery |
+| Sound-effect and music players | After each event is taken, before its delta is stored | Lost frame event recovery; `audio_player_frame_event` covers this seam instead of the equivalence tests |
 | Course section registrar | Entry | Full-track sections; nonzero means the enhancement registered them and the retail walk is skipped |
 | Course object registrar | After the course table is known to be loaded | Full-track objects, with the same return rule |
 

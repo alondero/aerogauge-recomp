@@ -118,6 +118,10 @@ static int is_device_register(uint32_t address) {
 static uint8_t* device_register(uint32_t address, unsigned size);
 
 int aero_sim_steps_per_frame(void) { return 1; }
+int32_t aero_audio_restore_frame_event(uint8_t* memory, gpr event, int16_t frame_event, gpr frame_time, int32_t delta) {
+    (void)memory, (void)event, (void)frame_event, (void)frame_time;
+    return delta;
+}
 
 uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
     if (memory != rdram) siglongjmp(escape, CRASHED);

@@ -253,6 +253,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_savestate.c
         src/aero_turbo_boost.c
         src/aero_audio_sched.c
+        src/aero_audio_frame_event.c
         src/aero_scene_frame.c
         src/aero_hud_layers.c
         src/aero_race_messages.c
@@ -860,6 +861,18 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_include_directories(test_audio_sched PRIVATE ${N64MR}/N64Recomp/include)
     target_link_libraries(test_audio_sched PRIVATE aero_log)
     add_test(NAME audio_sched_backlog COMMAND test_audio_sched)
+
+    add_executable(test_audio_players tests/test_audio_players.c src/aero_audio_frame_event.c
+        src/aero_sound_player.c src/aero_sequence_player.c src/aero_audio_events.c)
+    target_include_directories(test_audio_players PRIVATE src ${N64MR}/N64Recomp/include)
+    target_compile_definitions(test_audio_players PRIVATE AERO_JAPAN_SUPPORT)
+    target_compile_options(test_audio_players PRIVATE -fno-strict-aliasing)
+    target_link_libraries(test_audio_players PRIVATE aero_log)
+    if(NOT WIN32)
+        target_link_libraries(test_audio_players PRIVATE m)
+    endif()
+    add_test(NAME audio_player_frame_event COMMAND test_audio_players us)
+    add_test(NAME audio_player_frame_event_jp COMMAND test_audio_players jp)
 
     add_executable(test_audio_sequence tests/test_audio_sequence.c src/aero_audio_sequence.c)
     target_include_directories(test_audio_sequence PRIVATE src ${N64MR}/N64Recomp/include)

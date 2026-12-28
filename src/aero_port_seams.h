@@ -17,6 +17,7 @@ float aero_cheat_damage(uint8_t* rdram, gpr car, float collision);
 void aero_cheat_standings(uint8_t* rdram);
 int aero_sim_steps_per_frame(void);
 void aero_audio_sched_schedule(uint8_t* rdram, gpr scheduler);
+int32_t aero_audio_restore_frame_event(uint8_t* rdram, gpr event, int16_t frame_event, gpr frame_time, int32_t delta);
 int aero_full_track_sections(uint8_t* rdram, recomp_context* ctx);
 int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx);
 void aero_ws_hud_scan_begin(uint8_t* rdram);

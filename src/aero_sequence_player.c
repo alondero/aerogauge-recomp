@@ -1,6 +1,7 @@
 #include "aero_audio_list.h"
 #include "aero_guest_math.h"
 #include "aero_guest_sdk.h"
+#include "aero_port_seams.h"
 
 #define CENTS_TO_RATIO       AERO_ADDR(0x80066D00u, 0x80067790u)
 #define POST_AUDIO_EVENT     AERO_ADDR(0x8006A27Cu, 0x8006AD0Cu)
@@ -825,14 +826,17 @@ static void handle_player_event(uint8_t* rdram, recomp_context* ctx, gpr player)
 void aero_run_sequence_player(uint8_t* rdram, recomp_context* ctx) {
     const gpr player = ctx->r4;
     const gpr caller_stack = aero_guest_enter(ctx, 0xD0);
+    const gpr current = ADD32(player, PLAYER_EVENT);
     int32_t delta;
     do {
         handle_player_event(rdram, ctx, player);
         delta = (int32_t)aero_guest_result(rdram, ctx, TAKE_AUDIO_EVENT, ADD32(player, PLAYER_EVENTS),
-                                           ADD32(player, PLAYER_EVENT), 0, 0);
+                                           current, 0, 0);
+        delta = aero_audio_restore_frame_event(rdram, current, EVENT_FRAME, ADD32(player, PLAYER_FRAME_TIME), delta);
         MEM_W(PLAYER_NEXT_DELTA, player) = delta;
     } while (delta == 0);
     MEM_W(PLAYER_TIME, player) = (int32_t)((uint32_t)MEM_W(PLAYER_TIME, player) + (uint32_t)delta);
+    ctx->r2 = delta;
     ctx->r29 = caller_stack;
 }
 
