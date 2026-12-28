@@ -1,7 +1,8 @@
-"""The Miyoo renderer shows a waiting picture before the next frame replaces it."""
+"""The Miyoo renderer shows each finished picture once, at its retrace or before it is lost."""
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -17,8 +18,8 @@ SOURCES = ("tests/test_miyoo_held_frame.c", "tests/test_miyoo_gfx_stubs.c", "miy
 
 
 class MiyooHeldFrameTests(unittest.TestCase):
-    @unittest.skipUnless(CC, "a host C compiler is required")
-    def test_a_new_frame_shows_the_waiting_picture_first(self):
+    @unittest.skipUnless(CC and sys.platform == "linux", "a host C compiler on Linux is required")
+    def test_each_way_a_waiting_picture_is_released(self):
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "held-frame.exe"
             build = subprocess.run([CC, *FLAGS, *(str(ROOT / source) for source in SOURCES),

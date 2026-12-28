@@ -16,14 +16,15 @@ OUT=${SMOKE_OUT:-$(mktemp -d)}
 [ -n "${SMOKE_OUT:-}" ] || trap 'rm -rf "$OUT"' EXIT
 
 run() { # <name> <program...> -- <NAME=value...>
-    local name=$1 d="$OUT/$1" cmd=(); shift
+    local name=$1 d="$OUT/$1" cmd=() pace=(AERO_NOPACE=1); shift
+    [ "$name" != paced ] || pace=()
     while [ "$1" != -- ]; do cmd+=("$1"); shift; done; shift
     mkdir -p "$d/data" "$d/save"
     (cd "$d" && env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy AERO_ROM="$TREE/rom.z64" AERO_DATA="$d/data" \
-        AERO_SAVE_DIR="$d/save" AERO_NOPACE=1 AERO_EXIT_AT="$EXIT_AT" AERO_PADSCRIPT="$KEYS" AERO_STATEHASH=20 "$@" \
+        AERO_SAVE_DIR="$d/save" "${pace[@]}" AERO_EXIT_AT="$EXIT_AT" AERO_PADSCRIPT="$KEYS" AERO_STATEHASH=20 "$@" \
         timeout "${LIMIT:-600}" "${cmd[@]}" > "$d/out" 2>&1) || echo "exit status $?" > "$d/failed"
     cat "$d/out" "$d/data/console.log" "$d/aero_save/console.log" 2>/dev/null > "$d/log" || true # (not every build writes every one)
-    grep '^STATE' "$d/log" | sort -u -k3,3n > "$d/state" || true
+    grep '^STATE' "$d/log" | sort -u | sort -s -k3,3n > "$d/state" || true # (the logs overlap: the same line twice)
 }
 start() { while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n || true; done; run "$@" & }
 
@@ -45,9 +46,17 @@ for d in "$OUT"/*/; do
     [ "$s" -ge "$want" ] || fail "$n: $s samples, expected at least $want"
     p=$(awk '{print $NF}' "$d/state" | sort -u | wc -l)
     [ "$p" -ge 10 ] || fail "$n: only $p different pictures"
+    twice=$(awk '{print $3}' "$d/state" | uniq -d | head -n 3 | tr '\n' ' ')
+    [ -z "$twice" ] || fail "$n: frames with two different hashes: $twice"
     cmp -s "$OUT/one-thread/state" "$d/state" || { fail "$n differs from one-thread"; diff "$OUT/one-thread/state" "$d/state" | head -n 6 || true; }
     echo "  $n: $s samples, $p different pictures"
 done
+# The same game at its own speed on a simulated panel of the handheld's 59.77 Hz: do the pictures get a refresh to wait for?
+# (how many is this machine's speed as much as the build's, so only none at all fails)
+run paced "${Q[@]}" -- AERO_SIMPANEL=59.77
+[ ! -e "$OUT/paced/failed" ] || { fail "paced: $(cat "$OUT/paced/failed")"; tail -n 15 "$OUT/paced/log"; }
+grep -hE '^(.*panel: |.*SHOWN )' "$OUT/paced/log" | sort -u | sed 's/^/  paced: /' || true
+grep -qE 'paced [1-9]' "$OUT/paced/log" || fail "paced: no picture waited for its refresh"
 grep -q 'worker: on' "$OUT/default/log" || fail "the second core did not start"
 [ "$bad" = 0 ] && echo "smoke_arm: every run agrees"
 exit "$bad"

@@ -1419,6 +1419,7 @@ extern int texman_can_hold(unsigned int num, unsigned int bytes);
  * import buffer (bit 0: S, bit 1: T); 0 falls back to plain repeat. */
 #define GFX_MAX_IMPORT_TEXELS 16384 /* largest imported texture (64x256 texels) */
 #define GFX_MAX_MIRROR_TEXELS 16384
+_Static_assert(GFX_MAX_IMPORT_TEXELS <= GFX_MAX_MIRROR_TEXELS, "an imported texture fits the alpha-squaring buffer");
 static uint8_t gfx_mirror_flags(uint32_t width, uint32_t height) {
     uint8_t m = 0;
     if (rdp.texture_tile.cms & G_TX_MIRROR) m |= 1;

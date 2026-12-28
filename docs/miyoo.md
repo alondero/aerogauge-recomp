@@ -97,10 +97,12 @@ From miyoo64 1.7.0, common kinds of triangle and 2D row have a function of their
 own, which draws four or eight pixels at a time. They are ARM code, so the PC
 build does not use them.
 
-A finished picture waits for its own refresh of the screen, which keeps the steps
-between pictures even. The game's clock follows the screen's, and the sound is
-resampled to match. If no retrace shows a picture, it is shown before the next
-frame is drawn.
+The game asks for a finished picture at the next retrace, so it is held until then
+and given a refresh of the screen of its own, which keeps the steps between
+pictures even. The game's clock follows the screen's, and the sound is resampled to
+match. A picture handed over more than 4 ms after its retrace, or before any retrace
+asked for it, is shown at once without a refresh of its own, and the sound is not
+resampled until a picture is on time again.
 
 The runtime comes from [miyoo64](https://github.com/mr-finster/miyoo64) (MIT,
 release 1.7.0, commit `459dc642`, its Dr. Mario 64 port) through the
@@ -203,6 +205,8 @@ one device log so far shows about 30 and 200 to 270 in every line, with no
 dropouts reported. `yield` counts the times drawing was interrupted: near 300
 means that most frames took longer than one retrace. The `SHOWN` line counts how many
 screen refreshes each picture stayed up; at full speed nearly all are under `2`.
+`paced` counts the pictures that waited for a refresh and `at once` those that did
+not. If most are `at once`, the steps between pictures are not kept even.
 
 ## What has been checked
 
@@ -250,6 +254,11 @@ release workflow:
   sampled were identical.
 - ARM build under `qemu-arm`: the runs of `smoke_arm.sh` agreed with each other
   and with the PC build.
+
+- Picture pacing, with the stand-in game of `tests/test_miyoo_runtime.py` under
+  `qemu-arm` on a simulated 59.77 Hz screen: with drawing made to take 20, 28 and
+  36 ms (`AERO_GFXDELAY`), every picture waited for its refresh and nearly all stayed
+  up for two, two and three refreshes. With `AERO_PANEL=0` none waited.
 
 The 1.7.0 runtime has not been run on a device, so its speed, picture pacing
 and sound there are unknown.

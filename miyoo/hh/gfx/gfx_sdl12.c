@@ -756,6 +756,8 @@ void gfx_miyoo_present_now(void) {
     present_release();
 }
 
+/* 2, not 1: AeroGauge's pictures are handed over at the retrace that shows them (gfx_pc.c: gfx_held, gfx_vi_cpu_draw),
+ * however long the drawing took, not when the drawing ends. The SHOWN line counts the ones that miss it. */
 #define HH_EVEN 2
 #include "hh_even.h"
 
