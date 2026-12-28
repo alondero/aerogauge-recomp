@@ -66,7 +66,13 @@ Each release includes two RT64 texture packs for the USA ROM (`aerogauge`) besid
 - **HD** (`aerogauge-rt64-hd.rtz`): every texture, including all lettering.
 - **HD text** (`aerogauge-rt64-hd-text.rtz`): lettering only, in fonts, menus, the race display, course signs, and craft.
 
-Install one of them, not both. Copy it into the user-data `mods/` directory, or select it using **Install Mods** in the pre-game launcher (`AERO_LAUNCHER=1`). The packs ship a `mod.json` manifest that targets the USA ROM, so they appear in Mods only when running USA (`aerogauge`), not Japan Rev A (`aerogauge.jp.rev_a`).
+Install one of them, not both.
+
+On Windows and Linux, **Mods** has a row for each pack when the USA ROM is loaded. **Download** gets the newest published AeroGauge release that carries the pack, checks its size and SHA-256 against what GitHub lists, and puts it in `mods/`. The button becomes **Update** once the pack is installed, and **Cancel** while it works. Installing one pack turns the other off. A pack first downloaded during play is installed turned off; select it and turn it on. An update downloaded during play waits as `.rtz.update` and is installed at the next start. The port contacts GitHub only when you press the button. Downloads use WinHTTP or the system `libcurl`, always check certificates, and are hashed by a local SHA-256 because no dependency offers one.
+
+Linux needs the system `libcurl` for this. Android has no download rows.
+
+To install by hand instead, copy the pack into the user-data `mods/` directory, or select it using **Install Mods** in the pre-game launcher (`AERO_LAUNCHER=1`). The packs ship a `mod.json` manifest that targets the USA ROM, so they appear in Mods only when running USA (`aerogauge`), not Japan Rev A (`aerogauge.jp.rev_a`).
 
 The images and the tool that draws them from the ROM are in the `aerogauge-textures` repository. [BUILDING.md](../BUILDING.md) explains how a release fetches the packs.
 

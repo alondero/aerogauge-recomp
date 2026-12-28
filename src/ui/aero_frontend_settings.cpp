@@ -5,6 +5,8 @@
 #include "aero_mods.h"
 #include "aero_region.h"
 #include "aero_gyro_sdl.h"
+#include "aero_texture_pack_ui.h"
+#include "composites/ui_mod_menu.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
 #include "recompinput/input_mapping.h"
@@ -743,6 +745,16 @@ void configure_controls() {
     recompinput::set_default_mapping_for_controller(GameInput::Y_AXIS_NEG,
         {InputField::controller_analog(SDL_CONTROLLER_AXIS_LEFTY)});
 }
+
+void create_mods_page() {
+    const bool usa = AERO_BRANCH(true, false);
+    recompui::config::create_tab(recompui::config::mods::tab_name, recompui::config::mods::id,
+        [usa](recompui::ContextId context, recompui::Element* parent) {
+            context.create_element<recompui::ModMenu>(parent,
+                usa ? texture_pack_entries() : std::vector<recompui::BuiltinMod>{});
+        });
+    recompui::update_mod_list(false);
+}
 }
 
 void refresh_settings() {
@@ -790,6 +802,6 @@ void create_settings() {
     create_audio_page();
     recompui::config::create_controls_tab();
     create_rumble_motion_page();
-    recompui::config::create_mods_tab();
+    create_mods_page();
 }
 }

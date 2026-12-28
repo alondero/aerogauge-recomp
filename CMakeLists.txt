@@ -243,6 +243,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_config.cpp
         src/aero_mods.cpp
         src/aero_menu.cpp
+        src/aero_http.cpp
+        src/aero_texture_pack.cpp
         src/aero_crash.cpp
         src/libultra_stubs.c
         src/aero_draw_distance.cpp
