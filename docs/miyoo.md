@@ -208,7 +208,7 @@ dropouts reported. `yield` counts the times drawing was interrupted: near 300
 means that most frames took longer than one retrace. The `SHOWN` line counts how many
 screen refreshes each picture stayed up; at full speed nearly all are under `2`.
 `paced` counts the pictures shown at their own retrace's refresh and `a refresh later`
-those that took the next one, which means that drawing is too slow for 30 a second.
+those that took the next one, because the game had already begun another picture.
 `at once` counts those with no refresh to wait for, and should stay near 0.
 
 ## What has been checked
@@ -261,8 +261,12 @@ release workflow:
 - Picture pacing, with the stand-in game of `tests/test_miyoo_runtime.py` under
   `qemu-arm` on a simulated 59.77 Hz screen: with drawing made to take 20, 28 and
   36 ms (`AERO_GFXDELAY`), every picture waited for its refresh and nearly all stayed
-  up for two, two and three refreshes. `smoke_arm.sh` plays into a race the same way
-  and prints the `PERF` and `SHOWN` lines.
+  up for two, two and three refreshes. With the real game in a race, at least 28 ms
+  a picture, about 260 of 300 stayed up for two refreshes and none were `at once`.
+- Overload: two copies of the game on the same two cores stopped for good near the
+  race, in the game's sound code. With the
+  [lost frame event](reference/audio.md#a-sound-players-lost-frame-event) given back,
+  all four copies tried played on to the end.
 
 The 1.7.0 runtime has not been run on a device, so its speed, picture pacing
 and sound there are unknown.
