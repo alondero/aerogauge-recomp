@@ -16,8 +16,8 @@
  *
  * <GAME>_PANEL=0: every picture as soon as it is ready. HH_EVEN 0 (GoldenEye): only the count of how long each
  * stayed up, for the log's SHOWN line (hh_gfx.c); it runs either way. */
-unsigned hh_paced[2] SAVESTATE_EXCLUDE; /* the game thread: pictures handed over at once, and with a refresh to wait for */
-unsigned hh_late_us SAVESTATE_EXCLUDE;  /* the longest after its retrace that one of the first kind came */
+unsigned hh_paced[3] SAVESTATE_EXCLUDE; /* the game thread: pictures shown at once, at their retrace's refresh, at the next */
+static int sPresNext SAVESTATE_EXCLUDE; /* the slot is the next retrace's */
 unsigned hh_shown[4] SAVESTATE_EXCLUDE; /* pictures up for 1, 2, 3, more refreshes */
 static uint64_t sPresSlot SAVESTATE_EXCLUDE; /* the host time (ns) the picture handed over is due on the panel; 0 = at once */
 extern unsigned long long hh_host_ns(void);
@@ -75,9 +75,11 @@ static uint64_t even_slot(void) {
     uint64_t at = next; /* the retrace just passed */
     while (at > now) at -= r;
     while (now - at >= r) at += r;
-    if (now - at < 4000000u) return at + 14000000u - r / 2; /* (panel_follow puts the refresh half a one after the slot) */
-    if ((now - at) / 1000u > hh_late_us) hh_late_us = (unsigned)((now - at) / 1000u);
-    return 0;
+    /* later than that, it is the next retrace's: AeroGauge begins the next picture at once when one took over two
+     * retraces, and no retrace has shown it then (gfx_pc.c: gfx_start_frame) */
+    sPresNext = now - at >= 4000000u;
+    if (sPresNext) at += r;
+    return at + 14000000u - r / 2; /* (panel_follow puts the refresh half a one after the slot) */
 }
 #endif
 
@@ -85,8 +87,9 @@ static uint64_t even_slot(void) {
 static void even_due(void) {
 #if HH_EVEN
     if (sPresEven < 0) { const char *e = getenv("AERO_PANEL"); sPresEven = !(e && e[0] == '0'); }
+    sPresNext = 0;
     sPresSlot = sPresEven ? even_slot() : 0;
-    hh_paced[sPresSlot != 0]++;
+    hh_paced[sPresSlot ? 1 + sPresNext : 0]++;
     static int some SAVESTATE_EXCLUDE, left SAVESTATE_EXCLUDE; /* at most 40 half milliseconds (one refresh is 33) in 600 pictures */
     if (++some >= 600) some = left = 0;
     if (sPresSlot && hh_panel_ppm != 0 && __atomic_load_n(&sBehind, __ATOMIC_RELAXED) >= 8 && left < 40) { left++; hh_os_shift_clock(500000); }

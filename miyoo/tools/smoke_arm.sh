@@ -56,7 +56,7 @@ done
 run paced "${Q[@]}" -- AERO_SIMPANEL=59.77
 [ ! -e "$OUT/paced/failed" ] || { fail "paced: $(cat "$OUT/paced/failed")"; tail -n 15 "$OUT/paced/log"; }
 grep -E 'panel: |PERF |SHOWN ' "$OUT/paced/log" | awk '!seen[$0]++' | cut -c1-240 | sed 's/^/  paced: /' || true
-grep -qE 'paced [1-9]' "$OUT/paced/log" || fail "paced: no picture waited for its refresh"
+grep -qE 'paced [1-9][0-9]*,' "$OUT/paced/log" || fail "paced: no picture waited for its refresh"
 grep -q 'worker: on' "$OUT/default/log" || fail "the second core did not start"
 [ "$bad" = 0 ] && echo "smoke_arm: every run agrees"
 exit "$bad"
