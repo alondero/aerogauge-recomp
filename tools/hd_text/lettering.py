@@ -5,8 +5,9 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from . import typeface
+from .faces import FACES, fit_strokes, variants
 
-LEAST_LIKENESS = {True: 0.3, False: 0.55}
+LEAST_LIKENESS = {True: 0.0, False: 0.45}
 CLOSE_LIKENESS = 0.55
 SUPERSAMPLE = 4
 ROUNDING = 0.1
@@ -32,9 +33,11 @@ class Style:
     stem: float = 1.0
     bar: float = 1.0
     shear: float = 0.0
+    face: str = "square"
     color: np.ndarray = field(default_factory=lambda: np.zeros((2, 4)))
     outline_color: np.ndarray = None
     outline_reach: tuple = (0.0, 0.0, 0.0, 0.0)
+    opaque: bool = False
 
 
 def fill_coverage(pixels):
@@ -89,40 +92,40 @@ def upright_span(letter, shear):
     return letter.spans[shear]
 
 
-def outline_for(letter, stem, bar, shear, variant):
+def outline_for(letter, stem, bar, shear, face, variant):
     left, right = upright_span(letter, shear)
     top, bottom = letter.ink[1], letter.ink[3]
     width, height = max(right - left, 0.5), max(bottom - top, 0.5)
-    box = typeface.Box(width, height, min(stem, width), min(bar, height))
-    return typeface.draw_glyph(letter.character, box, variant), (left, top), shear
+    box = typeface.Box(width, height, *fit_strokes(letter.character, width, height, stem, bar))
+    return variants(letter.character, face)[variant](typeface.Outline(box)), (left, top), shear
 
 
-def likeness(letter, stem, bar, shear, variant, detail=4):
-    outline, origin, slant = outline_for(letter, stem, bar, shear, variant)
+def likeness(letter, stem, bar, shear, face, variant, detail=4):
+    outline, origin, slant = outline_for(letter, stem, bar, shear, face, variant)
     height, width = letter.fill.shape
     drawn = typeface.coverage(outline, (width, height), origin, slant, detail)
     return float(np.minimum(drawn, letter.fill).sum() / max(np.maximum(drawn, letter.fill).sum(), 1e-6))
 
 
-def best_variant(letter, stem, bar, shear, detail=4):
-    scores = [likeness(letter, stem, bar, shear, index, detail)
-              for index in range(len(typeface.variants(letter.character)))]
+def best_variant(letter, stem, bar, shear, face, detail=4):
+    scores = [likeness(letter, stem, bar, shear, face, index, detail)
+              for index in range(len(variants(letter.character, face)))]
     index = int(np.argmax(scores))
     return scores[index], index
 
 
-def fit_weights(letters):
-    """Choose the stem, bar, and shear that make the typeface overlap the source font best."""
-    designed = [letter for letter in letters if typeface.variants(letter.character)]
+def fit_weights(letters, face):
+    """Return the overlap with the source font and the stem, bar, and shear that give the most of it."""
+    designed = [letter for letter in letters if variants(letter.character, face)]
     body = [letter for letter in designed if letter.character.isalnum()] or designed
     if not body:
-        return 1.0, 1.0, 0.0
+        return 0.0, 1.0, 1.0, 0.0
     sample = body[::max(1, len(body) // 16)][:20]
     height = float(np.median([letter.ink[3] - letter.ink[1] for letter in sample]))
     thinnest, thickest = max(0.6, height * 0.07), max(1.0, height * 0.34)
 
     def score(stem, bar, shear):
-        return sum(best_variant(letter, stem, bar, shear)[0] for letter in sample)
+        return sum(best_variant(letter, stem, bar, shear, face)[0] for letter in sample)
 
     weights = np.linspace(thinnest, thickest, 6)
     best = max((score(weight, weight * 0.9, shear) - 0.02 * bool(shear) * len(sample), weight, weight * 0.9, shear)
@@ -136,7 +139,7 @@ def fit_weights(letters):
         best = max(nearby, key=lambda candidate: score(*candidate))
         if best == (stem, bar, shear):
             step /= 2
-    return best
+    return score(*best), *best
 
 
 def fit_color(letters):
@@ -184,12 +187,13 @@ def fit(letters):
     letters = [letter for letter in letters if letter.ink]
     if not letters:
         raise ValueError("no ink to fit")
-    stem, bar, shear = fit_weights(letters)
+    (_, stem, bar, shear), face = max((fit_weights(letters, face), face) for face in FACES)
     for letter in letters:
-        if typeface.variants(letter.character):
-            letter.likeness, letter.variant = best_variant(letter, stem, bar, shear, 8)
+        if variants(letter.character, face):
+            letter.likeness, letter.variant = best_variant(letter, stem, bar, shear, face, 8)
     outline_color, reach = fit_outline(letters)
-    return Style(float(stem), float(bar), float(shear), fit_color(letters), outline_color, reach)
+    opaque = outline_color is not None and all(letter.pixels[..., 3].min() == 255 for letter in letters)
+    return Style(float(stem), float(bar), float(shear), face, fit_color(letters), outline_color, reach, opaque)
 
 
 def is_drawn(letter):
@@ -219,7 +223,7 @@ def trace(coverage, scale):
 def letter_mask(letter, style, scale):
     if not is_drawn(letter):
         return trace(letter.fill, scale)
-    outline, origin, slant = outline_for(letter, style.stem, style.bar, style.shear, letter.variant)
+    outline, origin, slant = outline_for(letter, style.stem, style.bar, style.shear, style.face, letter.variant)
     height, width = letter.fill.shape
     return np.asarray(typeface.render_layers(outline, scale, slant=slant, rounding=ROUNDING * style.bar,
                                              origin=origin, size=(width, height)))
@@ -267,6 +271,8 @@ def render(letters, style, size, scale):
         return to_bytes(np.concatenate([ramp[..., :3], face_alpha * 255], axis=2))
     surround = shrink(spread(face, style.outline_reach, fine), SUPERSAMPLE)[..., None]
     outline_alpha = style.outline_color[3] / 255 * np.maximum(surround - face_cover, 0)
+    if style.opaque:
+        outline_alpha = 1 - face_alpha
     alpha = face_alpha + outline_alpha
     color = (ramp[..., :3] * face_alpha + style.outline_color[:3] * outline_alpha) / np.maximum(alpha, 1e-6)
     color = np.where(alpha > 0, color, style.outline_color[:3])

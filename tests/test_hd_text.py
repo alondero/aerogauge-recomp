@@ -9,22 +9,29 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-HAS_DEPENDENCIES = all(importlib.util.find_spec(name) for name in ("numpy", "PIL", "xxhash"))
+HAS_DEPENDENCIES = all(importlib.util.find_spec(name) for name in ("numpy", "PIL", "scipy", "xxhash"))
 if HAS_DEPENDENCIES:
     import numpy as np
 
     from tools.hd_text import __main__ as command
-    from tools.hd_text import baked, lettering, pack, rdp, rom_fonts, typeface
+    from tools.hd_text import (artwork, baked, faces, lettering, pack, pictures, rdp, rom_fonts, scenery, typeface,
+                               typesetting, upscaler)
 
 FONT_TEXT = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ .:"
 TABLES = 0x80081000
 IMAGE = 0x80270800
 
 
+def outline(character, box):
+    shape = typeface.Outline(box)
+    faces.variants(character, "square")[0](shape)
+    return shape
+
+
 def drawn(character, width, height, stem, bar, shear=0.0):
     size = (int(np.ceil(width + shear * height)) + 2, height + 2)
     box = typeface.Box(width, height, stem, bar)
-    return typeface.coverage(typeface.draw_glyph(character, box), size, (1, 1), shear)
+    return typeface.coverage(outline(character, box), size, (1, 1), shear)
 
 
 def gray(coverage):
@@ -64,14 +71,14 @@ def synthetic_rom():
         write(rom, palette, struct.pack(">16H", 0, 0xFFFF, *[0] * 14))
     stride = rom_fonts.PAK_IMAGE_WIDTH // 2
     for index, character in enumerate(rom_fonts.PAK_CHARACTERS, rom_fonts.PAK_FIRST):
-        ink = (drawn(character, 7, 11, 2, 2)[:, :10] > 0.5).astype(np.uint8)
+        ink = (drawn("O" if character == "@" else character, 7, 11, 2, 2)[:, :10] > 0.5).astype(np.uint8)
         ink = np.pad(ink, ((0, 14 - ink.shape[0]), (0, 10 - ink.shape[1])))
         for row, packed in enumerate(ink[:, ::2] << 4 | ink[:, 1::2]):
             write(rom, rom_fonts.PAK_FONT + (index % 16 * 14 + row) * stride + index // 16 * 5, packed.tobytes())
     return bytes(rom)
 
 
-@unittest.skipUnless(HAS_DEPENDENCIES, "numpy, Pillow, and xxhash are required")
+@unittest.skipUnless(HAS_DEPENDENCIES, "numpy, Pillow, scipy, and xxhash are required")
 class HdTextTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -120,6 +127,16 @@ class HdTextTests(unittest.TestCase):
             self.assertAlmostEqual(style.shear, shear, delta=0.06)
             self.assertTrue(all(lettering.is_drawn(letter) for letter in letters))
 
+    def test_font_without_transparency_stays_opaque(self):
+        letters = [lettering.Letter(name, gray(np.pad(drawn(name, 10, 12, 2.2, 2), 1))) for name in "LAPSET"]
+        for letter in letters:
+            letter.pixels[..., 3] = 255
+        letters = [lettering.Letter(letter.character, letter.pixels) for letter in letters]
+        result = lettering.render(letters[:1], lettering.fit(letters), letters[0].pixels.shape[1::-1], 8)
+        self.assertEqual(result[..., 3].min(), 255)
+        np.testing.assert_allclose(result[2, 2, :3], 0, atol=3)
+        np.testing.assert_allclose(result[40, 24, :3], 255, atol=3)
+
     def test_undesigned_character_keeps_its_own_shape(self):
         shape = np.zeros((12, 12))
         shape[2:10, 2:10] = np.eye(8)
@@ -157,11 +174,18 @@ class HdTextTests(unittest.TestCase):
         self.assertEqual(len(data), 148 + 4 * (60 + 15 + 2 + 1))
 
     def test_build_and_survey_commands(self):
+        for name, value in (("FONTS", {"large": 0x8008BEBC}), ("FONT_SEARCH", (0, 0)), ("pak_glyphs", lambda _: [])):
+            patcher = mock.patch.object(rom_fonts, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as output:
             root = Path(folder)
             rom, out, dump = root / "game.z64", root / "text.rtz", root / "dump"
             rom.write_bytes(self.rom)
             dump.mkdir()
+            blank = np.zeros((8, 8, 4), np.uint8)
+            scene = [scenery.Texture("course_sign", 0x80330800, blank, {1, 2}),
+                     scenery.Texture("course_wall", 0x80330900, blank + 255, {3})]
             coverage = drawn("8", 13, 13, 3, 3)[:, :15]
             tmem = np.pad(np.round(coverage * 255).astype(np.uint8), ((0, 0), (0, 1)))
             tmem[1::2] = tmem[1::2].reshape(-1, 2, 2, 4)[:, :, ::-1].reshape(-1, 16)
@@ -172,7 +196,10 @@ class HdTextTests(unittest.TestCase):
             (dump / f"{digest}.v5.tile.json").write_text(json.dumps(
                 {"tile": {"fmt": 4, "siz": 1, "line": 2, "tmem": 0, "palette": 0}, "width": 15, "height": 15,
                  "tlut": "None"}))
-            with mock.patch.object(rom_fonts, "USA_XXH3", rom_fonts.xxhash.xxh3_64_intdigest(self.rom)):
+            with (mock.patch.object(rom_fonts, "USA_XXH3", rom_fonts.xxhash.xxh3_64_intdigest(self.rom)),
+                  mock.patch.object(pictures, "read_catalogue", return_value=[]),
+                  mock.patch.object(scenery, "all_textures", side_effect=lambda memory: iter(scene)),
+                  mock.patch.dict(scenery.SIGNS, {"course_sign": (0x80330800,)})):
                 self.assertEqual(command.main(["survey", "--rom", str(rom), "--dump", str(dump), "--out",
                                                str(root / "survey")]), 0)
                 labels = root / "survey" / "labels.json"
@@ -182,18 +209,108 @@ class HdTextTests(unittest.TestCase):
                 labels.write_text(json.dumps(contents))
                 self.assertEqual(command.main(["build", "--rom", str(rom), "--dump", str(dump), "--labels",
                                                str(labels), "--out", str(out)]), 0)
+                self.assertEqual(command.main(["build", "--full", "--rom", str(rom), "--out", str(root / "all.rtz"),
+                                               "--jobs", "1"]), 0)
+            with zipfile.ZipFile(root / "all.rtz") as archive:
+                self.assertEqual(json.loads(archive.read("mod.json"))["id"], "aerogauge_hd")
+                everything = {entry["hashes"]["rt64"] for entry in json.loads(archive.read("rt64.json"))["textures"]}
             with zipfile.ZipFile(out) as archive:
                 database = json.loads(archive.read("rt64.json"))
                 self.assertEqual(json.loads(archive.read("mod.json"))["game_id"], "aerogauge")
                 names = set(archive.namelist())
             self.assertEqual({entry["path"] for entry in database["textures"]} | {"mod.json", "rt64.json"}, names)
-            self.assertGreater(len(database["textures"]), len(names))
+            shared = {entry["path"] for entry in database["textures"] if int(entry["hashes"]["rt64"], 16) in (1, 2)}
+            self.assertEqual(len(shared), 1)
             self.assertIn(digest, {entry["hashes"]["rt64"] for entry in database["textures"]})
             memory = rom_fonts.GameMemory(self.rom)
             shown = {glyph.hash for glyph in rom_fonts.all_glyphs(memory)[0] if not lettering.is_blank(glyph.pixels)}
-            self.assertEqual(len(database["textures"]), len(shown) + 1)
-            self.assertTrue((root / "preview" / "large.png").exists())
+            self.assertEqual(len(database["textures"]), len(shown) + 3)
+            self.assertEqual(everything, {f"{value:016x}" for value in shown | {1, 2, 3}})
+            self.assertEqual(database["operationFilters"], [{"wildcard": "fonts/*", "operation": "preload"}])
+            self.assertTrue((root / "preview" / "font_large.png").exists())
         self.assertIn("large: 38 characters", output.getvalue())
+
+    def test_catalogue_reads_and_names_each_picture_once(self):
+        catalogue = pictures.read_catalogue()
+        self.assertEqual(len({(picture.name, getattr(picture, "palette", 0)) for picture in catalogue}), len(catalogue))
+        self.assertTrue(all(bool(picture.wording) == (picture.kind == "type") for picture in catalogue))
+
+    def test_wording_marks(self):
+        words = pictures.read_wording("LAP/nTIME {1,2,30,20}{#ff0000}{on clear}{slanted}{weight 2.5}")
+        self.assertEqual((words.text, words.box, words.slanted, words.weight), ("LAP\nTIME", (1, 2, 30, 20), True, 2.5))
+        self.assertEqual((words.ink.tolist(), words.ground.tolist()), ([1, 0, 0, 1], [0, 0, 0, 0]))
+
+    def test_menu_picture_is_cut_into_the_tiles_the_game_loads(self):
+        rom = bytearray(self.rom)
+        address, palette = 0x80275000, 0x80276000
+        indices = np.arange(24 * 10, dtype=np.uint8).reshape(10, 24)
+        write(rom, address, indices.tobytes())
+        write(rom, palette, struct.pack(">256H", *range(1, 1024, 4)))
+        memory = rom_fonts.GameMemory(bytes(rom))
+        picture = pictures.Picture(address, palette, "CI", 8, 24, 10, [(16, 5)])
+        whole = pictures.source_pixels(memory, picture)
+        parts = list(pictures.pieces(memory, picture, whole, 1))
+        self.assertEqual(len(parts), 4)
+        np.testing.assert_array_equal(parts[0][1], whole[:5, :16])
+        np.testing.assert_array_equal(parts[1][1][:, :8], whole[:5, 16:])
+        np.testing.assert_array_equal(parts[1][1][:4, 8:], whole[1:5, :8])
+
+    def test_wording_is_set_again_in_place(self):
+        word = np.concatenate([drawn(name, 12, 14, 2.4, 2.4) for name in "LAPTE"], axis=1)
+        word = np.pad(word, ((2, 2), (2, 2)))
+        source = gray(word)
+        source[..., 3] = 255
+        picture = pictures.Picture(0, 0, "IA", 8, *word.shape[::-1], [], "type", [pictures.Wording("LAPTE")])
+        result, likeness, problems = pictures.redraw(picture, source, 4)
+        self.assertEqual(problems, [])
+        self.assertGreater(min(likeness), 0.75)
+        height, width = word.shape
+        small = result.reshape(height, 4, width, 4, 4).mean(axis=(1, 3))[..., 0] / 255
+        self.assertLess(np.abs(small - word).mean(), 0.06)
+
+    def test_wording_that_does_not_match_is_reported_and_traced(self):
+        source = np.full((16, 60, 4), 255, np.uint8)
+        source[..., :3] = np.random.default_rng(1).integers(0, 2, (16, 60, 1)) * 255
+        picture = pictures.Picture(0, 0, "IA", 8, 60, 16, [], "type", [pictures.Wording("GAUGE")])
+        result, _, problems = pictures.redraw(picture, source, 4)
+        self.assertEqual(result.shape, (64, 240, 4))
+        self.assertIn("traced from the original", problems[0])
+
+    def test_enlarged_artwork_keeps_its_colors_and_tiles_seamlessly(self):
+        rng = np.random.default_rng(3)
+        source = np.dstack([rng.integers(0, 256, (12, 12, 3)), np.full((12, 12), 255)]).astype(np.uint8)
+        for enlarge in (artwork.enlarge, upscaler.Upscaler()):
+            result = enlarge(source, 4, (True, True))
+            self.assertEqual(result.shape, (48, 48, 4))
+            shifted = enlarge(np.roll(source, (5, 7), (0, 1)), 4, (True, True))
+            np.testing.assert_allclose(shifted, np.roll(result, (20, 28), (0, 1)).astype(int), atol=3)
+        middle = source[..., :3].mean(axis=(0, 1))
+        np.testing.assert_allclose(result[..., :3].mean(axis=(0, 1)), middle, atol=8)
+
+    def test_model_output_keeps_the_original_shades(self):
+        source = np.full((8, 8, 4), 255, np.uint8)
+        source[:, 4:, :3] = (200, 40, 10)
+        enlarge = upscaler.Upscaler(model=("unused", "unused"))
+        enlarge.network = lambda color: np.repeat(np.repeat(color * 0.6, 4, axis=0), 4, axis=1)
+        result = enlarge(source, 4)
+        np.testing.assert_allclose(result[2:30, 24:, :3].mean(axis=(0, 1)), (200, 40, 10), atol=6)
+        self.assertEqual(result[..., 3].min(), 255)
+
+    def test_missing_model_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder, self.assertRaises(upscaler.ModelError):
+            upscaler.find_model(folder)
+
+    def test_display_lists_yield_the_textures_they_draw(self):
+        rom = bytearray(self.rom)
+        image, commands = 0x80278000, 0x80279000
+        write(rom, image, bytes(range(256)) * 8)
+        write(rom, commands, struct.pack(
+            ">16I", 0xFD700000, image, 0xF5700000, 0x07080200, 0xF3000000, 0x073FF100,
+            0xF5681000, 0x00098250, 0xF2000000, 0x0007C07C, 0xB1000000, 0, 0xB8000000, 0, 0, 0))
+        memory = rom_fonts.GameMemory(bytes(rom))
+        found = list(scenery.Reader(memory, commands, 64).draws())
+        self.assertEqual(len(found), 1)
+        self.assertEqual((found[0].address, found[0].tile.width, found[0].tile.height), (image, 32, 32))
 
     def test_wrong_rom_is_refused(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as errors:

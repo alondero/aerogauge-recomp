@@ -57,6 +57,51 @@ class Outline:
         half = thickness / 2
         return self.polygon((x0 - half, y0), (x0 + half, y0), (x1 + half, y1), (x1 - half, y1))
 
+    def sweep(self, points, closed=False, reach=0.5):
+        """Drag an elliptical pen along points (x, y, rounded), squaring off ends and sharp corners."""
+        half_stem, half_bar = self.box.stem / 2, self.box.bar / 2
+        path = round_corners(points, closed, reach)
+        for (x0, y0), (x1, y1) in zip(path, path[1:]):
+            across, down = (x1 - x0) / half_stem, (y1 - y0) / half_bar
+            length = np.hypot(across, down)
+            if length < 1e-6:
+                continue
+            dx, dy = -down / length * half_stem, across / length * half_bar
+            self.polygon((x0 + dx, y0 + dy), (x1 + dx, y1 + dy), (x1 - dx, y1 - dy), (x0 - dx, y0 - dy))
+        for x, y in path[1:-1]:
+            self.polygon(*((x + half_stem * np.cos(turn), y + half_bar * np.sin(turn))
+                           for turn in np.linspace(0, 2 * np.pi, 24, endpoint=False)))
+        squared = [point for point in points if not point[2]] + ([] if closed else [points[0], points[-1]])
+        for x, y, _ in squared:
+            self.rect(x - half_stem, y - half_bar, x + half_stem, y + half_bar)
+        return self
+
+
+ELLIPTICAL = 1.2
+
+
+def round_corners(points, closed, reach, steps=10):
+    """Replace every rounded corner with an elliptical arc reaching towards the next corners."""
+    path = []
+    count = len(points)
+    for index, (x, y, rounded) in enumerate(points):
+        if not rounded or not closed and index in (0, count - 1):
+            path.append((x, y))
+            continue
+        before, after = points[index - 1], points[(index + 1) % count]
+        arms = []
+        for neighbour, last in ((before, not closed and index == 1), (after, not closed and index == count - 2)):
+            across, down = neighbour[0] - x, neighbour[1] - y
+            length = max(np.hypot(across, down), 1e-6)
+            arms.append((across / length, down / length, length * (1.0 if last or not neighbour[2] else reach)))
+        radius = min(arm[2] for arm in arms) * ELLIPTICAL
+        ends = [(x + across * min(limit, radius), y + down * min(limit, radius)) for across, down, limit in arms]
+        for turn in np.linspace(0, np.pi / 2, steps):
+            before_weight, after_weight = 1 - np.sin(turn), 1 - np.cos(turn)
+            path.append((x + (ends[0][0] - x) * before_weight + (ends[1][0] - x) * after_weight,
+                         y + (ends[0][1] - y) * before_weight + (ends[1][1] - y) * after_weight))
+    return path + path[:1] if closed else path
+
 
 GLYPHS = {}
 ALL_CORNERS = "nw ne se sw"
@@ -92,9 +137,9 @@ def render_layers(outline, scale, padding=0.0, slant=0.0, rounding=0.0, origin=(
 def fill_polygon(pen, points, value):
     xs = [round(x) for x, _ in points]
     ys = [round(y) for _, y in points]
-    if len(points) == 4 and xs[0] == xs[3] and xs[1] == xs[2] and ys[0] == ys[1] and ys[2] == ys[3]:
-        if xs[1] > xs[0] and ys[2] > ys[0]:
-            pen.rectangle((xs[0], ys[0], xs[1] - 1, ys[2] - 1), fill=value)
+    if len(points) == 4 and len(set(xs)) <= 2 and len(set(ys)) <= 2:
+        if max(xs) > min(xs) and max(ys) > min(ys):
+            pen.rectangle((min(xs), min(ys), max(xs) - 1, max(ys) - 1), fill=value)
         return
     pen.polygon([(x - 0.5, y - 0.5) for x, y in points], fill=value)
 
@@ -104,16 +149,6 @@ def coverage(outline, size, origin, slant=0.0, detail=8, rounding=0.0):
     width, height = round(size[0]), round(size[1])
     pixels = np.asarray(mask, dtype=np.float32) / 255.0
     return pixels[:height * detail, :width * detail].reshape(height, detail, width, detail).mean(axis=(1, 3))
-
-
-def variants(character):
-    if character in GLYPHS:
-        return GLYPHS[character]
-    return GLYPHS.get(character.upper(), [])
-
-
-def draw_glyph(character, box, variant=0):
-    return variants(character)[variant](Outline(box))
 
 
 @glyph("0O")
@@ -359,7 +394,7 @@ def square_j(o):
     return o.rect(0, b.height * 0.6, b.stem, b.height - b.cut)
 
 
-@glyph("Kk")
+@glyph("K")
 def cut_k(o):
     b = o.box
     o.rect(0, 0, b.stem, b.height)
@@ -378,6 +413,15 @@ def square_k(o):
     o.rect(0, b.middle, b.width - b.cut, b.middle + b.bar)
     o.rect(b.width - b.stem - b.cut, 0, b.width - b.cut, b.middle)
     return o.rect(b.width - b.stem, b.middle + b.bar * 0.5, b.width, b.height)
+
+
+@glyph("J")
+def capped_j(o):
+    b = o.box
+    middle = b.width * 0.6
+    o.rect(b.width * 0.12, 0, b.width, b.bar).rect(middle - b.stem / 2, 0, middle + b.stem / 2, b.height - b.cut)
+    o.panel(0, b.height - b.bar, middle + b.stem / 2, b.height, "se sw")
+    return o.rect(0, b.height * 0.68, min(b.stem, middle - b.stem / 2), b.height - b.cut)
 
 
 @glyph("L")
@@ -451,14 +495,6 @@ def square_r(o):
     start = b.width * 0.42
     return o.polygon((start, bottom - b.bar), (start + b.stem, bottom - b.bar), (b.width, b.height),
                      (b.width - b.stem, b.height))
-
-
-@glyph("R")
-def upright_r(o):
-    b = o.box
-    o.panel(0, 0, b.width, b.height, "ne")
-    o.erase(b.stem, b.bar, b.width - b.stem, b.middle)
-    return o.erase(b.stem, b.middle + b.bar, b.width - b.stem, b.height)
 
 
 @glyph("T")
@@ -575,11 +611,64 @@ def lower_h(o):
     return o.rect(b.width - b.stem, top + b.cut, b.width, b.height)
 
 
-@glyph("ij!")
+@glyph("!")
+def exclamation(o):
+    b = o.box
+    dot = min(max(b.bar, b.stem * 0.7), b.height * 0.22)
+    return o.rect(0, 0, b.width, b.height - dot * 1.7).rect(0, b.height - dot, b.width, b.height)
+
+
+@glyph("ij")
 def dotted_stem(o):
     b = o.box
+    if b.width > b.stem * 1.6:
+        return slab_i(o)
     dot = min(b.bar, b.height * 0.22)
     return o.rect(0, 0, b.width, dot).rect(0, dot * 1.9, b.width, b.height)
+
+
+@glyph("i")
+def slab_i(o):
+    b = o.box
+    left, dot = (b.width - b.stem) / 2, min(b.bar, b.height * 0.2)
+    top = dot * 1.9
+    o.rect(left, 0, left + b.stem, dot).rect(0, top, left + b.stem, top + b.bar)
+    return o.rect(left, top, left + b.stem, b.height).rect(0, b.height - b.bar, b.width, b.height)
+
+
+@glyph("j")
+def hooked_j(o):
+    b = o.box
+    left, dot = b.width - b.stem, min(b.bar, b.height * 0.2)
+    top = dot * 1.9
+    o.rect(left, 0, b.width, dot).rect(max(0, left - b.stem * 0.6), top, b.width, top + b.bar)
+    o.rect(left, top, b.width, b.height - b.cut)
+    return o.panel(0, b.height - b.bar, b.width, b.height, "se")
+
+
+@glyph("l")
+def flagged_l(o):
+    b = o.box
+    left = (b.width - b.stem) / 2
+    return o.rect(0, 0, left + b.stem, b.bar).rect(left, 0, left + b.stem, b.height)
+
+
+@glyph("l")
+def slab_l(o):
+    b = o.box
+    return flagged_l(o).rect(0, b.height - b.bar, b.width, b.height)
+
+
+@glyph("k")
+def lower_k(o):
+    b = o.box
+    top = b.height * 0.3
+    middle = (top + b.height - b.bar) / 2
+    reach, joint = min(b.stem * 1.25, b.width * 0.5), b.stem * 0.8
+    o.rect(0, 0, b.stem, b.height).rect(0, middle, b.width * 0.55, middle + b.bar)
+    half = middle + b.bar / 2
+    o.polygon((b.width - reach, top), (b.width, top), (joint + reach, half), (joint, half))
+    return o.polygon((joint, half), (joint + reach, half), (b.width, b.height), (b.width - reach, b.height))
 
 
 @glyph("p")
@@ -611,16 +700,25 @@ def lower_y(o):
     return o.panel(b.width * 0.1, b.height - b.bar, b.width, b.height, "se")
 
 
-@glyph(".-_,'`")
+@glyph(".-_'`")
 def solid_mark(o):
     b = o.box
     return o.rect(0, 0, b.width, b.height)
 
 
-@glyph(",'")
+@glyph("'")
 def slanted_mark(o):
     b = o.box
     return o.polygon((b.width * 0.3, 0), (b.width, 0), (b.width * 0.6, b.height), (0, b.height))
+
+
+@glyph(",")
+def comma(o):
+    b = o.box
+    head = min(b.height * 0.62, b.width)
+    left = min(b.width * 0.3, b.width - b.stem) if b.width > b.stem else 0
+    o.rect(0, 0, b.width, head)
+    return o.polygon((left, head), (b.width, head), (b.width * 0.55, b.height), (left * 0.5, b.height))
 
 
 @glyph(":")
@@ -649,8 +747,9 @@ def slash(o):
 @glyph("+")
 def plus(o):
     b = o.box
+    half = min(b.stem, b.bar * 1.5) / 2
     o.rect(0, b.middle, b.width, b.middle + b.bar)
-    return o.rect(b.width / 2 - b.stem / 2, 0, b.width / 2 + b.stem / 2, b.height)
+    return o.rect(b.width / 2 - half, 0, b.width / 2 + half, b.height)
 
 
 @glyph("=")
@@ -670,7 +769,7 @@ def quotes(o):
 @glyph("?")
 def question(o):
     b = o.box
-    middle, dot = b.width / 2, min(b.bar, b.height * 0.2)
+    middle, dot = b.width / 2, min(max(b.bar, b.stem * 0.7), b.height * 0.2)
     turn = b.height * 0.42
     o.panel(0, 0, b.width, b.bar, "nw ne").rect(b.width - b.stem, b.cut, b.width, turn + b.bar)
     o.rect(0, b.cut, b.stem, b.height * 0.28)
@@ -731,13 +830,3 @@ def ampersand(o):
     o.erase(b.width - inset - b.stem, b.middle + b.bar, b.width - inset, b.height * 0.68)
     return o.polygon((b.width * 0.45, b.middle), (b.width * 0.45 + b.stem, b.middle), (b.width, b.height),
                      (b.width - b.stem, b.height))
-
-
-@glyph("@")
-def at_sign(o):
-    b = o.box
-    o.ring(0, 0, b.width, b.height, ALL_CORNERS)
-    stem, bar = b.stem * 0.8, b.bar * 0.8
-    left, top = b.width * 0.36, b.height * 0.32
-    o.rect(left, top, b.width, b.height * 0.72)
-    return o.erase(left + stem, top + bar, b.width - b.stem, b.height * 0.72 - bar)

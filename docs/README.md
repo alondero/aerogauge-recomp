@@ -29,8 +29,8 @@ Developers need clear build steps, evidence, and ownership.
   change a file by hand. The normal settings screen is the preferred path.
 - [Modding](modding.md) explains installing packages and the experimental
   code-mod and texture-pack support.
-- [HD text pack](hd-text.md) builds a high-resolution replacement for the game's
-  lettering from the player's own ROM.
+- [HD texture packs](hd-text.md) builds high-resolution replacements for the
+  game's lettering, or for every texture, from the player's own ROM.
 - [Cheats](cheats.md) covers the session-only damage and standings toggles,
   their ROM entry points, and verification limits.
 - [Controllers and accessories](controllers.md) explains input, Controller

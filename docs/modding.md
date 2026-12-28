@@ -59,14 +59,16 @@ Disable the incompatible package, close Settings, and start AeroGauge again. A
 failed load does not retry on its own, so a restart is the recovery step; a bad
 package does not turn into a boot loop.
 
-### Companion texture packs (planned)
+### Companion texture packs
 
-Companion RT64 texture packs are planned under two variants targeting the USA ROM (`aerogauge`):
+`tools/hd_text` builds two RT64 texture packs from your own USA ROM (`aerogauge`):
 
-- **HUD variant** (`aerogauge-rt64-text-hud.rtz`): fonts, race banners, craft name banners, HUD, minimaps, menus, boot splash, and title screen.
-- **Text-only variant** (`aerogauge-rt64-text-only.rtz`): fonts, race banners, and craft name banners. [HD text pack](hd-text.md) explains how to build this from your own ROM.
+- **Text-only variant** (`aerogauge-rt64-text-only.rtz`): fonts, menu lettering, the race display, course signs, and craft lettering.
+- **Full variant** (`aerogauge-rt64-hd.rtz`): every texture, including all of the above.
 
-Because these packs ship a `mod.json` manifest targeting the USA ROM, they appear in Mods only when running USA (`aerogauge`), not Japan Rev A (`aerogauge.jp.rev_a`). When distributed, copy the desired `.rtz` into the user-data `mods/` directory or select it using **Install Mods** in the pre-game launcher (`AERO_LAUNCHER=1`).
+[HD texture packs](hd-text.md) explains how to build them.
+
+Because these packs ship a `mod.json` manifest targeting the USA ROM, they appear in Mods only when running USA (`aerogauge`), not Japan Rev A (`aerogauge.jp.rev_a`). Copy the desired `.rtz` into the user-data `mods/` directory or select it using **Install Mods** in the pre-game launcher (`AERO_LAUNCHER=1`).
 
 ## Legacy texture pack setting
 

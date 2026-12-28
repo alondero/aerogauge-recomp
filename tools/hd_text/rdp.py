@@ -72,7 +72,7 @@ def hash_tile(tmem, tile):
         data = bytes(tmem[half + address:half + address + count])
         digest.update(data)
         if tile.tlut:
-            for value in data:
+            for value in set(data):
                 used.update((value & 15, value >> 4) if tile.size == SIZE_4 else (value,))
 
     def add_wrapped(address, count, odd_row, half):
@@ -108,45 +108,39 @@ def hash_tile(tmem, tile):
     return digest.intdigest()
 
 
-def decode_color16(value, is_ia):
+def expand_color16(values, is_ia):
     if is_ia:
-        return (value >> 8,) * 3 + (value & 255,)
-    red, green, blue = value >> 11 & 31, value >> 6 & 31, value >> 1 & 31
-    return tuple(channel << 3 | channel >> 2 for channel in (red, green, blue)) + (255 * (value & 1),)
+        shade, alpha = values >> 8, values & 255
+        return np.stack([shade, shade, shade, alpha], axis=-1).astype(np.uint8)
+    channels = [values >> shift & 31 for shift in (11, 6, 1)]
+    return np.stack([channel << 3 | channel >> 2 for channel in channels] + [255 * (values & 1)],
+                    axis=-1).astype(np.uint8)
 
 
 def decode_tile(tmem, tile):
     """Return the tile's texels as a height by width by RGBA uint8 array."""
     if tile.size == SIZE_32 or tile.format == FORMAT_YUV:
         raise UnsupportedTile(f"format {tile.format} size {tile.size}")
-    pixels = np.zeros((tile.height, tile.width, 4), dtype=np.uint8)
+    memory = np.frombuffer(bytes(tmem), np.uint8).astype(np.int32)
     limit = PALETTE_START if tile.tlut else TMEM_SIZE
-    for y in range(tile.height):
-        swap = 4 if y & 1 else 0
-        row = tile.tmem * 8 + y * tile.line * 8
+    rows = np.arange(tile.height)[:, None]
+    column = np.arange(tile.width)[None]
+    start = tile.tmem * 8 + rows * tile.line * 8
 
-        def byte(offset):
-            return int(tmem[(row + offset ^ swap) % limit])
+    def read(offset):
+        return memory[(start + offset ^ (rows & 1) * 4) % limit]
 
-        for x in range(tile.width):
-            pixels[y, x] = decode_texel(tmem, tile, byte, x)
-    return pixels
-
-
-def decode_texel(tmem, tile, byte, x):
     if tile.size == SIZE_16:
-        return decode_color16(byte(x * 2) << 8 | byte(x * 2 + 1), tile.format == FORMAT_IA)
-    if tile.size == SIZE_8:
-        value = byte(x)
-    else:
-        value = byte(x >> 1) >> (0 if x & 1 else 4) & 15
+        return expand_color16(read(column * 2) << 8 | read(column * 2 + 1), tile.format == FORMAT_IA)
+    values = read(column) if tile.size == SIZE_8 else read(column >> 1) >> np.where(column & 1, 0, 4) & 15
     if tile.tlut:
-        index = value + (tile.palette * 16 if tile.size == SIZE_4 else 0)
-        address = PALETTE_START + index * 8
-        return decode_color16(int(tmem[address]) << 8 | int(tmem[address + 1]), tile.tlut == TLUT_IA16)
-    if tile.format == FORMAT_IA:
-        if tile.size == SIZE_8:
-            return ((value >> 4) * 17,) * 3 + ((value & 15) * 17,)
-        shade = value >> 1
-        return (shade << 5 | shade << 2 | shade >> 1,) * 3 + (255 * (value & 1),)
-    return (value * 17 if tile.size == SIZE_4 else value,) * 4
+        address = PALETTE_START + (values + (tile.palette * 16 if tile.size == SIZE_4 else 0)) * 8
+        return expand_color16(memory[address] << 8 | memory[address + 1], tile.tlut == TLUT_IA16)
+    alpha = values * 17 if tile.size == SIZE_4 else values
+    shade = alpha
+    if tile.format == FORMAT_IA and tile.size == SIZE_8:
+        shade, alpha = (values >> 4) * 17, (values & 15) * 17
+    elif tile.format == FORMAT_IA:
+        bits = values >> 1
+        shade, alpha = bits << 5 | bits << 2 | bits >> 1, 255 * (values & 1)
+    return np.stack([shade, shade, shade, alpha], axis=-1).astype(np.uint8)

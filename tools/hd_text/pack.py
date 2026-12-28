@@ -8,8 +8,15 @@ from PIL import Image
 
 from . import rdp
 
-MOD_ID = "aerogauge_hd_text"
 MINIMUM_RECOMP_VERSION = "1.0.0"
+MANIFESTS = {
+    False: ("aerogauge_hd_text", "AeroGauge HD Text", "Redraws the game's lettering for high resolutions.",
+            "Replaces the lettering in the game's fonts, menus, race display, signs, and craft with "
+            "high-resolution versions modelled on the originals. Load it above other texture packs."),
+    True: ("aerogauge_hd", "AeroGauge HD", "Redraws every texture and all lettering for high resolutions.",
+           "Replaces the textures of the courses, craft, menus, and race display with detailed versions that keep "
+           "the original designs. It includes the HD text pack."),
+}
 DXGI_R8G8B8A8_UNORM = 28
 ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
@@ -44,35 +51,37 @@ def encode_dds(pixels):
 
 
 def database(entries):
+    """Fonts are resident because they are small and pop in badly; everything else is streamed."""
     textures = [{"path": path, "hashes": {"rt64": f"{digest:016x}"}, "shift": shift}
                 for digest, (path, shift, _) in sorted(entries.items())]
     return {"configuration": {"autoPath": "rt64", "configurationVersion": 3, "hashVersion": rdp.HASH_VERSION,
-                              "defaultOperation": "preload", "defaultShift": "none"},
-            "textures": textures, "operationFilters": [], "shiftFilters": [], "extraFiles": []}
+                              "defaultOperation": "stream", "defaultShift": "none"},
+            "textures": textures, "operationFilters": [{"wildcard": "fonts/*", "operation": "preload"}],
+            "shiftFilters": [], "extraFiles": []}
 
 
-def manifest(version):
-    return {"game_id": "aerogauge", "id": MOD_ID, "version": version, "display_name": "AeroGauge HD Text",
-            "short_description": "Redraws the game's lettering for high resolutions.",
-            "description": "Replaces the game's fonts with a high-resolution typeface modelled on the originals. "
-                           "Load it above other texture packs.",
+def manifest(version, full):
+    name, title, summary, details = MANIFESTS[full]
+    return {"game_id": "aerogauge", "id": name, "version": version, "display_name": title,
+            "short_description": summary, "description": details,
             "authors": ["AeroGauge Recompiled contributors"], "minimum_recomp_version": MINIMUM_RECOMP_VERSION,
             "enabled_by_default": True}
 
 
-def write_pack(path, entries, version):
+def write_pack(path, entries, version, full=False):
     """Entries map a hash to (path in pack, shift, RGBA pixels)."""
-    files = {"mod.json": json.dumps(manifest(version), indent=2).encode(),
-             "rt64.json": json.dumps(database(entries), indent=2).encode()}
-    for name, _, pixels in entries.values():
-        if name not in files:
-            files[name] = encode_dds(pixels)
+    images = {name: pixels for name, _, pixels in entries.values()}
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w") as archive:
-        for name, data in files.items():
+        def add(name, data):
             info = zipfile.ZipInfo(name, ZIP_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, data)
+
+        add("mod.json", json.dumps(manifest(version, full), indent=2).encode())
+        add("rt64.json", json.dumps(database(entries), separators=(",", ":")).encode())
+        for name, pixels in images.items():
+            add(name, encode_dds(pixels))
 
 
 def write_png(path, pixels):

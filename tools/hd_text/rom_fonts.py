@@ -1,4 +1,5 @@
 """Find every character the USA ROM can draw and the exact texture RT64 sees for it."""
+import copy
 import struct
 from dataclasses import dataclass
 
@@ -23,7 +24,6 @@ WRAP_CLAMP = 2
 GLYPH_SIZE = 12
 
 FONTS = {
-    "lap_label": 0x80082B40,
     "boot_caption": 0x8008BC38,
     "large": 0x8008BEBC,
     "notice": 0x8008C0EC,
@@ -31,9 +31,11 @@ FONTS = {
     "small": 0x8008C540,
     "place": 0x8008C5F0,
     "time": 0x8008C6A0,
-    "clock": 0x8008C8CC,
-    "clock_small": 0x8008C8D4,
+    "race_clock": 0x8008C8C4,
+    "lap_clock": 0x8008C8CC,
+    "small_clock": 0x8008C8D4,
 }
+LAP_GAUGE = 0x80082B40
 CREDITS_FONT_POINTER = 0x80082828
 FONT_SEARCH = (0x80081E00, 0x8008D000)
 
@@ -94,9 +96,17 @@ class GameMemory:
             self.regions.append((OVERLAY_RAM, start, end - start))
         self.segment_1 = self.word(SEGMENT_1_SOURCE) or ASSETS_RAM
 
+    def with_scene(self, start, end):
+        """Return the same memory with another cartridge range loaded where scenes go."""
+        memory = copy.copy(self)
+        memory.regions = self.regions[:2] + [(OVERLAY_RAM, start, end - start)]
+        return memory
+
     def bytes(self, address, count):
         if address >> 24 == 1:
             address = self.segment_1 + (address & 0xFFFFFF)
+        elif address >> 24 == 4:
+            address = OVERLAY_RAM + (address & 0xFFFFFF)
         for ram, rom, size in self.regions:
             if ram <= address and address + count <= ram + size:
                 offset = address - ram + rom
@@ -159,7 +169,7 @@ def read_font(memory, font):
 def discover_fonts(memory):
     """Return named fonts plus any other table in the data segment with a font's exact shape."""
     fonts = dict(FONTS)
-    known = set(FONTS.values())
+    known = {*FONTS.values(), LAP_GAUGE}
     candidates = [("credits", memory.word(CREDITS_FONT_POINTER))]
     candidates += [(f"font_{address:08x}", address) for address in range(*FONT_SEARCH, 4)]
     for name, address in candidates:
