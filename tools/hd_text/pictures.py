@@ -28,6 +28,7 @@ class Wording:
     ground: np.ndarray = None
     tiny: bool = False
     slanted: bool = False
+    bar: bool = False
     weight: float = None
 
 
@@ -101,7 +102,7 @@ def read_wording(part):
             words.ink = read_color(mark)
         elif mark.startswith("on "):
             words.ground = read_color(mark[3:])
-        elif mark in ("tiny", "slanted"):
+        elif mark in ("tiny", "slanted", "bar"):
             setattr(words, mark, True)
         elif mark.startswith("weight "):
             words.weight = float(mark.split()[1])
@@ -212,7 +213,7 @@ def find_cover(values, face, ground):
 def read_lines(region, words):
     """Fit the wording under each color reading and keep the one whose letters match best."""
     values, texts = artwork.premultiply(region), words.text.split("\n")
-    slants = typesetting.SLANTS[1:] if words.slanted else typesetting.SLANTS
+    slants = typesetting.SLANTS[1:] if words.slanted else typesetting.SLANTS[:1 if words.bar else None]
     best, reason = None, None
     for face, ground in color_pairs(values, words.ink, words.ground):
         cover = find_cover(values, face, ground)
@@ -288,7 +289,15 @@ def draw_shadow(region, cover, face, scale):
     return artwork.premultiply(np.median(deepest, axis=0)[None, None]) * best[1][..., None]
 
 
-def reletter(region, enlarged, words, scale):
+def draw_bar(strip, face, scale):
+    """Continue a plain bar behind lettering, with the soft dark edge its letters stand on."""
+    halo = ndimage.gaussian_filter(face, scale * 0.6)
+    bar = np.repeat(artwork.premultiply(strip).mean(axis=1, keepdims=True), face.shape[1], axis=1)
+    bar[..., :3] *= 1 - 0.9 * np.minimum(1, 2.5 * halo[..., None])
+    return bar
+
+
+def reletter(region, enlarged, words, scale, strip=None):
     """Replace the lettering in one box of an enlarged picture; return the lines that were set."""
     cover, rows, placed = read_lines(region, words)
     face = np.zeros(enlarged.shape[:2], np.float32)
@@ -301,7 +310,11 @@ def reletter(region, enlarged, words, scale):
         face[span] = lettering.shrink(typesetting.paint(line, size, scale * SUPERSAMPLE), SUPERSAMPLE) / 255
         color[span] = typesetting.gradient(line, size, scale)
         owned |= typesetting.footprint(line, face.shape, top, scale)
+    if words.bar:
+        color[...] = words.ink * 255
     ink = artwork.premultiply(color)
+    if words.bar:
+        return artwork.unpremultiply(ink * face[..., None] + draw_bar(strip, face, scale) * (1 - face[..., None])), placed
     shadow = draw_shadow(region, cover, face, scale)
     if shadow is not None:
         return artwork.unpremultiply(ink * face[..., None] + shadow * (1 - face[..., None])), placed
@@ -363,7 +376,12 @@ def redraw(picture, source, scale, enlarge=artwork.enlarge):
             raise PictureError(f"{picture.name} {words.text!r}: box is outside the picture")
         place = np.s_[top * scale:bottom * scale, left * scale:right * scale]
         try:
-            enlarged[place], lines = reletter(source[top:bottom, left:right], enlarged[place], words, scale)
+            strip = enlarged[place[0], -3 * scale:-scale]
+            if words.bar and not words.text:
+                bare = np.zeros(enlarged[place].shape[:2], np.float32)
+                enlarged[place] = artwork.unpremultiply(draw_bar(strip, bare, scale))
+                continue
+            enlarged[place], lines = reletter(source[top:bottom, left:right], enlarged[place], words, scale, strip)
             likeness += [line.likeness for line in lines]
         except (PictureError, ValueError) as error:
             problems.append(f"{picture.name} {words.text!r} traced from the original: {error}")

@@ -310,6 +310,16 @@ class HdTextTests(unittest.TestCase):
         button[cover > 0] = 0
         self.assertIsNone(pictures.draw_shadow(button, cover, face, scale))
 
+    def test_bar_runs_on_behind_its_lettering(self):
+        scale = 4
+        strip = np.zeros((8 * scale, 2 * scale, 4), np.float32)
+        strip[..., :3], strip[..., 3] = np.linspace(200, 40, 8 * scale)[:, None, None], 255
+        face = np.zeros((8 * scale, 20 * scale), np.float32)
+        face[8:24, 32:48] = 1
+        bar = artwork.unpremultiply(pictures.draw_bar(strip, face, scale))
+        np.testing.assert_allclose(bar[:, 0, 0], strip[:, 0, 0], atol=1)
+        self.assertLess(bar[16, 31, 0], 0.5 * strip[16, 0, 0])
+
     def test_covered_part_leaves_no_trace_outside(self):
         source = np.zeros((12, 12, 4), np.uint8)
         source[..., 3] = 255
