@@ -34,33 +34,47 @@ class GeneratedInputTests(unittest.TestCase):
     def test_the_runtime_defines_exactly_the_ignored_functions(self):
         sources = "".join((ROOT / "miyoo/hh" / name).read_text(encoding="utf-8")
                           for name in ("hh_recomp.c", "hh_aero.c"))
-        defined = set(re.findall(r"^void ((?:hle_|aero_pak_)\w+)\(uint8_t \*rdram", sources, re.MULTILINE))
+        defined = set(re.findall(r"^void ((?:hle_|aero_pak_|aero_double_|aero_float_)\w+)\(uint8_t \*rdram", sources, re.MULTILINE))
         self.assertEqual(defined, set(self.ignored))
 
     def test_desktop_replacements_are_recompiled_under_plain_names(self):
         by_name = {f["name"]: f["vram"] for f in self.section["functions"]}
-        for name in miyoo.RETAIL:
+        replaced = set(self.patches["ignored"]) - set(miyoo.NATIVE)
+        self.assertIn("guPerspectiveF", replaced)
+        self.assertLessEqual(set(self.patches["aero_native_replacements"]) - set(miyoo.NATIVE), replaced)
+        for name in replaced:
             self.assertNotIn(name, self.names)
             plain = f"func_{by_name[name]:08X}"
             self.assertIn(plain, self.names)
             self.assertNotIn(plain, self.ignored)
             self.assertNotIn(plain, self.stubs)
 
-    def test_an_undecided_desktop_replacement_fails_generation(self):
-        patches = dict(self.patches, ignored=self.patches["ignored"] + ["func_80000450"])
-        with self.assertRaisesRegex(SystemExit, "func_80000450"):
-            miyoo.plan(self.section, patches)
+    def test_only_the_runtime_routes_keep_a_name(self):
+        named = {name for name in self.names if not re.fullmatch(r"func_[0-9A-F]{8}", name)}
+        self.assertEqual(named, set(self.ignored))
+
+    def test_inconsistent_desktop_inputs_fail_generation(self):
+        renamed = dict(self.patches, ignored=self.patches["ignored"] + ["no_such_function"])
+        with self.assertRaisesRegex(SystemExit, "no_such_function"):
+            miyoo.plan(self.section, renamed)
+        stub = self.patches["stubs"][0]
+        both = dict(self.patches, ignored=self.patches["ignored"] + [stub])
+        with self.assertRaisesRegex(SystemExit, stub):
+            miyoo.plan(self.section, both)
 
     def test_stubs_follow_the_desktop_config(self):
         self.assertEqual(self.config["stubs"], self.patches["stubs"])
         self.assertFalse(set(self.stubs) & set(self.ignored))
 
-    def test_the_audio_backlog_hook_is_the_only_patch(self):
+    def test_the_audio_hooks_are_the_only_patches(self):
         self.assertEqual(set(self.config), {"stubs", "ignored", "hook"})
-        hook, = self.config["hook"]
-        self.assertEqual((hook["func"], hook["before_vram"]), ("func_80065240", 0x80065240))
-        self.assertIn("hh_aero_sched_entry", hook["text"])
-        self.assertIn(hook["func"], self.names)
+        hooks = {hook["func"]: hook for hook in self.config["hook"]}
+        self.assertEqual(set(hooks), {"func_80065240", "func_8006A3A0"})
+        for name, hook in hooks.items():
+            self.assertEqual(f"func_{hook['before_vram']:08X}", name)
+            self.assertIn(name, self.names)
+        self.assertIn("hh_aero_sched_entry", hooks["func_80065240"]["text"])
+        self.assertIn("hh_aero_take_event_entry", hooks["func_8006A3A0"]["text"])
 
     def test_function_table_is_sorted_and_complete(self):
         addresses = [int(a, 16) for a in re.findall(r"\{ 0x([0-9A-F]{8})u, ", self.files["aero_functable.c"])]

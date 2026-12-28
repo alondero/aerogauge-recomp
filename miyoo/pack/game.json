@@ -4,6 +4,7 @@
   "folder": "AeroGauge",
   "exe": "aerogauge",
   "files": ["aerogauge"],
+  "licenses": ["../../LICENSE", "../LICENSE.miyoo64", "../hh/recomp/LICENSE.N64Recomp"],
   "icon": "icon.png",
   "env": "AERO",
   "data": "data",

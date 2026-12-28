@@ -1,5 +1,6 @@
 """Compile and run the Miyoo renderer's ROM-free pixel helpers."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,17 @@ class MiyooRendererTests(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(executable)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_switches_the_second_core_reads_are_set_before_it_draws(self):
+        source = (ROOT / "miyoo/hh/gfx/gfx_soft.c").read_text(encoding="utf-8")
+        rows, rest = source.split("static int batch_raster(", 1)
+        startup = rest.split("static void raster_switches_init(void) {", 1)[1].split("\n}\n", 1)[0]
+        set_in = lambda text: set(re.findall(r"\b(s\w+) = [^;=]*(?:getenv|\be\[0\])", text))
+        game_thread_only = {"sBatchMin", "sCountAll", "sBoxState", "sSplitPx", "sTrilin", "sTd"}
+        chosen_in_mip_lod_init = {"sMipLod", "sMipFar"}
+        self.assertIn("sRowE", set_in(rows))
+        self.assertIn("mip_lod_init();", startup)
+        self.assertEqual(set_in(rows) - set_in(startup) - game_thread_only - chosen_in_mip_lod_init, set())
 
 
 if __name__ == "__main__":

@@ -396,7 +396,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake gcc-multilib python3-numpy xz-utils
+            build-essential cmake gcc-multilib python3-numpy qemu-user xz-utils
           curl -fsSL -o "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" \
             https://github.com/shauninman/miyoomini-toolchain-buildroot/releases/download/v0.0.3/miyoomini-toolchain.tar.xz
           printf '%s  %s\n' "$TOOLCHAIN_SHA256" "$RUNNER_TEMP/miyoomini-toolchain.tar.xz" | sha256sum -c -
@@ -405,7 +405,7 @@ jobs:
           test -x /opt/miyoomini-toolchain/usr/bin/arm-linux-gnueabihf-gcc
 
       - name: Run Miyoo host tests
-        run: /usr/bin/python3 -B tests/run_required_unittests.py tests.test_gen_miyoo_recomp tests.test_miyoo_audio tests.test_miyoo_renderer tests.test_miyoo_runtime
+        run: /usr/bin/python3 -B tests/run_required_unittests.py tests.test_gen_miyoo_recomp tests.test_miyoo_audio tests.test_miyoo_held_frame tests.test_miyoo_pack tests.test_miyoo_renderer tests.test_miyoo_runtime
 
       - name: Fetch ROM from private assets repo
         uses: actions/checkout@v4
@@ -437,7 +437,12 @@ jobs:
           set -euo pipefail
           HH_VERSION="$(git rev-parse --short HEAD)"
           export HH_VERSION
+          export HH_RELEASE="${AERO_VERSION#v}"
           miyoo/tools/build_miyoo.sh "$MIYOO_BUILD" "aerogauge-recomp-${AERO_VERSION#v}-miyoo.zip"
+
+      - name: Play into a race with the ARM build under QEMU
+        timeout-minutes: 20
+        run: miyoo/tools/smoke_arm.sh "$MIYOO_BUILD"
 
       - name: Remove ROM and generated code
         if: always()

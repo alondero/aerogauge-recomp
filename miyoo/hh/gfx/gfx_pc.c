@@ -1339,8 +1339,21 @@ static inline bool gfx_tlut16(uint32_t siz) {
 
 static uint32_t gfx_texture_content_hash_raw(int tile, uint32_t fmt, uint32_t siz);
 static uint32_t hh_mask_hash; /* HH_XRAM: the tile-1 alpha mask merged into this import (0: none) */
+/* XLU_SURF, XLU_SURF2 in 2-cycle mode: both blender cycles mix with the picture, so the RDP applies the alpha twice,
+ * c * a * a + picture * (1 - a * a). Applied once, Dr. Mario's white fades, menu clouds and dimmed buttons came out too
+ * strong. The alpha is texture x shade: each is squared (the texture's at its import, with a cache key of its own).
+ * AERO_BLEND2=0: once, as before. */
+static bool gfx_bl2 SAVESTATE_EXCLUDE;
+static void gfx_bl2_state(bool two_cycle) {
+    static int on SAVESTATE_EXCLUDE = -1;
+    if (on < 0) { const char *e = getenv("AERO_BLEND2"); on = !(e && e[0] == '0'); }
+    const bool b = on && two_cycle && (rdp.other_mode_l >> 16) == 0x0050 && (rdp.other_mode_l & FORCE_BL);
+    if (b != gfx_bl2) { gfx_flush(); gfx_bl2 = b; rdp.textures_changed[0] = rdp.textures_changed[1] = true; }
+}
+static inline uint8_t gfx_bl2_sq(uint8_t a) { return (uint8_t) ((a * a + 127) / 255); }
+#define BL2_HASH (gfx_bl2 ? 0x5BD1E995u : 0u)
 static uint32_t gfx_texture_content_hash(int tile, uint32_t fmt, uint32_t siz) {
-    return gfx_texture_content_hash_raw(tile, fmt, siz) ^ hh_mask_hash;
+    return gfx_texture_content_hash_raw(tile, fmt, siz) ^ hh_mask_hash ^ BL2_HASH;
 }
 static uint32_t gfx_texture_content_hash_raw(int tile, uint32_t fmt, uint32_t siz) {
     const uint8_t *src = rdp.loaded_texture[gfx_tex_slot(tile)].addr;
@@ -1406,6 +1419,7 @@ extern int texman_can_hold(unsigned int num, unsigned int bytes);
  * import buffer (bit 0: S, bit 1: T); 0 falls back to plain repeat. */
 #define GFX_MAX_IMPORT_TEXELS 16384 /* largest imported texture (64x256 texels) */
 #define GFX_MAX_MIRROR_TEXELS 16384
+_Static_assert(GFX_MAX_IMPORT_TEXELS <= GFX_MAX_MIRROR_TEXELS, "an imported texture fits the alpha-squaring buffer");
 static uint8_t gfx_mirror_flags(uint32_t width, uint32_t height) {
     uint8_t m = 0;
     if (rdp.texture_tile.cms & G_TX_MIRROR) m |= 1;
@@ -1577,6 +1591,14 @@ static void gfx_upload_maybe_mirrored(const void *buf, uint32_t w, uint32_t h, u
         buf = merged;
         bpp = 4;
         type = GU_PSM_8888;
+    }
+    if (gfx_bl2 && bpp == 4 && w * h <= GFX_MAX_MIRROR_TEXELS) { /* 16-bit texels: alpha 0 or 255, the same squared */
+        static uint32_t sq[GFX_MAX_MIRROR_TEXELS] __attribute__((aligned(16)));
+        for (uint32_t i = 0; i < w * h; i++) {
+            const uint32_t c = ((const uint32_t *) buf)[i];
+            sq[i] = (c & 0x00FFFFFFu) | (uint32_t) gfx_bl2_sq((uint8_t) (c >> 24)) << 24;
+        }
+        buf = sq;
     }
     if (mirror == 0) {
         gfx_rapi->upload_texture((const uint8_t *) buf, w, h, type);
@@ -3133,6 +3155,18 @@ int gfx_front_n64filter;
 /* gSPTexture's level (the mip levels the draw may read, minus 1): the RDP's last LOD tile (AERO_MIPLOD) */
 static uint8_t gfx_tex_level;
 
+/* gfx_soft: the texture edge is the alpha-compare threshold's alone (no CVG_X_ALPHA), at the blend colour's alpha (see
+ * sAcmpMin). Dr. Mario dims the buttons not chosen and tints the character frames with black XLU_SURF at alpha 0x50 and
+ * 0x3F, threshold 1: dropped at 0x55. AERO_ACMPBLEND=0: as before (opaque under AERO_CVGALPHA, cut at 0x55). */
+static uint8_t hh_blend_a; /* G_SETBLENDCOLOR's alpha: the alpha-compare threshold */
+static void gfx_acmp_only(bool texture_edge) {
+    static int on SAVESTATE_EXCLUDE = -1, cur SAVESTATE_EXCLUDE = -1;
+    extern void gfx_soft_set_acmp_min(int a);
+    if (on < 0) { const char *e = getenv("AERO_ACMPBLEND"); on = !(e && e[0] == '0'); }
+    const int a = (on && texture_edge && !(rdp.other_mode_l & CVG_X_ALPHA)) ? (hh_blend_a ? hh_blend_a : 1) : 0;
+    if (a != cur) { gfx_flush(); gfx_soft_set_acmp_min(a); cur = a; }
+}
+
 static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
     gfx_prof_rebuilds++;
     {
@@ -3209,6 +3243,7 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
     // ground gradient show through as green patches (issue #1).
     bool two_cycle = (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_2CYCLE;
     bool use_alpha = two_cycle ? ((rdp.other_mode_l >> 16) & 3) == G_BL_1MA : ((rdp.other_mode_l >> 18) & 3) == G_BL_1MA;
+    gfx_bl2_state(two_cycle);
 #ifdef PORT_RAWCC
     /* Without FORCE_BL the RDP blends only partly covered (edge) pixels: a fully covered
      * pixel takes the blender's first input as is (angrylion z_compare: blend_en =
@@ -3224,6 +3259,7 @@ static void gfx_tri_rebuild_state(struct LoadedVertex *v1) {
      * and portraits: CI art whose clear palette entries must not paint) */
     if ((rdp.other_mode_l & (3U << G_MDSFT_ALPHACOMPARE)) == G_AC_THRESHOLD) texture_edge = true;
 #endif
+    gfx_acmp_only(texture_edge);
     bool use_noise = (rdp.other_mode_l & G_AC_DITHER) == G_AC_DITHER;
     if (texture_edge) {
         use_alpha = true;
@@ -3508,6 +3544,7 @@ static inline void gfx_emit_vertex(const struct LoadedVertex *cv, uint32_t cc_id
     if (tri_state.color_mode != 3) {
         out->k.r = out->k.g = out->k.b = out->k.a = 0;
     }
+    if (gfx_bl2) { out->color.a = gfx_bl2_sq(out->color.a); out->k.a = gfx_bl2_sq(out->k.a); }
 #ifdef PORT_RAWCC
     if (tri_state.use_fog && gfx_tilecensus > 0)
         gfx_fogcensus_v[tri_state.color_mode == 3][(rdp.fog_color.r | rdp.fog_color.g | rdp.fog_color.b) != 0]++;
@@ -4196,6 +4233,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
     // ground gradient show through as green patches (issue #1).
     bool two_cycle = (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_2CYCLE;
     bool use_alpha = two_cycle ? ((rdp.other_mode_l >> 16) & 3) == G_BL_1MA : ((rdp.other_mode_l >> 18) & 3) == G_BL_1MA;
+    gfx_bl2_state(two_cycle);
 #ifdef PORT_RAWCC
     /* Without FORCE_BL the RDP blends only partly covered (edge) pixels: a fully covered
      * pixel takes the blender's first input as is (angrylion z_compare: blend_en =
@@ -4228,6 +4266,7 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
 #if defined(HH_XRAM)
     if ((rdp.other_mode_l & (3U << G_MDSFT_ALPHACOMPARE)) == G_AC_THRESHOLD) texture_edge = true;
 #endif
+    gfx_acmp_only(texture_edge);
     bool use_noise = (rdp.other_mode_l & G_AC_DITHER) == G_AC_DITHER;
 
     if (texture_edge) {
@@ -4267,6 +4306,28 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
 #endif
     if (gfx_trace_frames > 0) port_log("  2d: cc %08X\n", (unsigned) cc_id);
     gfx_update_tex_lerp(cc_id, false);
+    /* A sprite under (TEXEL0 - ENV) * PRIM + ENV: Dr. Mario fades its menus' frames and panels in from white with it (ENV
+     * the white, PRIM from 0 to 255). The one vertex colour has no place for the part without the texel, so they stood
+     * there unfaded over the fading sky. Affine in the texel: K = ENV * (1 - PRIM) at texel 0 (the tex lerp's K) and
+     * K + PRIM at texel 255 (the vertex colour, below). AERO_2DFADE=0: as before. */
+    static int sFade2d SAVESTATE_EXCLUDE = -1;
+    if (sFade2d < 0) { const char *e = getenv("AERO_2DFADE"); sFade2d = !(e && e[0] == '0'); }
+    const struct RGBA fp = rdp.prim_color, fe = rdp.env_color;
+    const bool fade2d = sFade2d && (rdp.other_mode_h & (3U << G_MDSFT_CYCLETYPE)) == G_CYC_1CYCLE &&
+                        rdp.cc1[0] == G_CCMUX_TEXEL0 && rdp.cc1[1] == G_CCMUX_ENVIRONMENT && rdp.cc1[2] == G_CCMUX_PRIMITIVE &&
+                        rdp.cc1[3] == G_CCMUX_ENVIRONMENT && (fp.r & fp.g & fp.b) != 255 && (fe.r | fe.g | fe.b) != 0;
+    struct RGBA fade_k = { 0, 0, 0, 0 };
+    if (fade2d) {
+        extern void gfx_scegu_set_tex_lerp(bool on, uint8_t r, uint8_t g, uint8_t b);
+        fade_k.r = (uint8_t) (fe.r * (255 - fp.r) / 255);
+        fade_k.g = (uint8_t) (fe.g * (255 - fp.g) / 255);
+        fade_k.b = (uint8_t) (fe.b * (255 - fp.b) / 255);
+        cc_id = (cc_id & ~0xfffu) | CC_TEXEL0 | (CC_SHADE << 6); /* texel x vertex colour, lerped from K */
+        gfx_flush();
+        gfx_scegu_set_tex_lerp(true, fade_k.r, fade_k.g, fade_k.b);
+        rendering_state.tex_lerp = true;
+        rendering_state.lerp_k = fade_k;
+    }
 #ifdef PORT_RAWCC
     if (raw2d) {
         extern void gfx_scegu_set_tex_lerp(bool on, uint8_t r, uint8_t g, uint8_t b);
@@ -4390,6 +4451,12 @@ static void gfx_sp_tri1_2d(uint8_t vtx1_idx, uint8_t vtx2_idx, UNUSED uint8_t vt
             tri_buf[tri_num_vert].color.r = c.r; tri_buf[tri_num_vert].color.g = c.g; tri_buf[tri_num_vert].color.b = c.b;
         }
 #endif
+        if (fade2d) { /* K + PRIM never passes 255 */
+            tri_buf[tri_num_vert].color.r = (uint8_t) (fade_k.r + fp.r);
+            tri_buf[tri_num_vert].color.g = (uint8_t) (fade_k.g + fp.g);
+            tri_buf[tri_num_vert].color.b = (uint8_t) (fade_k.b + fp.b);
+        }
+        if (gfx_bl2) tri_buf[tri_num_vert].color.a = gfx_bl2_sq(tri_buf[tri_num_vert].color.a);
         tri_num_vert++;
     }
     if (gfx_trace_frames > 0) port_log("  2d: draw (%d,%d)-(%d,%d)\n", tri_buf[0].x, tri_buf[0].y, tri_buf[1].x, tri_buf[1].y);
@@ -5366,8 +5433,25 @@ extern int gfx_soft_cimg_32; /* the image holds RGBA8888 words, not RGBA5551 hal
  * the CPU into the buffer its gfx task just drew, after the task: the picture was presented at the task's end, so the
  * capsule never reached the screen and the pills looked as if they did not drop). At each retrace the
  * shown buffer is compared with what the last task left in it (a sum of its words); a change (the CPU drew) loads the
- * buffer back into the target and presents it again, as the N64's VI scans RAM. AERO_CPUDRAW=0: off. */
+ * buffer back into the target and presents it again, as the N64's VI scans RAM. AERO_CPUDRAW=0: off.
+ * So with a capsule in the air every picture went up twice, without it and with it: 120 flips a second for a panel of 60, and
+ * against a simulated panel the game waited for them at 30 pictures a second (the owner's logs of a real one: 30 to 42, with
+ * the drawing at 13 to 19 ms and 7 ms of sleep). Now the picture is held at the task's end and goes up once, whole, at the
+ * retrace that brings it, as on the N64; one no retrace brings goes up when the next task begins, or three retraces on.
+ * AERO_PANEL=0: as before (hh_even.h). */
 static uint32_t gfx_cpu_draw_sum SAVESTATE_EXCLUDE;
+static int gfx_held SAVESTATE_EXCLUDE; /* the target's picture is not shown yet: retraces since + 1 */
+static int gfx_hold_on(void) {
+    static int on SAVESTATE_EXCLUDE = -1;
+    if (on < 0) { const char *e = getenv("AERO_PANEL"); on = !(e && e[0] == '0'); }
+    return on;
+}
+static void gfx_present_held(void) {
+    if (!gfx_held || gfx_in_frame || gfx_wapi == NULL) return;
+    gfx_held = 0;
+    gfx_wapi->swap_buffers_begin();
+    gfx_wapi->swap_buffers_end();
+}
 static uint32_t gfx_cimg_sum(uint32_t addr) {
     const uint32_t *p = (const uint32_t *)hh_xa(addr);
     uint32_t a = 0, b = 0;
@@ -5378,10 +5462,14 @@ void gfx_vi_cpu_draw(uint32_t fb) {
     static int on = -1;
     static const char *cpudump;
     if (on < 0) { const char *e = getenv("AERO_CPUDRAW"); on = !(e && e[0] == '0'); cpudump = getenv("AERO_CPUDRAWDUMP"); }
-    if (!on || gfx_in_frame || gfx_wapi == NULL || hh_cimg_w != 320 || (fb | 0x80000000u) != (hh_cimg_addr | 0x80000000u))
+    if (gfx_in_frame || gfx_wapi == NULL) return;
+    if (!on || hh_cimg_w != 320 || (fb | 0x80000000u) != (hh_cimg_addr | 0x80000000u)) {
+        if (gfx_held && ++gfx_held > 3) gfx_present_held();
         return;
+    }
     const uint32_t sum = gfx_cimg_sum(hh_cimg_addr);
-    if (sum == gfx_cpu_draw_sum) return;
+    if (sum == gfx_cpu_draw_sum) { gfx_present_held(); return; }
+    gfx_held = 0;
     gfx_cpu_draw_sum = sum;
     gfx_soft_cimg_load(hh_cimg_addr, 320);
     if (cpudump && cpudump[0]) { /* AERO_CPUDRAWDUMP=<dir> (tests): each re-presented picture as <dir>/cd<vi>.ppm */
@@ -5804,6 +5892,12 @@ static void gfx_run_dl(Gfx* cmd) {
             case G_SETFOGCOLOR:
                 gfx_dp_set_fog_color(C1(24, 8), C1(16, 8), C1(8, 8), C1(0, 8));
                 break;
+            case G_SETBLENDCOLOR:
+                if (hh_blend_a != (uint8_t) C1(0, 8)) {
+                    hh_blend_a = (uint8_t) C1(0, 8);
+                    tri_state.valid = false; /* the next triangle passes the threshold on */
+                }
+                break;
             case G_SETFILLCOLOR:
                 gfx_dp_set_fill_color(cmd->words.w1);
                 break;
@@ -6065,6 +6159,9 @@ void gfx_savestate_fixup(void) {
 }
 
 void gfx_start_frame(void) {
+#if defined(HH_XRAM)
+    gfx_present_held(); /* no retrace brought the last picture, and this frame draws over it */
+#endif
 #ifdef PORT_RAWCC
     gfx_rdp_raw_n = 0; /* a command cut off by the last frame's end */
 #endif
@@ -6144,7 +6241,8 @@ void gfx_run(Gfx *commands) {
      * is shown -- a task that drew an off-screen image (the game's background snapshot) is not */
     if (hh_cimg_addr != 0) gfx_soft_cimg_store(hh_cimg_addr, hh_cimg_w);
     if (hh_cimg_w == 320) gfx_cpu_draw_sum = gfx_cimg_sum(hh_cimg_addr);
-    if (hh_cimg_w == 320)
+    if (hh_cimg_w == 320 && gfx_hold_on()) gfx_held = 1;
+    else if (hh_cimg_w == 320)
 #endif
     gfx_wapi->swap_buffers_begin();
     //double t1 = gfx_wapi->get_time();

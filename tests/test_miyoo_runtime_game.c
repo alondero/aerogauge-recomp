@@ -30,6 +30,8 @@
 #define FRAME1 0x80240000u
 #define SCHEDULER 0x80106000u
 #define AUDIO_TASK 0x80103100u
+#define SOUND_PLAYER 0x80107000u
+#define EVENTS 0x80107100u
 
 #define MSG_VI 1u
 #define MSG_RCP 2u
@@ -37,6 +39,7 @@
 #define FRAMES 30
 
 void hh_aero_sched_entry(recomp_context *ctx);
+void hh_aero_take_event_entry(recomp_context *ctx);
 
 static unsigned sound_buffers, longest_length, vi_messages, drawing, main_ran_while_drawing, sound_while_drawing,
     tasks_while_drawing;
@@ -186,6 +189,30 @@ static void devices(recomp_context *ctx) {
     CHECK("empty_audio_list_left_alone", rd32(SCHEDULER + 0x280) == 0);
 }
 
+static void sound_events(recomp_context *ctx, const char *name, uint32_t handler, uint32_t queue, uint32_t frame_time,
+                         uint32_t frame_event) {
+    const uint32_t q = SOUND_PLAYER + queue, first = EVENTS, second = EVENTS + 0x1C;
+    uint32_t i;
+    for (i = 0; i < 0x200; i += 4) wr32(SOUND_PLAYER + i, 0);
+    wr32(SOUND_PLAYER + 8, handler);
+    wr32(SOUND_PLAYER + frame_time, 16000);
+    wr32(q, first);
+    wr32(first, second);
+    wr32(first + 4, q);
+    wr32(second + 4, first);
+    ctx->r4 = (gpr)(int32_t)q;
+    hh_aero_take_event_entry(ctx);
+    printf("%s %s_lost_frame_event_returns\n",
+           rd32(q + 8) == first && rd32(first) == 0 && rd32(first + 4) == q + 8 && rd32(first + 8) == 16000
+           && rd16(first + 12) == frame_event && rd32(q) == second && rd32(second + 4) == q ? "PASS" : "FAIL", name);
+    hh_aero_take_event_entry(ctx);
+    printf("%s %s_waiting_event_left_alone\n", rd32(q + 8) == first && rd32(q) == second ? "PASS" : "FAIL", name);
+    wr32(q + 8, 0);
+    wr32(SOUND_PLAYER + 8, handler + 4);
+    hh_aero_take_event_entry(ctx);
+    printf("%s %s_other_queues_left_alone\n", rd32(q + 8) == 0 && rd32(q) == second ? "PASS" : "FAIL", name);
+}
+
 static void clocks(recomp_context *ctx) {
     uint32_t before;
     call(hle_osSetTime, ctx, 3, 0, 0, 0);
@@ -243,6 +270,8 @@ void MAIN(uint8_t *rdram, recomp_context *ctx) {
     call(hle_osSetEventMesg, ctx, 5, SI_Q, 9, 0);
     CHECK("own_priority", call(hle_osGetThreadPri, ctx, 0, 0, 0, 0) == 10);
     devices(ctx);
+    sound_events(ctx, "effects", 0x80066F9Cu, 0x14, 0x48, 5);
+    sound_events(ctx, "music", 0x8006983Cu, 0x48, 0x5C, 9);
     clocks(ctx);
 
     call(hle_osCreateViManager, ctx, 254, 0, 0, 0);

@@ -30,7 +30,7 @@ grep -a -q "AeroGauge $REL" "$EXE" && grep -a -q -x -F "$VER" <(strings -n 7 "$E
     { echo "FAIL: the executable does not carry AeroGauge $REL / $VER"; exit 1; }
 echo "  AeroGauge $REL, version $VER"
 ICON="$HERE/pack/icon.png"
-SHIPPED=("$EXE" "$ICON" "$HERE"/pack/templates/* "$GAME")
+SHIPPED=("$EXE" "$ICON" "$HERE"/pack/templates/* "$GAME" "$HERE/../LICENSE" "$HERE/LICENSE.miyoo64" "$HERE/hh/recomp/LICENSE.N64Recomp")
 echo "gate 2: leak scan against the ROM and its inflated streams"
 python3 "$HERE/tools/leak_scan.py" "$TREE/rom.z64" 0 "${SHIPPED[@]}"
 echo "gate M: no authoring metadata or host paths"
@@ -49,7 +49,8 @@ python3 - "$OUT" <<'PY'
 import sys, zipfile
 names = zipfile.ZipFile(sys.argv[1]).namelist()
 app = 'App/AeroGauge/'
-want = set(app + f for f in ['aerogauge', 'launch.sh', 'config.json', 'icon.png', 'full_resolution'])
+want = set(app + f for f in ['aerogauge', 'launch.sh', 'config.json', 'icon.png', 'full_resolution',
+                             'licenses/LICENSE', 'licenses/LICENSE.miyoo64', 'licenses/LICENSE.N64Recomp'])
 have = set(n for n in names if n.startswith(app))
 bad = sorted(have ^ want)
 bad += [n for n in names if n.lower().endswith(('.md', '.txt', '.z64', '.v64', '.n64', '.bin', '.rom', '.u64'))]
