@@ -72,21 +72,18 @@ static void approach_direction(uint8_t* rdram, recomp_context* ctx, gpr car, int
 }
 
 static void approach_course_direction(uint8_t* rdram, recomp_context* ctx, gpr car) {
-    const gpr light = MEM_W(0, COURSE_LIGHT);
-    const LightDirection direction = {MEM_B(LIGHT_DIRECTION, light), MEM_B(LIGHT_DIRECTION + 1, light),
-                                      MEM_B(LIGHT_DIRECTION + 2, light)};
-    approach_direction(rdram, ctx, car, LIGHT_DIRECTION, direction, SLOW_STEPS);
+    for (int32_t i = 0; i < 3; ++i) {
+        aero_guest_call(rdram, ctx, APPROACH_SIGNED_BYTE, ADD32(car, CAR_LIGHTS + LIGHT_DIRECTION + i),
+                        MEM_B(LIGHT_DIRECTION + i, MEM_W(0, COURSE_LIGHT)), SLOW_STEPS, ctx->r7);
+    }
 }
 
-static LightColor course_light_color(uint8_t* rdram, int32_t part) {
-    const gpr light = MEM_W(0, COURSE_LIGHT);
-    return (LightColor){MEM_BU(part, light), MEM_BU(part + 1, light), MEM_BU(part + 2, light)};
-}
-
-static LightColor dim_color(LightColor color, float brightness) {
-    return (LightColor){(uint8_t)aero_float_to_u32((float)color.red * brightness),
-                        (uint8_t)aero_float_to_u32((float)color.green * brightness),
-                        (uint8_t)aero_float_to_u32((float)color.blue * brightness)};
+static void approach_course_color(uint8_t* rdram, recomp_context* ctx, gpr car, int32_t part, float brightness) {
+    for (int32_t i = 0; i < 3; ++i) {
+        const uint8_t channel = MEM_BU(part + i, MEM_W(0, COURSE_LIGHT));
+        aero_guest_call(rdram, ctx, APPROACH_UNSIGNED_BYTE, ADD32(car, CAR_LIGHTS + part + i),
+                        (uint8_t)aero_float_to_u32((float)channel * brightness), SLOW_STEPS, ctx->r7);
+    }
 }
 
 static float cycle_angle(uint8_t* rdram, uint32_t frames) {
@@ -107,8 +104,8 @@ static void light_with_spin(uint8_t* rdram, recomp_context* ctx, gpr car, LightC
 }
 
 static void light_from_course(uint8_t* rdram, recomp_context* ctx, gpr car, float brightness) {
-    approach_color(rdram, ctx, car, LIGHT_AMBIENT, dim_color(course_light_color(rdram, LIGHT_AMBIENT), brightness));
-    approach_color(rdram, ctx, car, LIGHT_COLOR, dim_color(course_light_color(rdram, LIGHT_COLOR), brightness));
+    approach_course_color(rdram, ctx, car, LIGHT_AMBIENT, brightness);
+    approach_course_color(rdram, ctx, car, LIGHT_COLOR, brightness);
     approach_course_direction(rdram, ctx, car);
 }
 
@@ -138,7 +135,7 @@ static void light_red(uint8_t* rdram, recomp_context* ctx, gpr car) {
 }
 
 static void light_yellow(uint8_t* rdram, recomp_context* ctx, gpr car) {
-    approach_color(rdram, ctx, car, LIGHT_AMBIENT, course_light_color(rdram, LIGHT_AMBIENT));
+    approach_course_color(rdram, ctx, car, LIGHT_AMBIENT, 1.0f);
     approach_color(rdram, ctx, car, LIGHT_COLOR, (LightColor){255, 255, 0});
     approach_course_direction(rdram, ctx, car);
 }
