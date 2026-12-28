@@ -272,12 +272,10 @@ static double scale_to_digits(uint8_t* rdram, double value, int16_t* exponent) {
     return value / scale_by_powers(rdram, 1.0, *exponent);
 }
 
-static int32_t truncate_double(double value) { return aero_japan ? (int32_t)(int64_t)value : (int32_t)value; }
-
 static int32_t write_digits(uint8_t* rdram, gpr text, double value, int32_t wanted) {
     int32_t written = 0;
     while (wanted > 0 && value > 0.0) {
-        int32_t part = truncate_double(value);
+        int32_t part = (int32_t)value;
         wanted -= DIGITS_PER_STEP;
         if (wanted > 0) value = (value - (double)part) * 100000000.0;
         for (int i = DIGITS_PER_STEP - 1; i >= 0; --i) {
