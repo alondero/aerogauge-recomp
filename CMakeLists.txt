@@ -437,7 +437,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     set_tests_properties(audio_locking PROPERTIES TIMEOUT 20)
     add_test(NAME renderer_platform_regressions
         COMMAND ${Python3_EXECUTABLE} -B -m unittest
-            tests.test_android_resolution_limit tests.test_rt64_frame_matching
+            tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_frame_rate
             tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_rt64_worker_budget
             tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order
             tests.test_vulkan_swapchain

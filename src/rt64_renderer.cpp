@@ -28,6 +28,9 @@
 #include "aero_filtering.h"
 #include "aero_scene_effects.h"
 #include "aero_mods.h"
+#include "aero_guest_globals.h"
+#include "aero_race_layout.h"
+#include "aero_race_pacing.h"
 #include "aero_render_health.h"
 #include "aero_render_workers.h"
 #include "aero_hud_widescreen.h"
@@ -491,8 +494,9 @@ public:
                            count, shaders_queued, shaders_busy, shaders_ready,
                            textures_queued, textures_busy);
         }
+        const double dur = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - fp_start).count();
+        aero::race_pacing::monitor().add_display_list(dur);
         if (FILE* f = frame_log()) {
-            double dur = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - fp_start).count();
             if (dur > 10.0) {
                 std::fprintf(f, "[gfx-pace] t=%.1f send_dl dur=%.2fms count=%d hb=%d\n",
                              log_now_ms(), dur, count, (count % 30 == 0) ? 1 : 0);
@@ -510,7 +514,26 @@ public:
 
     uint32_t filtering_revision = aero::options::revision();
 
+    void log_race_pacing(const std::optional<aero::race_pacing::Report>& report) const {
+        if (!report) return;
+        AERO_LOG_INFO("pace", "%s\n", aero::race_pacing::format(*report, get_display_framerate()).c_str());
+    }
+
+    void track_race_pacing() const {
+        using aero::race_pacing::Stage;
+        const auto word = [this](uint32_t address) {
+            return *reinterpret_cast<const uint32_t*>(app->core.RDRAM + (address - uint32_t(RDRAM_SEGMENT)));
+        };
+        const uint32_t phase = word(SCENE_PHASE);
+        const bool in_race = word(SCENE_CURRENT) == SCENE_RACE;
+        const Stage stage = in_race && phase == PHASE_RACING ? Stage::Racing
+            : in_race && phase == PHASE_PAUSED ? Stage::Paused : Stage::Ended;
+        const uint32_t framebuffer = ultramodern::renderer::get_vi_regs()->VI_ORIGIN_REG;
+        log_race_pacing(aero::race_pacing::monitor().refresh(stage, framebuffer));
+    }
+
     void update_screen() override {
+        track_race_pacing();
         const aero::render_health::StepScope health_step(aero::render_health::Step::ScreenUpdate);
         apply_changed_filtering();
         if (auto paths = aero::mods::take_texture_pack_update()) {
@@ -551,6 +574,7 @@ public:
     }
 
     void shutdown() override {
+        log_race_pacing(aero::race_pacing::monitor().finish());
         if (app != nullptr) {
             app->end();
         }

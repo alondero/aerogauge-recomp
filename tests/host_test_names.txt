@@ -20,6 +20,7 @@ dev_warp_chord
 logging_policy
 render_workers
 render_health
+race_pacing
 action_script
 camera_modernization
 analog_and_coach
