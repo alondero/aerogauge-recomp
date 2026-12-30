@@ -304,6 +304,7 @@ void aero_print_debug_text(uint8_t* rdram, recomp_context* ctx) {
     ELEMENT_W(arguments, 0) = (int32_t)ctx->r5;
     ELEMENT_W(arguments, 1) = (int32_t)ctx->r6;
     ELEMENT_W(arguments, 2) = (int32_t)ctx->r7;
-    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_format_arguments), DISCARD_TEXT, 0, format, arguments);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_format_arguments), AERO_GUEST_ENTRY(aero_discard_text), 0, format,
+                    arguments);
     ctx->r29 = caller_stack;
 }

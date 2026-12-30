@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "recomp.h"
+#include "aero_guest_functions.h"
 #include "aero_guest_globals.h"
 #include "aero_log.h"
 #include "aero_port_seams.h"
@@ -33,7 +34,7 @@ void aero_audio_sched_schedule(uint8_t* rdram, gpr scheduler) {
     if (rdram == NULL || !drain_enabled()) return;
     const gpr sched = (gpr)(int32_t)scheduler;
     const uint32_t address = (uint32_t)sched;
-    if (address < (uint32_t)PROGRAM_START || address > RDRAM_END - SCHEDULER_SIZE) return;
+    if (address < (uint32_t)AERO_GUEST_ENTRY(aero_start_program) || address > RDRAM_END - SCHEDULER_SIZE) return;
     if ((address & WORD_ALIGNMENT_MASK) != 0) return;
     if (MEM_W(SCHEDULER_AUDIO_LIST_HEAD, sched) == 0 || MEM_W(SCHEDULER_DO_AUDIO, sched) != 0) return;
     MEM_W(SCHEDULER_DO_AUDIO, sched) = 1;

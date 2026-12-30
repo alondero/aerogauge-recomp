@@ -5,9 +5,10 @@ Rules, applied to the hand-written sources in src/:
 
   function-name  a function is named after its address
   raw-address    a guest address is written outside the address map headers
-  literal-offset a guest memory access uses a number as its offset
+  literal-offset a guest memory access uses a number, zero included, as its offset
   placeholder    a name only restates an offset (SETUP_FIELD_1A)
-  duplicate      one address has two names in the address map
+  duplicate      one address has two names in the address map of one region;
+                 NAME_PAIR and NAME_ADDRESS are other forms of NAME
 
 Anything that cannot be named yet is listed with its reason in
 scripts/readability_exceptions.toml. Usage: python -B scripts/check_readability.py [--summary]
@@ -26,17 +27,21 @@ EXCEPTIONS = ROOT / "scripts" / "readability_exceptions.toml"
 GENERATOR = ROOT / "scripts" / "gen_syms_toml.py"
 
 ADDRESS_MAP = ("aero_guest_functions.h", "aero_guest_globals.h", "aero_guest_assets.h")
+ACCESSOR_HEADERS = ("aero_guest.h", "aero_guest_math.h")
 NOT_GAME_CODE = ("aspMain.cpp", "stub_renderer.cpp", "aero_texture_pack.cpp")
 RULES = ("function-name", "raw-address", "literal-offset", "placeholder", "duplicate")
 
 NUMBER = r"(?:0[xX][0-9A-Fa-f]+|\d+)[uU]?[lL]*"
 ADDRESS_NAMED = re.compile(r"\b\w*?(?:(?:func|sub|FUN|fn|loc)_[0-9A-Fa-f]{6,8}|_8[0-9A-Fa-f]{7})\b")
 SEGMENT_NAMED = re.compile(r'"(aero_\w*_(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{4,8})"')
-HEX_WORD = re.compile(r"\b0[xX]([0-9A-Fa-f]{8})[uU]?\b")
-REGIONAL = re.compile(r"\bAERO_(?:GUEST|GUEST_US|GUEST_JP|ADDR|BRANCH)\(\s*0[xX][0-9A-Fa-f]{5,8}")
+HEX_WORD = re.compile(r"\b0[xX](?:[Ff]{8})?([0-9A-Fa-f]{8})[uUlL]*\b")
+REGIONAL = re.compile(r"\bAERO_(?:GUEST|GUEST_SAME|GUEST_US|GUEST_JP|ASSET|SAME_ASSET|ADDR|BRANCH)\(\s*0[xX][0-9A-Fa-f]{5,8}")
 PLACEHOLDER = re.compile(r"\b(?:[A-Z][A-Z0-9_]*_)?(?:FIELDS?|UNKNOWN|UNK|WORD|HALF|BYTE)_[0-9A-F]{1,6}\b"
                          r"|\b[A-Z][A-Z0-9_]*_UNKNOWN\w*\b")
-DEFINITION = re.compile(r"#define (\w+)\s+AERO_GUEST(?:_US|_JP)?\(([^)]*)\)")
+DEFINITION = re.compile(r"^#define (\w+)[ \t]+(?:(\w+)\(([^()]*)\)|(0[xX][0-9A-Fa-f]+)[uUlL]*[ \t]*$)", re.MULTILINE)
+REGIONS = ("US", "JP")
+ONE_REGION = re.compile(r"_(US|JP)(?:_|$)")
+SAME_VARIABLE = re.compile(r"_(?:PAIR|ADDRESS)$")
 
 ACCESSORS = {
     r"MEM_(?:W|H|HU|B|BU)": 0,
@@ -45,7 +50,7 @@ ACCESSORS = {
     r"aero_car_f32": 2,
     r"aero_add_to_field": 2,
 }
-ACCESS = re.compile(r"\b(?:" + "|".join(f"({name})" for name in ACCESSORS) + r")\(")
+ACCESS = re.compile(r"\b(?:" + "|".join(f"({name})" for name in ACCESSORS) + r")\s*\(")
 OFFSET_ARGUMENT = tuple(ACCESSORS.values())
 
 
@@ -85,7 +90,8 @@ def findings_in(name, text):
         if is_address(int(match[1], 16)) and line(match.start()) not in regional:
             yield "raw-address", line(match.start()), match[0]
     for match in ACCESS.finditer(text):
-        if text.rfind("#define", text.rfind("\n", 0, match.start()) + 1, match.start()) >= 0:
+        defines_accessor = text.startswith("#define", text.rfind("\n", 0, match.start()) + 1)
+        if defines_accessor and Path(name).name in ACCESSOR_HEADERS:
             continue
         found = arguments(text, match.end())
         index = OFFSET_ARGUMENT[match.lastindex - 1]
@@ -98,26 +104,47 @@ def findings_in(name, text):
         yield "placeholder", line(match.start()), match[0]
 
 
-def map_findings(name, text):
+def map_addresses(name, wrapper, inside, word):
+    values = [value.strip().rstrip("uUlL") for value in (inside or word).split(",")]
+    if len(values) == 2:
+        found = dict(zip(REGIONS, values))
+    else:
+        region = ONE_REGION.search(wrapper or name)
+        found = {key: values[0] for key in ([region[1]] if region else REGIONS)}
+    return {region: int(value, 16) & 0xFFFFFFFF for region, value in found.items()
+            if re.fullmatch(r"0[xX][0-9A-Fa-f]+", value) and int(value, 16)}
+
+
+def map_findings(files):
     seen = {}
-    for match in DEFINITION.finditer(text):
-        line = text.count("\n", 0, match.start()) + 1
-        if match[2] in seen:
-            yield "duplicate", line, f"{match[1]} and {seen[match[2]]}"
-        seen[match[2]] = match[1]
-        if PLACEHOLDER.fullmatch(match[1]):
-            yield "placeholder", line, match[1]
+    for file, text in files:
+        for match in DEFINITION.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            variable = SAME_VARIABLE.sub("", match[1])
+            others = {}
+            for address in map_addresses(*match.groups()).items():
+                first = seen.setdefault(address, (variable, match[1]))
+                if first[0] != variable:
+                    others[first[1]] = None
+            for other in others:
+                yield "duplicate", file, line, f"{match[1]} and {other}"
+            if PLACEHOLDER.fullmatch(match[1]):
+                yield "placeholder", file, line, match[1]
 
 
 def collect():
     found = []
+    address_map = []
     for path in sorted(SOURCE.rglob("*")):
         if path.suffix not in (".c", ".h", ".cpp") or path.name in NOT_GAME_CODE:
             continue
         name = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
-        scan = map_findings if path.name in ADDRESS_MAP else findings_in
-        found += [(rule, name, line, item) for rule, line, item in scan(name, text)]
+        if path.name in ADDRESS_MAP:
+            address_map.append((name, text))
+        else:
+            found += [(rule, name, line, item) for rule, line, item in findings_in(name, text)]
+    found += map_findings(address_map)
     text = GENERATOR.read_text(encoding="utf-8")
     for match in SEGMENT_NAMED.finditer(text):
         found.append(("function-name", GENERATOR.relative_to(ROOT).as_posix(),

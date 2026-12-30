@@ -7043,8 +7043,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80065AD0; absent from Japan Rev A"
 
 [[replacement]]
-symbol = "aero_find_place_needed"
-label = "Find place needed"
+symbol = "aero_find_needed_place"
+label = "Find needed place"
 unit = "usa-captions"
 status = "behavioral"
 source = "src/aero_usa_captions.c"

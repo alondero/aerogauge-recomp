@@ -34,7 +34,7 @@ extern recomp_func_t aero_format_text;
 extern recomp_func_t aero_present_players;
 extern recomp_func_t aero_set_text_color;
 extern recomp_func_t aero_set_text_position;
-extern recomp_func_t aero_find_place_needed;
+extern recomp_func_t aero_find_needed_place;
 
 enum {
     CAPTION_START_FRAME = 2,
@@ -172,14 +172,14 @@ static void draw_banner(IntroDraw* draw, unsigned alpha, int dx) {
     emit(draw, GFX_SET_TEXTURE_FILTER, TEXTURE_FILTER_BILINEAR);
     emit(draw, GFX_SET_TEXTURE_CONVERSION, TEXTURE_CONVERSION_FILTER);
 
-    emit(draw, GFX_SET_TEXTURE_IMAGE | IMAGE_RGBA16, CAPTION_PANEL_PALETTE);
+    emit(draw, GFX_SET_TEXTURE_IMAGE | IMAGE_RGBA16, PALETTE_FOOTER_PANEL_ADDRESS);
     emit(draw, GFX_TILE_SYNC, 0);
     emit(draw, GFX_SET_TILE | PALETTE_LOAD_ADDRESS, PALETTE_TILE);
     emit(draw, GFX_LOAD_SYNC, 0);
     emit(draw, GFX_LOAD_PALETTE, PALETTE_TILE | PALETTE_LAST_COLOR(15));
     emit(draw, GFX_PIPE_SYNC, 0);
     emit(draw, GFX_SET_TEXTURE_PALETTE_MODE, PALETTE_MODE_RGBA16);
-    emit(draw, BANNER_PIXELS_IMAGE, CAPTION_PANEL_PIXELS);
+    emit(draw, BANNER_PIXELS_IMAGE, IMAGE_FOOTER_PANEL_ADDRESS);
     emit(draw, GFX_SET_TILE | GFX_TEXELS_PALETTE8 | BANNER_LINE_SIZE, PALETTE_TILE | BANNER_WRAP);
     emit(draw, GFX_LOAD_SYNC, 0);
     emit(draw, GFX_LOAD_TILE, PALETTE_TILE | BANNER_LOAD_AREA);
@@ -276,7 +276,7 @@ static void draw_ticker(IntroDraw* draw) {
     if (frame == CAPTION_START_FRAME) {
         POINTEE_W(alpha) = CAPTION_OPAQUE;
         if (!AERO_IS_JP) {
-            gpr result = mode == RACE_MODE_CHAMPIONSHIP ? call_guest(draw, aero_find_place_needed, 0, 0, 0, 0, 0) : 0;
+            gpr result = mode == RACE_MODE_CHAMPIONSHIP ? call_guest(draw, aero_find_needed_place, 0, 0, 0, 0, 0) : 0;
             GLOBAL_W(SAFE_POSITION) = (int32_t)result;
         }
     }

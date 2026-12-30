@@ -67,8 +67,8 @@ static void store_select_layout(uint8_t* rdram) {
                                 (AeroVector){side[player], 0.0f, -100.0f});
     }
     for (int i = 0; i < CAROUSEL_SLOT_COUNT; ++i) {
-        MEM_B(i, VERSUS_SELECT_CAROUSEL_SLOTS) = 0;
-        MEM_B(i, CAROUSEL_SLOTS_2) = 0;
+        MEM_B(i, SIDE_1_CAROUSEL_SLOTS) = 0;
+        MEM_B(i, SIDE_2_CAROUSEL_SLOTS) = 0;
     }
     for (int player = 0; player < PLAYERS; ++player) MEM_B(player, SCROLL_DIRECTIONS) = 0;
 }

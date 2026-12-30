@@ -16,7 +16,7 @@ enum {
     COURSE_TITLE_SIZE = 4,
 };
 
-void aero_find_place_needed(uint8_t* rdram, recomp_context* ctx) {
+void aero_find_needed_place(uint8_t* rdram, recomp_context* ctx) {
     enum { LONG_SEASON = 4, SHORT_SEASON = 3, POINTS_FOR_WIN = 10 };
     const int32_t rounds = MEM_B(SETUP_DIFFICULTY, RACE_SETUP) != 0 ? LONG_SEASON : SHORT_SEASON;
     const int32_t round = MEM_B(SETUP_COURSE, RACE_SETUP);

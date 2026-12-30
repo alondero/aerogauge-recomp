@@ -6,6 +6,7 @@
 #define AERO_ENTRY(name) AERO_BRANCH(AERO_ENTRY_US(name), AERO_ENTRY_JP(name))
 #define AERO_ENTRY_US(name) AERO_US_##name
 #define AERO_ENTRY_JP(name) AERO_JP_##name
+#define AERO_GUEST_ENTRY(name) ((gpr)(int32_t)AERO_ENTRY(name))
 
 #define AERO_US_aero_start_program 0x80000400u
 #define AERO_US_aero_init_audio 0x80000450u
@@ -180,7 +181,7 @@
 #define AERO_US_aero_trackside_finish_camera 0x8000D2B8u
 #define AERO_US_aero_ignore_finish_camera_argument 0x8000D658u
 #define AERO_US_aero_finish_camera_hook 0x8000D660u
-#define AERO_US_aero_find_place_needed 0x8000D670u
+#define AERO_US_aero_find_needed_place 0x8000D670u
 #define AERO_US_aero_intro_draw_ticker 0x8000D708u
 #define AERO_US_aero_intro_draw_banner 0x8000D97Cu
 #define AERO_US_aero_draw_caption_panel 0x8000DBC0u

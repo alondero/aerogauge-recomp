@@ -286,7 +286,7 @@ NATIVE_REPLACEMENTS = (
     (0x8000D2B8, 0x8000D9CC, "aero_trackside_finish_camera"),
     (0x8000D658, 0x8000DD8C, "aero_ignore_finish_camera_argument"),
     (0x8000D660, 0x8000DD94, "aero_finish_camera_hook"),
-    (0x8000D670, 0x00000000, "aero_find_place_needed"),
+    (0x8000D670, 0x00000000, "aero_find_needed_place"),
     (0x8000D708, 0x8000DDA0, "aero_intro_draw_ticker"),
     (0x8000D97C, 0x8000E144, "aero_intro_draw_banner"),
     (0x8000DBC0, 0x00000000, "aero_draw_caption_panel"),

@@ -114,7 +114,7 @@ ORIGINAL_BODY(aero_draw_text, 8001F790, 80020048)
 ORIGINAL_BODY(aero_draw_character, 8001F998, 8002025C)
 
 extern recomp_func_t func_8000D670;
-void aero_find_place_needed(uint8_t* rdram, recomp_context* ctx) {
+void aero_find_needed_place(uint8_t* rdram, recomp_context* ctx) {
     func_8000D670(rdram, ctx);
 }
 

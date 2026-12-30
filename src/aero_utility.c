@@ -2,7 +2,7 @@
 
 #include "aero_guest_math.h"
 
-#define NEXT_CHARACTER(text) ADD32(text, 1)
+#define NEXT_CHARACTER(text) ELEMENT_ADDRESS_B(text, 1)
 
 static const double SETTLED_STEP = 1.0 / 65536.0;
 

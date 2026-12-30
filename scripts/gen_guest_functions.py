@@ -2,6 +2,7 @@
 """Generate src/aero_guest_functions.h: the only source file that spells a guest function address.
 
 AERO_ENTRY(name) is the entry of a function that exists in both supported ROMs.
+AERO_GUEST_ENTRY(name) is the same entry as a guest pointer.
 AERO_ENTRY_US(name) and AERO_ENTRY_JP(name) name one region's entry, for functions
 that only one ROM contains or that differ between them.
 
@@ -58,6 +59,7 @@ def render():
         "#define AERO_ENTRY(name) AERO_BRANCH(AERO_ENTRY_US(name), AERO_ENTRY_JP(name))",
         "#define AERO_ENTRY_US(name) AERO_US_##name",
         "#define AERO_ENTRY_JP(name) AERO_JP_##name",
+        "#define AERO_GUEST_ENTRY(name) ((gpr)(int32_t)AERO_ENTRY(name))",
         "",
     ]
     for japanese, region in ((False, "US"), (True, "JP")):

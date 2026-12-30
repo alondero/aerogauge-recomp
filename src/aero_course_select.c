@@ -175,7 +175,7 @@ static void init_course_select(uint8_t* rdram) {
     aero_store_color(rdram, DIM_COLOR, 0x00000096u);
     aero_store_rect(rdram, MENU_SCREEN_RECT, (AeroRect){0, 0, 319, 239});
     repair_saved_courses(rdram);
-    for (int i = 0; i < COURSE_COUNT; ++i) MEM_B(i, COURSE_SELECT_CAROUSEL_SLOTS) = 0;
+    for (int i = 0; i < COURSE_COUNT; ++i) MEM_B(i, COURSE_CAROUSEL_SLOTS) = 0;
     aero_load_unlocked(rdram, UNLOCKED_COURSES, COURSE_UNLOCK_SHIFT, COURSES_UNLOCKED, COURSE_COUNT);
 }
 

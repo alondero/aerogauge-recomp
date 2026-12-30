@@ -181,7 +181,7 @@ functions = [
     { name = "aero_trackside_finish_camera", vram = 0x8000d2b8, size = 0x3a0 },
     { name = "aero_ignore_finish_camera_argument", vram = 0x8000d658, size = 0x8 },
     { name = "aero_finish_camera_hook", vram = 0x8000d660, size = 0x10 },
-    { name = "aero_find_place_needed", vram = 0x8000d670, size = 0x98 },
+    { name = "aero_find_needed_place", vram = 0x8000d670, size = 0x98 },
     { name = "aero_intro_draw_ticker", vram = 0x8000d708, size = 0x274 },
     { name = "aero_intro_draw_banner", vram = 0x8000d97c, size = 0x244 },
     { name = "aero_draw_caption_panel", vram = 0x8000dbc0, size = 0x294 },

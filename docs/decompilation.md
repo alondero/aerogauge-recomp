@@ -236,9 +236,11 @@ aero_guest_call(rdram, ctx, AERO_ENTRY(aero_order_race_results), table, 0, 0, 0)
 
 - a function named after its address;
 - a guest address outside the three address headers;
-- a guest memory access whose offset is a number other than zero;
+- a guest memory access whose offset is a number, zero included (use
+  `GLOBAL_W(name)` for a variable and `POINTEE_W(pointer)` for a pointer);
 - a name that only restates an offset, such as `SETUP_FIELD_0A`; and
-- two names for one address.
+- two names for one address in the same region. `NAME_PAIR` and `NAME_ADDRESS`
+  are other forms of `NAME`, for tables that hold both regions' addresses.
 
 Never guess a name to satisfy the check. A wrong name is worse than a number,
 because the next reader will trust it. Base a name on every reader and writer

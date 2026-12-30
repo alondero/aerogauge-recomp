@@ -956,7 +956,7 @@ static int application_main(int argc, char** argv) {
     game.mod_game_id       = aero::mods::game_id;
     game.is_enabled        = true;
     game.save_type         = recomp::SaveType::Eep4k;
-    game.entrypoint_address = PROGRAM_START;
+    game.entrypoint_address = AERO_GUEST_ENTRY(aero_start_program);
     game.entrypoint        = aero_start_program;
     game.on_init_callback  = on_init_cb;
     game.thread_create_callback = thread_create_cb;

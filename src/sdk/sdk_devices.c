@@ -108,8 +108,8 @@ void sdk_osCreatePiManager(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(MANAGER_EVENT_QUEUE, manager) = (int32_t)CARTRIDGE_EVENTS;
     MEM_W(MANAGER_COMMAND_QUEUE, manager) = (int32_t)commands;
     MEM_W(MANAGER_ACCESS_QUEUE, manager) = (int32_t)CARTRIDGE_QUEUE;
-    MEM_W(MANAGER_CARTRIDGE_DMA, manager) = (int32_t)START_CARTRIDGE_DMA;
-    MEM_W(MANAGER_DEVICE_DMA, manager) = (int32_t)START_DEVICE_DMA;
+    MEM_W(MANAGER_CARTRIDGE_DMA, manager) = (int32_t)AERO_GUEST_ENTRY(aero_start_cartridge_dma);
+    MEM_W(MANAGER_DEVICE_DMA, manager) = (int32_t)AERO_GUEST_ENTRY(aero_start_device_dma);
     create_manager_thread(
         rdram, ctx,
         (ManagerThread){CARTRIDGE_THREAD, CARTRIDGE_STACK, AERO_ENTRY(aero_run_cartridge_manager), manager, priority});
