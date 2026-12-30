@@ -119,20 +119,7 @@ static uint8_t* device_register(uint32_t address, unsigned size);
 
 int aero_sim_steps_per_frame(void) { return 1; }
 
-static int tracing;
-static const char* trace_side = "";
-
-static void trace_access(uint32_t address, unsigned size) {
-    static const uint32_t k_ranges[][2] = {{0x8008D120u, 0x8008D144u}, {0x8019B990u, 0x8019B998u}, {0x8008CFF0u, 0x8008CFF2u}, {0x8008CFF8u, 0x8008CFFAu}, {0x80090D10u, 0x80090D12u}, {0x8019BE02u, 0x8019BE04u}};
-    for (unsigned i = 0; i < sizeof(k_ranges) / sizeof(k_ranges[0]); ++i) {
-        if (address >= k_ranges[i][0] && address < k_ranges[i][1]) {
-            fprintf(stderr, "  %s touch %08X/%u holding %08X\n", trace_side, address, size, ((uint32_t*)rdram)[physical((gpr)address) / 4]);
-        }
-    }
-}
-
 uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
-    if (tracing) trace_access((uint32_t)address, size);
     if (memory != rdram) siglongjmp(escape, CRASHED);
     if (is_device_register((uint32_t)address)) return device_register((uint32_t)address, size);
     if (((uint32_t)address & 0xDF800000u) != 0x80000000u) siglongjmp(escape, TRAPPED);
@@ -151,17 +138,10 @@ int aero_turbo_boost_start(uint8_t* memory, gpr car) {
     return 1;
 }
 
-static uintptr_t site_origin;
-
-static void find_site_origin(void) {
-    for (unsigned i = 0; site_origin == 0 && i < k_function_count; ++i) site_origin = (uintptr_t)k_functions[i].rom;
-    assert(site_origin != 0);
-}
-
 void __sanitizer_cov_trace_pc(void) {
     if (!running) return;
     if (--budget < 0) siglongjmp(escape, EXHAUSTED);
-    const uintptr_t pc = (uintptr_t)__builtin_return_address(0) - site_origin;
+    const uintptr_t pc = (uintptr_t)__builtin_return_address(0) - (uintptr_t)&__sanitizer_cov_trace_pc;
     const uint16_t edge = (uint16_t)((pc * 0x9E3779B1u) >> 12 ^ previous_pc);
     previous_pc = (pc * 0x9E3779B1u) >> 13;
     if (run_map[edge] == 0) run_edges[run_edge_count++] = edge;
@@ -178,7 +158,7 @@ static void note_feature(uint32_t site, uint32_t value) {
 static void note_compare(uintptr_t site, uint32_t left, uint32_t right) {
     if (!running) return;
     const uint32_t distance = left > right ? left - right : right - left;
-    note_feature((uint32_t)(site - site_origin), bit_length(distance) * 2 + (left < right));
+    note_feature((uint32_t)(site - (uintptr_t)&__sanitizer_cov_trace_pc), bit_length(distance) * 2 + (left < right));
     if (left == right) return;
     const unsigned slot = run_compare_count < MAX_COMPARES ? run_compare_count : next_random(&random_state) % (run_compare_count + 1);
     if (slot < MAX_COMPARES) run_compares[slot] = (Compare){left, right};
@@ -426,14 +406,11 @@ void differential_call(uint8_t* memory, recomp_context* ctx, unsigned index) {
                         (function->native == NULL && active->stub_seed % 3 != 0 && next_random(&choice) % 4 != 0 &&
                          !points_to_stack(ctx, function->flags));
     if (!stubbed) {
-        if (tracing) fprintf(stderr, "  %s call %08X r16 %08X r17 %08X\n", trace_side, function->address, (uint32_t)ctx->r16, (uint32_t)ctx->r17);
         ctx->r2 = 0;
         function->rom(memory, ctx);
-        if (tracing) fprintf(stderr, "  %s back from %08X r2 %08X r16 %08X r17 %08X\n", trace_side, function->address, (uint32_t)ctx->r2, (uint32_t)ctx->r16, (uint32_t)ctx->r17);
         return;
     }
     record(ctx, function->address, function->flags, function->stack_words);
-    if (tracing) fprintf(stderr, "  %s stubbed call %08X\n", trace_side, function->address);
     stub(ctx, function->flags);
     if (isolated()) answer_isolated_call(ctx);
 }
@@ -767,12 +744,6 @@ static void note_run_blocks(uint32_t rom_generation) {
     }
 }
 
-static void print_run_blocks(void) {
-    fprintf(stderr, "  blocks");
-    for (unsigned i = 0; i < run_block_count; ++i) fprintf(stderr, " %08X", subject->blocks[run_blocks[i]]);
-    fprintf(stderr, "\n");
-}
-
 static unsigned take_blocks(void) {
     unsigned found = 0;
     for (unsigned i = 0; i < run_block_count; ++i) {
@@ -805,97 +776,13 @@ static void forget_inputs(void) {
     corpus_count = unfinished_count = pool_count = deepest_touch = 0;
 }
 
-static unsigned trial(const Input* input, int silent, int* overlaps) {
-    recomp_context rom_ctx, native_ctx;
-    candidate = *input;
-    trace_side = "ROM   ";
-    const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, EDGE_BUDGET);
-    for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
-    const uint32_t generation = differential_generation;
-    rom_touch_count = touch_count;
-    memcpy(rom_touches, touches, touch_count * sizeof(touches[0]));
-    for (unsigned i = 0; i < touch_count; ++i) {
-        rom_stamp[touches[i].word] = generation;
-        rom_value[touches[i].word] = ((uint32_t*)rdram)[touches[i].word];
-    }
-    const int mixed = mixed_sizes;
-    undo();
-    if (!comparable_outcome(outcome)) return 0;
-    note_run_blocks(generation);
-    rom_event_count = event_count;
-    memcpy(rom_events, events, event_count * sizeof(events[0]));
-    trace_side = "native";
-    const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, EDGE_BUDGET * 8ll);
-    for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
-    quiet = silent;
-    unsigned errors = native_outcome != outcome;
-    if (errors) complain("  outcome ROM %d native %d\n", outcome, native_outcome);
-    else errors = (outcome == FINISHED ? check_registers(&rom_ctx, &native_ctx) : 0) + check_events() + check_memory(generation);
-    *overlaps = (mixed != 0) | shares_pointer(generation) << 1 | candidate.related << 2;
-    undo();
-    return errors;
-}
-
-static void reduce(unsigned long iteration) {
-    static Input best, attempt;
-    const uint64_t saved_random = random_state;
-    const Input original = candidate;
-    int overlaps = 0;
-    best = candidate;
-    if (trial(&best, 1, &overlaps) != 0) {
-        for (int pass = 0; pass < 3; ++pass) {
-            for (unsigned i = best.mutation_count; i-- > 0;) {
-                attempt = best;
-                memmove(&attempt.mutations[i], &attempt.mutations[i + 1], (attempt.mutation_count - i - 1) * sizeof(Mutation));
-                --attempt.mutation_count;
-                if (trial(&attempt, 1, &overlaps) != 0) best = attempt;
-            }
-        }
-        for (int seed = 1; seed < 40; ++seed) {
-            attempt = best;
-            attempt.probe_count = 0;
-            attempt.stub_seed = (uint64_t)seed;
-            if (trial(&attempt, 1, &overlaps) != 0) { best = attempt; break; }
-        }
-        for (unsigned i = best.probe_count; i-- > 0;) {
-            attempt = best;
-            attempt.probes[i] = attempt.probes[--attempt.probe_count];
-            if (trial(&attempt, 1, &overlaps) != 0) best = attempt;
-        }
-        fprintf(stderr, "REDUCED %s (%08X) iteration %lu stub %llX probes %u\n", subject->name, subject->address, iteration,
-                (unsigned long long)best.stub_seed, best.probe_count);
-        for (unsigned i = 0; i < best.probe_count; ++i) fprintf(stderr, "  probe %08X\n", best.probes[i] + 0x80000000u);
-        tracing = 1;
-        trial(&best, 0, &overlaps);
-        tracing = 0;
-        fprintf(stderr, "  overlap flags %d\n", overlaps);
-        describe(&best);
-        print_run_blocks();
-        for (uint32_t channel = 0; strstr(subject->name, "_pak_") != NULL && channel < 4; ++channel) {
-            attempt = best;
-            unsigned slot = attempt.mutation_count;
-            for (unsigned i = 0; i < attempt.mutation_count; ++i) if (attempt.mutations[i].address == physical((gpr)best.arguments[0]) + 8) slot = i;
-            if (slot == attempt.mutation_count) ++attempt.mutation_count;
-            attempt.mutations[slot] = (Mutation){physical((gpr)best.arguments[0]) + 8, 4, channel};
-            fprintf(stderr, "  channel %u: %u errors\n", channel, trial(&attempt, 1, &overlaps));
-        }
-    } else {
-        fprintf(stderr, "REDUCED %s iteration %lu did not repeat\n", subject->name, iteration);
-    }
-    candidate = original;
-    random_state = saved_random;
-}
-
 static int run_function(unsigned long iterations, int list) {
     memset(reached, 0, sizeof(reached));
     memset(mismatched, 0, sizeof(mismatched));
     reached_count = 0;
     recomp_context rom_ctx, native_ctx;
     unsigned completed = 0, trapped = 0, exhausted = 0, edges = 0, calls = 0, overlapped = 0;
-    const char* seed_text = getenv("DIFFERENTIAL_SEED");
-    const char* show_text = getenv("DIFFERENTIAL_SHOW");
-    unsigned show = show_text != NULL ? (unsigned)atoi(show_text) : 0;
-    random_state = subject->address ^ (seed_text != NULL ? strtoull(seed_text, NULL, 0) * 0x9E3779B97F4A7C15ull : 0);
+    random_state = subject->address;
     const long edge_budget = subject->address == PROGRAM_START ? STARTUP_EDGE_BUDGET : EDGE_BUDGET;
     unsigned long iteration = 0;
     for (; iteration < iterations || (iteration < iterations * EXTENSION && reached_count < subject->block_count) ||
@@ -946,23 +833,13 @@ static int run_function(unsigned long iterations, int list) {
         if (errors != 0 && overlaps) {
             ++overlapped;
             for (unsigned i = 0; i < run_block_count; ++i) mismatched[run_blocks[i]] = 1;
-            int unmatched = 0;
-            for (unsigned i = 0; i < run_block_count; ++i) unmatched |= reached[run_blocks[i]] == 0;
-            if (show > 0 && unmatched) {
-                --show;
-                fprintf(stderr, "OVERLAP %s (%08X) iteration %lu outcome %d/%d\n", subject->name, subject->address, iteration, outcome, native_outcome);
-                undo();
-                reduce(iteration);
-            }
             undo();
             continue;
         }
         if (errors != 0) {
             fprintf(stderr, "FAIL %s (%08X) iteration %lu\n", subject->name, subject->address, iteration);
             describe(&candidate);
-            print_run_blocks();
             undo();
-            reduce(iteration);
             return 1;
         }
         undo();
@@ -980,11 +857,6 @@ static int run_function(unsigned long iterations, int list) {
     printf("%s %s: %u compared, %u features, %u inputs kept, %u calls, %u trapped, %u unbounded, %u overlapped, ",
            inconclusive ? "FAIL (inconclusive)" : "PASS", subject->name, completed, edges, corpus_count,
            calls, trapped, exhausted, overlapped);
-    if (inconclusive) {
-        printf("never matched");
-        for (unsigned i = 0; i < subject->block_count && i < MAX_BLOCKS; ++i) if (mismatched[i] && !reached[i]) printf(" %08X", subject->blocks[i]);
-        printf(" ; ");
-    }
     report_blocks(list);
     return inconclusive;
 }
@@ -1012,7 +884,6 @@ int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IOLBF, BUFSIZ);
     if (argc < 2) return 2;
     prepare_memory(argv[1]);
-    find_site_origin();
     struct sigaction action;
     memset(&action, 0, sizeof(action));
     action.sa_handler = on_signal;
