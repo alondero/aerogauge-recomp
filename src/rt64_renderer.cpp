@@ -495,7 +495,9 @@ public:
                            textures_queued, textures_busy);
         }
         const double dur = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - fp_start).count();
-        aero::race_pacing::monitor().add_display_list(dur);
+        aero::race_pacing::monitor().add_display_list({
+            .total_ms = dur, .gpu_ms = app->state->syncWaits.gpu, .textures_ms = app->state->syncWaits.textures,
+            .queue_ms = app->state->syncWaits.queue});
         if (FILE* f = frame_log()) {
             if (dur > 10.0) {
                 std::fprintf(f, "[gfx-pace] t=%.1f send_dl dur=%.2fms count=%d hb=%d\n",
@@ -517,6 +519,10 @@ public:
     void log_race_pacing(const std::optional<aero::race_pacing::Report>& report) const {
         if (!report) return;
         AERO_LOG_INFO("pace", "%s\n", aero::race_pacing::format(*report, get_display_framerate()).c_str());
+        for (const auto& list : report->slowest) {
+            if (list.total_ms <= aero::race_pacing::kRefreshMs) break;
+            AERO_LOG_INFO("pace", "%s\n", aero::race_pacing::format(list).c_str());
+        }
     }
 
     void track_race_pacing() const {

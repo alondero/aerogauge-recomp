@@ -1,0 +1,75 @@
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index 90787cf..ad33400 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -763,6 +763,8 @@ namespace RT64 {
+     }
+ 
+     void State::fullSync() {
++        syncWaits = {};
++        ElapsedTimer waitTimer;
+         flush();
+         submitFramebufferPair(FramebufferPair::FlushReason::ProcessDisplayListsEnd);
+ 
+@@ -1291,7 +1293,9 @@ namespace RT64 {
+                 }
+ 
+                 // Synchronize all texture uploads before filling out the GPU tiles and update the texture cache on the framebuffer renderer.
++                waitTimer.reset();
+                 ext.textureCache->waitForGPUUploads();
++                syncWaits.textures += waitTimer.elapsedMilliseconds();
+                 framebufferRenderer->updateTextureCache(ext.textureCache);
+ 
+                 thread_local std::vector<BufferUploader *> bufferUploaders;
+@@ -1452,7 +1456,9 @@ namespace RT64 {
+                 ext.framebufferGraphicsWorker->commandList->end();
+                 framebufferRenderer->waitForUploaders();
+                 ext.framebufferGraphicsWorker->execute();
++                waitTimer.reset();
+                 ext.framebufferGraphicsWorker->wait();
++                syncWaits.gpu += waitTimer.elapsedMilliseconds();
+ 
+                 pairCursor = framebufferPairCursor;
+                 while (pairCursor < maxFramebufferPair) {
+@@ -1562,8 +1568,12 @@ namespace RT64 {
+             ext.drawDataUploader->wait();
+             ext.transformsUploader->wait();
+             ext.framebufferGraphicsWorker->execute();
++            waitTimer.reset();
+             ext.framebufferGraphicsWorker->wait();
++            syncWaits.gpu += waitTimer.elapsedMilliseconds();
++            waitTimer.reset();
+             ext.textureCache->waitForGPUUploads();
++            syncWaits.textures += waitTimer.elapsedMilliseconds();
+         }
+ 
+         // Evict from the texture cache that are too old and should no longer be maintained.
+@@ -1757,7 +1767,9 @@ namespace RT64 {
+         
+         // Advance the workload queue at the end of a full synchronization.
+         advanceWorkload(workload, false);
++        waitTimer.reset();
+         ext.workloadQueue->advanceToNextWorkload();
++        syncWaits.queue += waitTimer.elapsedMilliseconds();
+ 
+         // Make sure the profiler starts after the workload is advanced to ignore any waiting time.
+         dlCpuProfiler.reset();
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+index 55880e8..d7edfc8 100644
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -111,6 +111,14 @@ namespace RT64 {
+         CameraController cameraController;
+         DebuggerInspector debuggerInspector;
+         std::stringstream scriptLog;
++        // Time the last full synchronization spent blocked, in milliseconds.
++        struct SyncWaits {
++            double gpu = 0.0;
++            double textures = 0.0;
++            double queue = 0.0;
++        };
++
++        SyncWaits syncWaits;
+         ProfilingTimer dlCpuProfiler = ProfilingTimer(120);
+         ProfilingTimer screenCpuProfiler = ProfilingTimer(120);
+         ProfilingTimer viChangedProfiler = ProfilingTimer(120);
