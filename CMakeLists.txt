@@ -441,7 +441,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_rt64_worker_budget
             tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order
             tests.test_vulkan_swapchain
-            tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds
+            tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_scissor_bounds
             tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle
             tests.test_android_sdl_surface tests.test_frontend_event_batch
             tests.test_android_activity_lifecycle)

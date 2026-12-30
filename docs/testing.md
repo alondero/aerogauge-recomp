@@ -953,7 +953,7 @@ fixtures and AeroGauge integration checks. With initialized submodules and
 GCC/G++ on PATH, run the suite without a ROM or GPU:
 
 ~~~text
-python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
+python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_scissor_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
 ~~~
 
 The lifecycle subset is a required contract when dependency patches, thread

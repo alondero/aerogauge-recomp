@@ -267,6 +267,14 @@ static void test_mirror(void) {
     expect(horizontal_scale(hud_camera) == 1.5f, "other cameras are not");
     expect(steer(80) == -right, "steering follows the flipped view");
     expect(aero_mirror_pan(rdram, 20) == 107 && aero_mirror_pan(rdram, 107) == 20, "sounds change sides");
+    for (int32_t camera = 0; camera < 5; ++camera) {
+        const gpr view = ADD32(CAMERAS, camera * RACE_CAMERA_SIZE + RACE_CAMERA_SCENE);
+        const gpr projection = ADD32(view, SCENE_CAMERA_PROJECTION);
+        STORE_POINTEE_F32(projection, 1.5f);
+        aero_mirror_camera(rdram, view, projection);
+        const int shows_course = camera == 0 || camera == 2;
+        expect(POINTEE_F32(projection) == (shows_course ? -1.5f : 1.5f), "only course cameras flip, not the needle");
+    }
     MEM_B(SETUP_MODE, RACE_SETUP) = RACE_MODE_VERSUS;
     expect(aero_mirror_pan(rdram, 20) == 20, "split-screen sounds stay with their player");
     GLOBAL_W(SCENE_CURRENT) = SCENE_RACE + 1;

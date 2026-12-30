@@ -7,7 +7,7 @@
 #include "aero_race.h"
 #include "aero_settings.h"
 
-enum { RACE_CAMERA_COUNT = 4 };
+enum { RACE_CAMERA_COUNT = 4, CAMERAS_PER_VIEW = 2 };
 
 static atomic_int menu_open;
 static atomic_int restart_requested;
@@ -142,7 +142,8 @@ int32_t aero_mirror_steering(uint8_t* rdram, int32_t stick) { return aero_mirror
 
 void aero_mirror_camera(uint8_t* rdram, gpr scene_camera, gpr projection) {
     const uint32_t offset = (uint32_t)SUB32(scene_camera, CAMERAS);
-    if (offset >= RACE_CAMERA_COUNT * RACE_CAMERA_SIZE || !aero_mirror_active(rdram)) return;
+    const int shows_course = offset / RACE_CAMERA_SIZE % CAMERAS_PER_VIEW == 0;
+    if (offset >= RACE_CAMERA_COUNT * RACE_CAMERA_SIZE || !shows_course || !aero_mirror_active(rdram)) return;
     STORE_POINTEE_F32(projection, -POINTEE_F32(projection));
 }
 
