@@ -26,6 +26,7 @@
 #include "aero_rt64.h"
 #include "aero_config.h"
 #include "aero_filtering.h"
+#include "aero_scene_effects.h"
 #include "aero_mods.h"
 #include "aero_render_health.h"
 #include "aero_render_workers.h"
@@ -288,6 +289,7 @@ public:
                       app->textureCache->streamThreads.size());
 
         g_aero_active_app = app.get();
+        aero_scene_effects_set_supported(1);
 
         const std::string dump_dir = aero::config::texture_dump_dir();
         if (!dump_dir.empty()) {
@@ -315,6 +317,7 @@ public:
     ~RT64Context() override {
         if (g_aero_active_app == app.get()) {
             g_aero_active_app = nullptr;
+            aero_scene_effects_set_supported(0);
         }
     }
 

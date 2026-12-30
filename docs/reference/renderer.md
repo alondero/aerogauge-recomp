@@ -153,6 +153,28 @@ fog record; under Original it returns the ROM's values unchanged.
 Fog is computed per vertex, so a long polygon that starts beside the car picks
 up a little haze before the start distance.
 
+Post-processing runs inside the frame rather than on the finished picture. In a
+race view the game draws the course camera first and the race display after it.
+`aero_scene_effects_finish_view()` appends one RT64 extended command between the
+two, so the race display, pause menu and settings menu are never blurred or
+recolored.
+
+- **Command:** `G_EX_SCENEEFFECTS_V1` carries four strengths from 0 to 255:
+  bloom, radial blur, vignette and grade. With all four at zero nothing is
+  appended, so Off leaves the display list and the renderer's work unchanged.
+- **Split screen:** each view gets its own command. The renderer limits the
+  effects to the current scissor, and the blur is reduced to 60%.
+- **Speed blur:** starts at 35% of full speed. Turbo supplies the last 40% of the
+  strength. It is zero while paused and outside the countdown and the race.
+- **Passes:** a threshold pass, a four-level blur pyramid that starts at most 360
+  pixels high, and one composition pass. Radial blur, the ACES curve, vibrance
+  and the vignette share the composition pass, in linear light.
+- **Guest memory:** the seam reads the scene, the phase, and each player's speed
+  and Turbo timer. It writes only to the display list, on the game thread.
+
+`src/aero_post_process.c` turns the settings and the car's state into strengths.
+The software test renderer does not support the command, so it is never sent one.
+
 The replacement keeps libultra's `guPerspectiveF` math and ROM-derived
 rounding behavior, including the ROM's degree-to-radian constant and the
 `perspNorm` branch. `draw_distance_scale` means:

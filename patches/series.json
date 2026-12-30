@@ -42,6 +42,7 @@
   {"repository": "lib/rt64", "patch": "0076-rt64-mirrored-view-culling.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0077-rt64-reversed-view-cut.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0078-rt64-texture-filtering-choices.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0079-rt64-scene-effects.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0041-plume-variable-descriptor-pool-retry.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0043-plume-vulkan-clear-rect-bounds.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0047-plume-vulkan-surface-capabilities.patch", "platforms": ["windows", "linux", "android"]},

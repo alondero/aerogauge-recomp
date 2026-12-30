@@ -24,3 +24,4 @@ action_script
 camera_modernization
 analog_and_coach
 filtering_and_haze
+postprocess_config

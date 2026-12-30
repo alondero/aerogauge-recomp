@@ -1,6 +1,10 @@
 #include "aero_shadow_depth.h"
 
 #include "aero_guest.h"
+#include "aero_guest_globals.h"
+#include "aero_race_layout.h"
+#include "aero_scene_effects.h"
+#include "aero_settings.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -36,6 +40,7 @@ static void ignore_call(uint8_t*, recomp_context*) {}
 
 static void draw_hud_marker(uint8_t* rdram, recomp_context*) {
     const gpr holder = AERO_GUEST(0x8016C508u, 0x80169508u);
+    aero_guest_emit(rdram, holder, 0xE7000000u, 0x00484544u);
     aero_guest_emit(rdram, holder, 0xB6000000u, 0x001F3205u);
     aero_guest_emit(rdram, holder, 0xB7000000u, 0x00002000u);
     aero_guest_emit(rdram, holder, 0xBA001402u, 0);
@@ -121,6 +126,21 @@ public:
         task.t.data_ptr = static_cast<int32_t>(kList);
         result = aero_patch_racer_shadow_depth(rdram, kRdramSize, &task);
         return passes();
+    }
+
+    void start_race() {
+        GLOBAL_W(SCENE_CURRENT) = SCENE_RACE;
+        GLOBAL_W(SCENE_PHASE) = PHASE_RACING;
+    }
+
+    std::vector<size_t> commands(uint32_t opcode, uint32_t operand = 0) {
+        std::vector<size_t> found;
+        for (size_t i = 0;; ++i) {
+            const gpr command = guest(kList + static_cast<uint32_t>(i) * 8);
+            const uint32_t w0 = static_cast<uint32_t>(MEM_W(0, command));
+            if (w0 == opcode && (operand == 0 || static_cast<uint32_t>(MEM_W(4, command)) == operand)) found.push_back(i);
+            if (w0 == 0xB8000000u) return found;
+        }
     }
 
     AeroShadowDepthResult result;
@@ -218,9 +238,38 @@ void test_recovered_race_drawing_gives_every_shadow_a_decal_depth_test(int layer
     CHECK(scene.final_render == 0x00504240u);
 }
 
+void test_scene_effects_come_between_the_course_and_the_hud(int layers) {
+    constexpr uint32_t kSceneEffects = 0x64000040u;
+    constexpr uint32_t kHudMarker = 0xE7000000u;
+    for (const int enabled : {0, 1}) {
+#if defined(_WIN32)
+        _putenv_s("AERO_POST_PROCESS", enabled ? "Neon" : "Off");
+#else
+        setenv("AERO_POST_PROCESS", enabled ? "Neon" : "Off", 1);
+#endif
+        aero_settings_reload();
+        aero_scene_effects_set_supported(1);
+        Scene scene(layers);
+        scene.start_race();
+        scene.draw();
+        const std::vector<size_t> effects = scene.commands(kSceneEffects);
+        const std::vector<size_t> huds = scene.commands(kHudMarker, 0x00484544u);
+        const std::vector<size_t> meshes = scene.commands(0x06000000u);
+        CHECK(effects.size() == static_cast<size_t>(enabled ? layers : 0));
+        CHECK(huds.size() == static_cast<size_t>(layers));
+        for (size_t i = 0; i < effects.size(); ++i) {
+            CHECK(effects[i] < huds[i]);
+            CHECK(effects[i] > meshes[(i + 1) * meshes.size() / layers - 1]);
+        }
+    }
+    aero_scene_effects_set_supported(0);
+}
+
 }
 
 int main() {
+    test_scene_effects_come_between_the_course_and_the_hud(1);
+    test_scene_effects_come_between_the_course_and_the_hud(2);
     test_recovered_race_drawing_gives_every_shadow_a_decal_depth_test(1);
     test_recovered_race_drawing_gives_every_shadow_a_decal_depth_test(2);
     return 0;

@@ -88,3 +88,7 @@ add_test(NAME analog_and_coach COMMAND test_analog_and_coach)
 add_executable(test_filtering_and_haze tests/test_filtering_and_haze.cpp)
 target_link_libraries(test_filtering_and_haze PRIVATE aero_settings)
 add_test(NAME filtering_and_haze COMMAND test_filtering_and_haze)
+
+add_executable(test_postprocess_config tests/test_postprocess_config.cpp)
+target_link_libraries(test_postprocess_config PRIVATE aero_settings)
+add_test(NAME postprocess_config COMMAND test_postprocess_config)

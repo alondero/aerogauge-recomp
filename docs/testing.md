@@ -423,6 +423,9 @@ The current CMake file registers these tests:
 | music_pack_race | ROM | Races headless with a generated pack. Passes when both the race song and the final-lap song start in order, the rendered music is not silent and the game shuts down cleanly. Takes about 35 seconds |
 | filtering_and_haze | Host | No ROM. Checks that the filtering settings map to the renderer configuration, that unknown values keep the default, and that course haze keeps the original fog under Original, thickens with distance, leaves nearby track clear and survives the game's own fog encoding at every draw distance |
 | haze_render | ROM | Draws the same Canyon Rush frames headless with haze Off and Subtle. Passes when changed pixels move towards the haze colour and the track beside the car stays clear. Takes about 25 seconds |
+| postprocess_config | Host | No ROM. Checks that Off sets every effect to exactly zero, that speed and Turbo drive the blur, that menus and pause are never blurred, and that custom strengths are clamped |
+| postprocess_shaders | Dependency shader contract | Python 3, patched RT64 submodule and its bundled dxc; no ROM or graphics device. Compiles every effect pass for Vulkan and Direct3D 12 and rejects the operation Adreno drivers refuse. Runs `spirv-val` when it is installed |
+| postprocess_render | Renderer | Linux with a Vulkan device, which can be a software one; skipped without. No ROM. Runs the real passes on a synthetic picture and measures the halo, blurred edges, sharp centre, vignette, brightness, matching results with anti-aliasing, and separation of split-screen views |
 | race_qol | Host | No ROM. Checks the race options: skipping qualifying, pausing behind the menu, quick restart, custom lap counts, mirror mode and unlocking everything |
 | experience_presets | Host | No ROM. Checks what each experience preset sets, how a preset is recognized, and the order of environment, preset and stored values |
 | action_script | Host | No ROM. Checks parsing of `AERO_ACTION_SCRIPT` |
@@ -451,7 +454,7 @@ The current CMake file registers these tests:
 | main_thread_event_wait | Runtime host | Patched N64ModernRuntime; no ROM, renderer, or SDL. Checks deadline expiry, immediate consumption of a published wake, and a concurrent wake |
 | runtime_idle_waits | Dependency runtime contract | Initialized N64ModernRuntime submodule and g++; no ROM. Runs the patched main loop and graphics thread: input cadence without polling or catch-up, wakes on game start and quit, and a graphics stop that waits for the main loop |
 | racer_shadow_depth | Host | Synthetic RDRAM and runtime OSTask type; no ROM or renderer |
-| racer_shadow_pipeline, racer_shadow_pipeline_jp | Host | Recovered race drawing functions with a synthetic scene and render-mode table; no ROM or renderer |
+| racer_shadow_pipeline, racer_shadow_pipeline_jp | Host | Recovered race drawing functions with a synthetic scene and render-mode table; no ROM or renderer. Also checks that the scene effects command sits between the course and the race display in every view, and is absent when effects are Off |
 | hud_shift_scale | Host | No ROM |
 | hud_messages | Host | RT64 headers from the initialized submodule |
 | race_intro | ROM-backed | Generated regional code and RT64 headers |

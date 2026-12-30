@@ -23,7 +23,7 @@ target_include_directories(aero_log PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_log PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aero_settings STATIC src/aero_settings.cpp src/aero_camera_math.c
-    src/aero_assist_rules.c src/aero_haze_math.c)
+    src/aero_assist_rules.c src/aero_haze_math.c src/aero_post_process.c)
 target_include_directories(aero_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_settings PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT WIN32)
@@ -151,7 +151,10 @@ set(AERO_FEATURE_SOURCES
     src/aero_audio_buses.c
     src/aero_camera_effects.c
     src/aero_driving_assists.c
-    src/aero_race_options.c)
+    src/aero_race_options.c
+    src/aero_scene_effects.c)
+set_source_files_properties(src/aero_scene_effects.c PROPERTIES INCLUDE_DIRECTORIES
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/include)
 set(AERO_DIFFERENTIAL_SOURCES
     src/aero_controller.c
     src/aero_math.c
@@ -457,6 +460,21 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_shader_endian_swap)
     set_tests_properties(shader_endian_swap PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+    add_test(NAME postprocess_shaders
+        COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_postprocess_shaders)
+    set_tests_properties(postprocess_shaders PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 60)
+    if(RT64_SDL_WINDOW_VULKAN)
+        add_executable(test_postprocess_render tests/test_postprocess_render.cpp)
+        target_link_libraries(test_postprocess_render PRIVATE rt64)
+        target_compile_definitions(test_postprocess_render PRIVATE
+            HLSL_CPU PLUME_SDL_VULKAN_ENABLED RT64_SDL_WINDOW_VULKAN)
+        target_include_directories(test_postprocess_render PRIVATE $<TARGET_PROPERTY:rt64,INCLUDE_DIRECTORIES>)
+        add_test(NAME postprocess_render
+            COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_postprocess_render.py
+                $<TARGET_FILE:test_postprocess_render>)
+        set_tests_properties(postprocess_render PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+    endif()
     add_test(NAME runtime_idle_waits
         COMMAND ${Python3_EXECUTABLE} -B -m unittest tests.test_runtime_idle_waits)
     set_tests_properties(runtime_idle_waits PROPERTIES
@@ -546,7 +564,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         add_executable(test_shadow_pipeline_${region} tests/test_shadow_pipeline.cpp
             src/aero_shadow_depth.cpp src/aero_hud_layers.c src/aero_render_nodes.c
             src/aero_model_drawing.c src/aero_race_views.c src/aero_car_effects.c
-            src/aero_atmosphere.c)
+            src/aero_atmosphere.c src/aero_scene_effects.c)
         target_link_libraries(test_shadow_pipeline_${region} PRIVATE aero_settings)
         target_include_directories(test_shadow_pipeline_${region} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/src

@@ -1,0 +1,854 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4129615..5b11abe 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -375,6 +375,7 @@ set (SOURCES
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_raster_shader.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_raster_shader_cache.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_render_target.cpp"
++    "${PROJECT_SOURCE_DIR}/src/render/rt64_scene_effects_renderer.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_render_target_manager.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_render_worker.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_rsp_processor.cpp"
+@@ -544,6 +545,10 @@ build_pixel_shader(  rt64 "src/shaders/RtCopyDepthToColorPS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyDepthToColorPS.hlsl" "src/shaders/RtCopyDepthToColor2XPS.hlsl" "-D SAMPLES_2X")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyDepthToColorPS.hlsl" "src/shaders/RtCopyDepthToColor4XPS.hlsl" "-D SAMPLES_4X")
+ build_pixel_shader(  rt64 "src/shaders/RtCopyDepthToColorPS.hlsl" "src/shaders/RtCopyDepthToColor8XPS.hlsl" "-D SAMPLES_8X")
++build_pixel_shader(  rt64 "src/shaders/SceneEffectsPS.hlsl" "src/shaders/SceneEffectsBrightPS.hlsl" "-D BRIGHT_PASS")
++build_pixel_shader(  rt64 "src/shaders/SceneEffectsPS.hlsl" "src/shaders/SceneEffectsDownPS.hlsl" "-D DOWN_PASS")
++build_pixel_shader(  rt64 "src/shaders/SceneEffectsPS.hlsl" "src/shaders/SceneEffectsUpPS.hlsl" "-D UP_PASS")
++build_pixel_shader(  rt64 "src/shaders/SceneEffectsPS.hlsl" "src/shaders/SceneEffectsComposePS.hlsl" "-D COMPOSE_PASS")
+ build_pixel_shader(  rt64 "src/shaders/TextureCopyPS.hlsl")
+ build_compute_shader(rt64 "src/shaders/TextureDecodeCS.hlsl")
+ build_pixel_shader(  rt64 "src/shaders/TextureResolvePS.hlsl" "src/shaders/TextureResolveSamples2XPS.hlsl" "-D SAMPLES_2X")
+diff --git a/include/rt64_extended_gbi.h b/include/rt64_extended_gbi.h
+index 3c4cf70..24b4e67 100644
+--- a/include/rt64_extended_gbi.h
++++ b/include/rt64_extended_gbi.h
+@@ -80,7 +80,8 @@
+ #define G_EX_SETVERTEXSEGMENT_V1        0x000031
+ #define G_EX_SETTEXCOORDWRAPPOINT_V1    0x000032
+ #define G_EX_SETRECTASPECT_V1           0x000033
+-#define G_EX_MAX                        0x000034
++#define G_EX_SCENEEFFECTS_V1            0x000040
++#define G_EX_MAX                        0x000041
+ 
+ #define G_EX_ORIGIN_NONE            0x800
+ #define G_EX_ORIGIN_LEFT            0x0
+@@ -586,4 +587,12 @@ typedef union {
+         PARAM(aspect, 2, 0) \
+     )
+ 
++// Applies screen effects to everything drawn so far inside the current scissor. Draws that follow are not affected.
++// Each strength goes from 0 to 255.
++#define gEXSceneEffects(cmd, bloom, speedBlur, vignette, grade) \
++    G_EX_COMMAND1(cmd, \
++        PARAM(RT64_EXTENDED_OPCODE, 8, 24) | PARAM(G_EX_SCENEEFFECTS_V1, 24, 0), \
++        PARAM(bloom, 8, 0) | PARAM(speedBlur, 8, 8) | PARAM(vignette, 8, 16) | PARAM(grade, 8, 24) \
++    )
++
+ #endif // RT64_EXTENDED_GBI
+diff --git a/src/gbi/rt64_gbi_extended.cpp b/src/gbi/rt64_gbi_extended.cpp
+index 20c0d4d..3e465e8 100644
+--- a/src/gbi/rt64_gbi_extended.cpp
++++ b/src/gbi/rt64_gbi_extended.cpp
+@@ -331,6 +331,15 @@ namespace RT64 {
+             state->rdp->setRectAspect(aspect);
+         }
+ 
++        void sceneEffectsV1(State *state, DisplayList **dl) {
++            SceneEffects effects;
++            effects.bloom = (*dl)->p1(0, 8) / 255.0f;
++            effects.speedBlur = (*dl)->p1(8, 8) / 255.0f;
++            effects.vignette = (*dl)->p1(16, 8) / 255.0f;
++            effects.grade = (*dl)->p1(24, 8) / 255.0f;
++            state->addSceneEffects(effects);
++        }
++
+         void noOpHook(State *state, DisplayList **dl) {
+             uint32_t magicNumber = (*dl)->p0(0, 24);
+             if (magicNumber == RT64_HOOK_MAGIC_NUMBER) {
+@@ -377,7 +386,7 @@ namespace RT64 {
+             assert(MapInitialized);
+ 
+             uint32_t opCode = (*dl)->p0(0, 24);
+-            if (opCode < G_EX_MAX) {
++            if ((opCode < G_EX_MAX) && (Map[opCode] != nullptr)) {
+                 Map[opCode](state, dl);
+             }
+             else {
+@@ -439,6 +448,7 @@ namespace RT64 {
+             Map[G_EX_SETVERTEXSEGMENT_V1] = &setVertexSegmentV1;
+             Map[G_EX_SETTEXCOORDWRAPPOINT_V1] = &setTexcoordWrapPointV1;
+             Map[G_EX_SETRECTASPECT_V1] = &setRectAspectV1;
++            Map[G_EX_SCENEEFFECTS_V1] = &sceneEffectsV1;
+             MapInitialized = true;
+         }
+     }
+diff --git a/src/hle/rt64_framebuffer_pair.cpp b/src/hle/rt64_framebuffer_pair.cpp
+index c944393..84c62d3 100644
+--- a/src/hle/rt64_framebuffer_pair.cpp
++++ b/src/hle/rt64_framebuffer_pair.cpp
+@@ -23,6 +23,7 @@ namespace RT64 {
+         fillRectOnly = true;
+         ditherPatterns.fill(0);
+         scissorRect.reset();
++        sceneEffects.clear();
+         startFbDiscards.clear();
+         startFbOperations.clear();
+         endFbOperations.clear();
+diff --git a/src/hle/rt64_framebuffer_pair.h b/src/hle/rt64_framebuffer_pair.h
+index 60b0fa4..58665d0 100644
+--- a/src/hle/rt64_framebuffer_pair.h
++++ b/src/hle/rt64_framebuffer_pair.h
+@@ -8,6 +8,17 @@
+ #include "rt64_projection.h"
+ 
+ namespace RT64 {
++    // Screen effects that apply to the draw calls that precede them and not to the ones that follow.
++    struct SceneEffects {
++        uint32_t projectionIndex = 0;
++        uint32_t gameCallIndex = 0;
++        FixedRect scissorRect;
++        float bloom = 0.0f;
++        float speedBlur = 0.0f;
++        float vignette = 0.0f;
++        float grade = 0.0f;
++    };
++
+     struct FramebufferPair {
+         enum class FlushReason {
+             None,
+@@ -45,6 +56,7 @@ namespace RT64 {
+         bool depthWrite;
+         bool syncRequired;
+         bool fillRectOnly; // This only applies if there's at least one draw call.
++        std::vector<SceneEffects> sceneEffects;
+         std::vector<uint32_t> startFbDiscards;
+         std::vector<FramebufferOperation> startFbOperations;
+         std::vector<FramebufferOperation> endFbOperations;
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index f79970b..90787cf 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -2709,6 +2709,25 @@ namespace RT64 {
+         extended.ditherNoiseStrength = noiseStrength;
+     }
+     
++    void State::addSceneEffects(SceneEffects effects) {
++        flush();
++
++        Workload &workload = ext.workloadQueue->workloads[ext.workloadQueue->writeCursor];
++        if (workload.fbPairCount == 0) {
++            return;
++        }
++
++        FramebufferPair &fbPair = workload.fbPairs[workload.currentFramebufferPairIndex()];
++        if (fbPair.gameCallCount == 0) {
++            return;
++        }
++
++        effects.projectionIndex = fbPair.projectionCount - 1;
++        effects.gameCallIndex = fbPair.projections[effects.projectionIndex].gameCallCount;
++        effects.scissorRect = rdp->scissorRectStack[rdp->scissorStackSize - 1];
++        fbPair.sceneEffects.emplace_back(effects);
++    }
++
+     void State::setExtendedRDRAM(bool isExtended) {
+         extended.extendRDRAM = isExtended;
+     }
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+index 7a8c13b..55880e8 100644
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -164,6 +164,7 @@ namespace RT64 {
+         void setRenderToRAM(uint8_t renderToRAM);
+         void setDitherNoiseStrength(float noiseStrength);
+         void setExtendedRDRAM(bool isExtended);
++        void addSceneEffects(SceneEffects effects);
+         void setTexcoordWrapPoint(int16_t wrapU, int16_t wrapV);
+         void startSpriteCommand(uint64_t replacementHash);
+         void endSpriteCommand();
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+index 607bb25..981ff9d 100644
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -166,6 +166,7 @@ namespace RT64 {
+         rspProcessor = std::make_unique<RSPProcessor>(ext.device);
+         vertexProcessor = std::make_unique<VertexProcessor>(ext.device);
+         framebufferRenderer = std::make_unique<FramebufferRenderer>(ext.workloadGraphicsWorker, true, ext.createdGraphicsAPI, ext.shaderLibrary);
++        framebufferRenderer->sceneEffectsRenderer = std::make_unique<SceneEffectsRenderer>();
+         renderFramebufferManager = std::make_unique<RenderFramebufferManager>(ext.device);
+         queryPool = ext.device->createQueryPool(2);
+ 
+diff --git a/src/render/rt64_descriptor_sets.h b/src/render/rt64_descriptor_sets.h
+index 69a82ac..add3f91 100644
+--- a/src/render/rt64_descriptor_sets.h
++++ b/src/render/rt64_descriptor_sets.h
+@@ -643,6 +643,24 @@ namespace RT64 {
+         }
+     };
+ 
++    struct SceneEffectsDescriptorSet : RenderDescriptorSetBase {
++        uint32_t gInput;
++        uint32_t gBloom;
++        uint32_t gSampler;
++
++        SceneEffectsDescriptorSet(const RenderSampler *sampler, RenderDevice *device = nullptr) {
++            builder.begin();
++            gInput = builder.addTexture(1);
++            gBloom = builder.addTexture(2);
++            gSampler = builder.addImmutableSampler(3, &sampler);
++            builder.end();
++
++            if (device != nullptr) {
++                create(device);
++            }
++        }
++    };
++
+     struct TextureDecodeDescriptorSet : RenderDescriptorSetBase {
+         uint32_t TMEM;
+         uint32_t RGBA32;
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index 2651c7b..e947bae 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -465,6 +465,19 @@ namespace RT64 {
+         return true;
+     }
+     
++    void FramebufferRenderer::submitSceneEffects(RenderWorker *worker, const RenderTargetDrawCall &targetDrawCall, size_t sceneIndex, bool depthState) {
++        const RenderFramebufferStorage *fbStorage = targetDrawCall.fbStorage;
++        for (const RenderTargetDrawCall::EffectsCall &call : targetDrawCall.effectsCalls) {
++            if (call.sceneIndex != sceneIndex) {
++                continue;
++            }
++
++            sceneEffectsRenderer->render(worker, shaderLibrary, fbStorage->colorTarget, call.rect, call.effects);
++            worker->commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(fbStorage->colorTarget->texture.get(), RenderTextureLayout::COLOR_WRITE));
++            worker->commandList->setFramebuffer(depthState ? fbStorage->colorWriteDepthRead.get() : fbStorage->colorDepthWrite.get());
++        }
++    }
++
+     void FramebufferRenderer::submitRasterScene(RenderWorker *worker, const Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage, const RasterScene &rasterScene, bool &depthState) {
+         InstanceDrawCall::Type previousCallType = InstanceDrawCall::Type::Unknown;
+         bool previousVertexTestZ = false;
+@@ -1250,7 +1263,10 @@ namespace RT64 {
+ 
+         bool depthState = false;
+         worker->commandList->setFramebuffer(targetDrawCall.fbStorage->colorDepthWrite.get());
+-        for (const auto &pair : targetDrawCall.sceneIndices) {
++        for (size_t s = 0; s < targetDrawCall.sceneIndices.size(); s++) {
++            const auto &pair = targetDrawCall.sceneIndices[s];
++            submitSceneEffects(worker, targetDrawCall, s, depthState);
++
+ #       if RT_ENABLED
+             if (pair.second) {
+                 const auto &rtScene = targetDrawCall.rtScenes[pair.first];
+@@ -1299,6 +1315,8 @@ namespace RT64 {
+                 submitRasterScene(worker, framebuffer, targetDrawCall.fbStorage, rasterScene, depthState);
+             }
+         }
++
++        submitSceneEffects(worker, targetDrawCall, targetDrawCall.sceneIndices.size(), depthState);
+     }
+ 
+     void FramebufferRenderer::waitForUploaders() {
+@@ -1430,6 +1448,7 @@ namespace RT64 {
+ 
+         targetDrawCall.fbStorage = p.fbStorage;
+         targetDrawCall.sceneIndices.clear();
++        targetDrawCall.effectsCalls.clear();
+ 
+         const float SimilarityPercentage = 0.1f; // TODO: Make more strict once VI ratios are in.
+         const float scissorRatio = static_cast<float>(fbPair.scissorRect.width(false, true)) / static_cast<float>(fbPair.scissorRect.height(false, true));
+@@ -1450,6 +1469,24 @@ namespace RT64 {
+         uint32_t vertexTestZFaceIndicesStart = 0;
+         int32_t vertexTestZCallIndex = -1;
+         RenderViewport viewportClip;
++
++        size_t effectsIndex = 0;
++        const bool useEffects = (sceneEffectsRenderer != nullptr) && (p.fbStorage->colorTarget != nullptr);
++        auto checkSceneEffects = [&](uint32_t projectionIndex, uint32_t gameCallIndex) {
++            while (useEffects && (effectsIndex < fbPair.sceneEffects.size())) {
++                const SceneEffects &effects = fbPair.sceneEffects[effectsIndex];
++                const bool reached = (projectionIndex > effects.projectionIndex) || ((projectionIndex == effects.projectionIndex) && (gameCallIndex >= effects.gameCallIndex));
++                if (!reached) {
++                    break;
++                }
++
++                checkRasterScene(rasterScene);
++                const RenderRect rect = convertFixedRect(effects.scissorRect, p.resolutionScale, p.fbWidth, 1.0f, extOriginPercentage, 0, G_EX_ORIGIN_NONE, G_EX_ORIGIN_NONE);
++                targetDrawCall.effectsCalls.push_back({ targetDrawCall.sceneIndices.size(), rect, effects });
++                effectsIndex++;
++            }
++        };
++
+         for (uint32_t pr = 0; (pr < fbPair.projectionCount) && (globalCallIndex < p.maxGameCall); pr++) {
+             const Projection &proj = fbPair.projections[pr];
+             if (proj.scissorRect.isNull()) {
+@@ -1512,6 +1549,8 @@ namespace RT64 {
+             }
+ 
+             for (uint32_t d = 0; (d < proj.gameCallCount) && (globalCallIndex < p.maxGameCall); d++) {
++                checkSceneEffects(pr, d);
++
+                 const GameCall &call = proj.gameCalls[d];
+                 renderIndices.instanceIndex = call.callDesc.callIndex;
+                 renderIndices.faceIndicesStart = call.meshDesc.faceIndicesStart;
+@@ -1763,6 +1802,10 @@ namespace RT64 {
+         checkRtScene(rtScene);
+ #   endif
+         checkRasterScene(rasterScene);
++
++        if (globalCallIndex < p.maxGameCall) {
++            checkSceneEffects(fbPair.projectionCount, 0);
++        }
+     }
+ 
+     void FramebufferRenderer::endFramebuffers(RenderWorker *worker, const DrawBuffers *drawBuffers, const OutputBuffers *outputBuffers, bool rtEnabled) {
+diff --git a/src/render/rt64_framebuffer_renderer.h b/src/render/rt64_framebuffer_renderer.h
+index 3add9c3..76cf5ac 100644
+--- a/src/render/rt64_framebuffer_renderer.h
++++ b/src/render/rt64_framebuffer_renderer.h
+@@ -22,6 +22,7 @@
+ #include "rt64_raster_shader_cache.h"
+ #include "rt64_render_target.h"
+ #include "rt64_rsp_processor.h"
++#include "rt64_scene_effects_renderer.h"
+ #include "rt64_vertex_processor.h"
+ 
+ #if RT_ENABLED
+@@ -48,6 +49,14 @@ namespace RT64 {
+         RenderFramebufferStorage *fbStorage = nullptr;
+         std::vector<RasterScene> rasterScenes;
+         std::vector<SceneIndexPair> sceneIndices;
++
++        struct EffectsCall {
++            size_t sceneIndex;
++            RenderRect rect;
++            SceneEffects effects;
++        };
++
++        std::vector<EffectsCall> effectsCalls;
+ #   if RT_ENABLED
+         std::vector<RaytracingScene> rtScenes;
+ #   endif
+@@ -102,6 +111,7 @@ namespace RT64 {
+         std::unique_ptr<RSPVertexTestZDescriptorSet> vertexTestZSet;
+         interop::FrameParams frameParams;
+         const ShaderLibrary *shaderLibrary = nullptr;
++        std::unique_ptr<SceneEffectsRenderer> sceneEffectsRenderer;
+ 
+ #   if RT_ENABLED
+         const RenderTexture *blueNoiseTexture = nullptr;
+@@ -164,6 +174,7 @@ namespace RT64 {
+         void updateShaderViews(RenderWorker *worker, const DrawBuffers *drawBuffers, const OutputBuffers *outputBuffers, bool raytracingEnabled);
+         void submitRSPSmoothNormalCompute(RenderWorker *worker, const OutputBuffers *outputBuffers);
+         bool submitDepthAccess(RenderWorker *worker, RenderFramebufferStorage *fbStorage, bool readOnly, bool &depthState);
++        void submitSceneEffects(RenderWorker *worker, const RenderTargetDrawCall &targetDrawCall, size_t sceneIndex, bool depthState);
+         void submitRasterScene(RenderWorker *worker, const Framebuffer &framebuffer, RenderFramebufferStorage *fbStorage, const RasterScene &rasterScene, bool &depthState);
+         void addFramebuffer(const DrawParams &p);
+         void endFramebuffers(RenderWorker *worker, const DrawBuffers *drawBuffers, const OutputBuffers *outputBuffers, bool rtEnabled);
+diff --git a/src/render/rt64_scene_effects_renderer.cpp b/src/render/rt64_scene_effects_renderer.cpp
+new file mode 100644
+index 0000000..03898cb
+--- /dev/null
++++ b/src/render/rt64_scene_effects_renderer.cpp
+@@ -0,0 +1,145 @@
++//
++// RT64
++//
++
++#include "rt64_scene_effects_renderer.h"
++
++namespace RT64 {
++    // SceneEffectsRenderer
++
++    // The bloom starts at a fixed height so the glow covers the same share of the screen at every resolution.
++    static const uint32_t MaxBloomHeight = 360;
++
++    void SceneEffectsRenderer::resize(RenderWorker *worker, const ShaderLibrary *shaderLibrary, const RenderTarget *colorTarget) {
++        if ((width == colorTarget->width) && (height == colorTarget->height)) {
++            return;
++        }
++
++        width = colorTarget->width;
++        height = colorTarget->height;
++        sceneCopy.reset();
++        sceneInput = nullptr;
++
++        const RenderSampler *sampler = shaderLibrary->samplerLibrary.linear.clampClamp.get();
++        uint32_t levelHeight = std::max(std::min(height / 2, MaxBloomHeight), 1U);
++        uint32_t levelWidth = std::max(uint32_t(uint64_t(width) * levelHeight / height), 1U);
++        for (Level &level : levels) {
++            level.framebuffer.reset();
++            level.width = levelWidth;
++            level.height = levelHeight;
++            level.texture = worker->device->createTexture(RenderTextureDesc::ColorTarget(levelWidth, levelHeight, RenderFormat::R16G16B16A16_FLOAT));
++            level.texture->setName("Scene Effects Bloom");
++
++            const RenderTexture *levelTexture = level.texture.get();
++            level.framebuffer = worker->device->createFramebuffer(RenderFramebufferDesc(&levelTexture, 1));
++            level.descriptorSet = std::make_unique<SceneEffectsDescriptorSet>(sampler, worker->device);
++            level.descriptorSet->setTexture(level.descriptorSet->gInput, level.texture.get(), RenderTextureLayout::SHADER_READ);
++            level.descriptorSet->setTexture(level.descriptorSet->gBloom, level.texture.get(), RenderTextureLayout::SHADER_READ);
++            levelWidth = std::max(levelWidth / 2, 1U);
++            levelHeight = std::max(levelHeight / 2, 1U);
++        }
++
++        sceneSet = std::make_unique<SceneEffectsDescriptorSet>(sampler, worker->device);
++        sceneSet->setTexture(sceneSet->gBloom, levels[0].texture.get(), RenderTextureLayout::SHADER_READ);
++    }
++
++    void SceneEffectsRenderer::draw(RenderWorker *worker, const ShaderRecord &shader, const SceneEffectsDescriptorSet *descriptorSet, const interop::SceneEffectsCB &constants, uint32_t targetWidth, uint32_t targetHeight, const RenderRect &rect) {
++        const float scaleX = float(targetWidth) / float(width);
++        const float scaleY = float(targetHeight) / float(height);
++        const RenderRect scissor(int32_t(rect.left * scaleX), int32_t(rect.top * scaleY), int32_t(std::ceil(rect.right * scaleX)), int32_t(std::ceil(rect.bottom * scaleY)));
++        RenderCommandList *commandList = worker->commandList.get();
++        commandList->setViewports(RenderViewport(0.0f, 0.0f, float(targetWidth), float(targetHeight)));
++        commandList->setScissors(scissor);
++        commandList->setPipeline(shader.pipeline.get());
++        commandList->setGraphicsPipelineLayout(shader.pipelineLayout.get());
++        commandList->setGraphicsDescriptorSet(descriptorSet->get(), 0);
++        commandList->setGraphicsPushConstants(0, &constants);
++        commandList->setVertexBuffers(0, nullptr, 0, nullptr);
++        commandList->drawInstanced(3, 1, 0, 0);
++    }
++
++    void SceneEffectsRenderer::renderBloom(RenderWorker *worker, const ShaderLibrary *shaderLibrary, const RenderRect &rect, interop::SceneEffectsCB constants) {
++        RenderCommandList *commandList = worker->commandList.get();
++        auto drawLevel = [&](const ShaderRecord &shader, const SceneEffectsDescriptorSet *descriptorSet, uint32_t target, uint32_t step) {
++            const Level &level = levels[target];
++            commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(level.texture.get(), RenderTextureLayout::COLOR_WRITE));
++            commandList->setFramebuffer(level.framebuffer.get());
++            constants.uvStep = { 1.0f / levels[step].width, 1.0f / levels[step].height };
++            draw(worker, shader, descriptorSet, constants, level.width, level.height, rect);
++            commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(level.texture.get(), RenderTextureLayout::SHADER_READ));
++        };
++
++        drawLevel(shaderLibrary->sceneEffectsBright, sceneSet.get(), 0, 0);
++        for (uint32_t i = 1; i < BloomLevels; i++) {
++            drawLevel(shaderLibrary->sceneEffectsDown, levels[i - 1].descriptorSet.get(), i, i);
++        }
++
++        for (uint32_t i = BloomLevels - 1; i > 0; i--) {
++            drawLevel(shaderLibrary->sceneEffectsUp, levels[i].descriptorSet.get(), i - 1, i);
++        }
++    }
++
++    void SceneEffectsRenderer::render(RenderWorker *worker, const ShaderLibrary *shaderLibrary, RenderTarget *colorTarget, const RenderRect &rect, const SceneEffects &effects) {
++        const RenderRect area(std::max(rect.left, 0), std::max(rect.top, 0), std::min(rect.right, int32_t(colorTarget->width)), std::min(rect.bottom, int32_t(colorTarget->height)));
++        if ((area.right <= area.left) || (area.bottom <= area.top)) {
++            return;
++        }
++
++        resize(worker, shaderLibrary, colorTarget);
++
++        // The target can't be read while it's written to, so the effects read the resolved target or a copy.
++        RenderCommandList *commandList = worker->commandList.get();
++        const RenderTexture *scene;
++        if (colorTarget->usesResolve()) {
++            colorTarget->markForResolve();
++            colorTarget->resolveTarget(worker, shaderLibrary);
++            scene = colorTarget->getResolvedTexture();
++        }
++        else {
++            if (sceneCopy == nullptr) {
++                sceneCopy = worker->device->createTexture(RenderTextureDesc::Texture2D(width, height, 1, colorTarget->format));
++                sceneCopy->setName("Scene Effects Copy");
++            }
++
++            RenderTextureBarrier copyBarriers[] = {
++                RenderTextureBarrier(colorTarget->texture.get(), RenderTextureLayout::COPY_SOURCE),
++                RenderTextureBarrier(sceneCopy.get(), RenderTextureLayout::COPY_DEST)
++            };
++
++            commandList->barriers(RenderBarrierStage::COPY, copyBarriers, uint32_t(std::size(copyBarriers)));
++            commandList->copyTexture(sceneCopy.get(), colorTarget->texture.get());
++            scene = sceneCopy.get();
++        }
++
++        // A descriptor set can't change after a command list uses it, and split screens render more than once per list.
++        if ((sceneInput != scene) || (sceneInputRevision != colorTarget->textureRevision)) {
++            sceneSet->setTexture(sceneSet->gInput, scene, RenderTextureLayout::SHADER_READ);
++            sceneInput = scene;
++            sceneInputRevision = colorTarget->textureRevision;
++        }
++
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(const_cast<RenderTexture *>(scene), RenderTextureLayout::SHADER_READ));
++
++        interop::SceneEffectsCB constants;
++        constants.uvMin = { (area.left + 0.5f) / width, (area.top + 0.5f) / height };
++        constants.uvMax = { (area.right - 0.5f) / width, (area.bottom - 0.5f) / height };
++        constants.uvStep = { 1.0f / width, 1.0f / height };
++        constants.aspectRatio = float(area.right - area.left) / float(area.bottom - area.top);
++        constants.bloom = effects.bloom;
++        constants.speedBlur = effects.speedBlur;
++        constants.vignette = effects.vignette;
++        constants.grade = effects.grade;
++        if (effects.bloom > 0.0f) {
++            renderBloom(worker, shaderLibrary, area, constants);
++        }
++        else {
++            commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(levels[0].texture.get(), RenderTextureLayout::SHADER_READ));
++        }
++
++        colorTarget->setupColorFramebuffer(worker);
++        commandList->barriers(RenderBarrierStage::GRAPHICS, RenderTextureBarrier(colorTarget->texture.get(), RenderTextureLayout::COLOR_WRITE));
++        commandList->setFramebuffer(colorTarget->textureFramebuffer.get());
++        draw(worker, shaderLibrary->sceneEffectsCompose, sceneSet.get(), constants, width, height, area);
++        colorTarget->markForResolve();
++    }
++};
+diff --git a/src/render/rt64_scene_effects_renderer.h b/src/render/rt64_scene_effects_renderer.h
+new file mode 100644
+index 0000000..bbac196
+--- /dev/null
++++ b/src/render/rt64_scene_effects_renderer.h
+@@ -0,0 +1,43 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include <array>
++
++#include "hle/rt64_framebuffer_pair.h"
++#include "shared/rt64_scene_effects.h"
++
++#include "rt64_descriptor_sets.h"
++#include "rt64_render_target.h"
++#include "rt64_shader_library.h"
++
++namespace RT64 {
++    // Applies bloom, radial blur, color grading and a vignette to an area of a color target.
++    struct SceneEffectsRenderer {
++        static const uint32_t BloomLevels = 4;
++
++        struct Level {
++            std::unique_ptr<RenderTexture> texture;
++            std::unique_ptr<RenderFramebuffer> framebuffer;
++            std::unique_ptr<SceneEffectsDescriptorSet> descriptorSet;
++            uint32_t width = 0;
++            uint32_t height = 0;
++        };
++
++        std::array<Level, BloomLevels> levels;
++        std::unique_ptr<RenderTexture> sceneCopy;
++        std::unique_ptr<SceneEffectsDescriptorSet> sceneSet;
++        const RenderTexture *sceneInput = nullptr;
++        uint64_t sceneInputRevision = 0;
++        uint32_t width = 0;
++        uint32_t height = 0;
++
++        void render(RenderWorker *worker, const ShaderLibrary *shaderLibrary, RenderTarget *colorTarget, const RenderRect &rect, const SceneEffects &effects);
++    private:
++        void resize(RenderWorker *worker, const ShaderLibrary *shaderLibrary, const RenderTarget *colorTarget);
++        void draw(RenderWorker *worker, const ShaderRecord &shader, const SceneEffectsDescriptorSet *descriptorSet, const interop::SceneEffectsCB &constants, uint32_t targetWidth, uint32_t targetHeight, const RenderRect &rect);
++        void renderBloom(RenderWorker *worker, const ShaderLibrary *shaderLibrary, const RenderRect &rect, interop::SceneEffectsCB constants);
++    };
++};
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+index e1df73f..257c937 100644
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -39,6 +39,10 @@
+ #include "shaders/RtCopyDepthToColor2XPS.hlsl.spirv.h"
+ #include "shaders/RtCopyDepthToColor4XPS.hlsl.spirv.h"
+ #include "shaders/RtCopyDepthToColor8XPS.hlsl.spirv.h"
++#include "shaders/SceneEffectsBrightPS.hlsl.spirv.h"
++#include "shaders/SceneEffectsDownPS.hlsl.spirv.h"
++#include "shaders/SceneEffectsUpPS.hlsl.spirv.h"
++#include "shaders/SceneEffectsComposePS.hlsl.spirv.h"
+ #include "shaders/TextureCopyPS.hlsl.spirv.h"
+ #include "shaders/TextureDecodeCS.hlsl.spirv.h"
+ #include "shaders/TextureResolveSamples2XPS.hlsl.spirv.h"
+@@ -85,6 +89,10 @@
+ #   include "shaders/RtCopyDepthToColor2XPS.hlsl.dxil.h"
+ #   include "shaders/RtCopyDepthToColor4XPS.hlsl.dxil.h"
+ #   include "shaders/RtCopyDepthToColor8XPS.hlsl.dxil.h"
++#   include "shaders/SceneEffectsBrightPS.hlsl.dxil.h"
++#   include "shaders/SceneEffectsDownPS.hlsl.dxil.h"
++#   include "shaders/SceneEffectsUpPS.hlsl.dxil.h"
++#   include "shaders/SceneEffectsComposePS.hlsl.dxil.h"
+ #   include "shaders/TextureCopyPS.hlsl.dxil.h"
+ #   include "shaders/TextureDecodeCS.hlsl.dxil.h"
+ #   include "shaders/TextureResolveSamples2XPS.hlsl.dxil.h"
+@@ -130,6 +138,10 @@
+ #   include "shaders/RtCopyDepthToColor2XPS.hlsl.metal.h"
+ #   include "shaders/RtCopyDepthToColor4XPS.hlsl.metal.h"
+ #   include "shaders/RtCopyDepthToColor8XPS.hlsl.metal.h"
++#   include "shaders/SceneEffectsBrightPS.hlsl.metal.h"
++#   include "shaders/SceneEffectsDownPS.hlsl.metal.h"
++#   include "shaders/SceneEffectsUpPS.hlsl.metal.h"
++#   include "shaders/SceneEffectsComposePS.hlsl.metal.h"
+ #   include "shaders/TextureCopyPS.hlsl.metal.h"
+ #   include "shaders/TextureDecodeCS.hlsl.metal.h"
+ #   include "shaders/TextureResolveSamples2XPS.hlsl.metal.h"
+@@ -147,6 +159,7 @@
+ 
+ #include "shared/rt64_fb_common.h"
+ #include "shared/rt64_fb_reinterpret.h"
++#include "shared/rt64_scene_effects.h"
+ #include "shared/rt64_texture_copy.h"
+ #include "shared/rt64_video_interface.h"
+ 
+@@ -584,6 +597,39 @@ namespace RT64 {
+             textureDecode.pipeline = device->createComputePipeline(pipelineDesc);
+         }
+ 
++        // Scene effects bloom.
++        {
++            std::unique_ptr<RenderShader> brightShader = device->createShader(CREATE_SHADER_INPUTS(SceneEffectsBrightPSBlobDXIL, SceneEffectsBrightPSBlobSPIRV, SceneEffectsBrightPSBlobMSL, "PSMain", shaderFormat));
++            std::unique_ptr<RenderShader> downShader = device->createShader(CREATE_SHADER_INPUTS(SceneEffectsDownPSBlobDXIL, SceneEffectsDownPSBlobSPIRV, SceneEffectsDownPSBlobMSL, "PSMain", shaderFormat));
++            std::unique_ptr<RenderShader> upShader = device->createShader(CREATE_SHADER_INPUTS(SceneEffectsUpPSBlobDXIL, SceneEffectsUpPSBlobSPIRV, SceneEffectsUpPSBlobMSL, "PSMain", shaderFormat));
++
++            SceneEffectsDescriptorSet descriptorSet(samplerLibrary.linear.clampClamp.get());
++            layoutBuilder.begin();
++            layoutBuilder.addPushConstant(0, 0, sizeof(interop::SceneEffectsCB), RenderShaderStageFlag::PIXEL);
++            layoutBuilder.addDescriptorSet(descriptorSet);
++            layoutBuilder.end();
++
++            RenderGraphicsPipelineDesc pipelineDesc;
++            pipelineDesc.vertexShader = fullScreenVertexShader.get();
++            pipelineDesc.renderTargetFormat[0] = RenderFormat::R16G16B16A16_FLOAT;
++            pipelineDesc.renderTargetCount = 1;
++
++            auto createRecord = [&](ShaderRecord &record, const RenderShader *pixelShader, const RenderBlendDesc &blend) {
++                record.pipelineLayout = layoutBuilder.create(device);
++                pipelineDesc.pipelineLayout = record.pipelineLayout.get();
++                pipelineDesc.pixelShader = pixelShader;
++                pipelineDesc.renderTargetBlend[0] = blend;
++                record.pipeline = device->createGraphicsPipeline(pipelineDesc);
++            };
++
++            RenderBlendDesc additiveBlend = RenderBlendDesc::Copy();
++            additiveBlend.blendEnabled = true;
++            additiveBlend.dstBlend = RenderBlend::ONE;
++            createRecord(sceneEffectsBright, brightShader.get(), RenderBlendDesc::Copy());
++            createRecord(sceneEffectsDown, downShader.get(), RenderBlendDesc::Copy());
++            createRecord(sceneEffectsUp, upShader.get(), additiveBlend);
++        }
++
+         // Video Interface.
+         {
+             std::unique_ptr<RenderShader> regularShader = device->createShader(CREATE_SHADER_INPUTS(VideoInterfacePSRegularBlobDXIL, VideoInterfacePSRegularBlobSPIRV, VideoInterfacePSRegularBlobMSL, "PSMain", shaderFormat));
+@@ -755,6 +801,27 @@ namespace RT64 {
+             assert(false && "Unknown shader format.");
+         }
+ 
++        // Scene effects composition.
++        {
++            SceneEffectsDescriptorSet descriptorSet(samplerLibrary.linear.clampClamp.get());
++            layoutBuilder.begin();
++            layoutBuilder.addPushConstant(0, 0, sizeof(interop::SceneEffectsCB), RenderShaderStageFlag::PIXEL);
++            layoutBuilder.addDescriptorSet(descriptorSet);
++            layoutBuilder.end();
++            sceneEffectsCompose.pipelineLayout = layoutBuilder.create(device);
++
++            std::unique_ptr<RenderShader> pixelShader = device->createShader(CREATE_SHADER_INPUTS(SceneEffectsComposePSBlobDXIL, SceneEffectsComposePSBlobSPIRV, SceneEffectsComposePSBlobMSL, "PSMain", shaderFormat));
++            RenderGraphicsPipelineDesc pipelineDesc;
++            pipelineDesc.pipelineLayout = sceneEffectsCompose.pipelineLayout.get();
++            pipelineDesc.renderTargetBlend[0] = RenderBlendDesc::Copy();
++            pipelineDesc.renderTargetFormat[0] = RenderTarget::colorBufferFormat(usesHDR);
++            pipelineDesc.renderTargetCount = 1;
++            pipelineDesc.vertexShader = fullScreenVertexShader.get();
++            pipelineDesc.pixelShader = pixelShader.get();
++            pipelineDesc.multisampling = multisampling;
++            sceneEffectsCompose.pipeline = device->createGraphicsPipeline(pipelineDesc);
++        }
++
+         // Framebuffer changes draw color and depth.
+         {
+             FramebufferDrawChangesDescriptorSet descriptorSet;
+diff --git a/src/render/rt64_shader_library.h b/src/render/rt64_shader_library.h
+index 7fa602d..23870c3 100644
+--- a/src/render/rt64_shader_library.h
++++ b/src/render/rt64_shader_library.h
+@@ -52,6 +52,10 @@ namespace RT64 {
+         ShaderRecord rtCopyDepthToColor;
+         ShaderRecord rtCopyColorToDepthMS;
+         ShaderRecord rtCopyDepthToColorMS;
++        ShaderRecord sceneEffectsBright;
++        ShaderRecord sceneEffectsDown;
++        ShaderRecord sceneEffectsUp;
++        ShaderRecord sceneEffectsCompose;
+         ShaderRecord textureDecode;
+         ShaderRecord textureCopy;
+         ShaderRecord textureResolve;
+diff --git a/src/shaders/SceneEffectsPS.hlsl b/src/shaders/SceneEffectsPS.hlsl
+new file mode 100644
+index 0000000..0e03dfb
+--- /dev/null
++++ b/src/shaders/SceneEffectsPS.hlsl
+@@ -0,0 +1,137 @@
++//
++// RT64
++//
++
++#include "shared/rt64_scene_effects.h"
++
++[[vk::push_constant]] ConstantBuffer<SceneEffectsCB> gConstants : register(b0);
++Texture2D<float4> gInput : register(t1);
++Texture2D<float4> gBloom : register(t2);
++SamplerState gSampler : register(s3);
++
++// Every texture shares the same normalized coordinates, and samples never leave the area the effects apply to.
++
++float3 SampleInput(float2 uv) {
++    return gInput.SampleLevel(gSampler, clamp(uv, gConstants.uvMin, gConstants.uvMax), 0.0f).rgb;
++}
++
++float3 SampleBloom(float2 uv) {
++    return gBloom.SampleLevel(gSampler, clamp(uv, gConstants.uvMin, gConstants.uvMax), 0.0f).rgb;
++}
++
++float MaxChannel(float3 color) {
++    return max(color.r, max(color.g, color.b));
++}
++
++#if defined(BRIGHT_PASS)
++
++// Saturated light sources bloom earlier than pale surfaces such as clouds and concrete. Blue looks dimmer than it measures.
++
++float3 BrightPart(float3 color, float threshold) {
++    const float peak = MaxChannel(color);
++    const float saturation = (peak - min(color.r, min(color.g, color.b))) / max(peak, 0.001f);
++    const float emission = max(color.r, max(color.g, color.b * 0.7f)) * lerp(0.72f, 1.0f, smoothstep(0.1f, 0.6f, saturation));
++    return color * color * smoothstep(threshold, threshold + 0.35f, emission);
++}
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const float threshold = lerp(0.72f, 0.5f, gConstants.bloom);
++    float4 sum = float4(0.0f, 0.0f, 0.0f, 0.0f);
++    for (int y = 0; y < 4; y++) {
++        for (int x = 0; x < 4; x++) {
++            const float2 offset = (float2(x, y) - 1.5f) * 0.25f * gConstants.uvStep;
++            const float3 color = BrightPart(SampleInput(uv + offset), threshold);
++            sum += float4(color, 1.0f) / (1.0f + MaxChannel(color));
++        }
++    }
++
++    return float4(sum.rgb / sum.a, 1.0f);
++}
++
++#elif defined(DOWN_PASS)
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const float2 corner = gConstants.uvStep * 0.5f;
++    float3 color = SampleInput(uv) * 4.0f;
++    color += SampleInput(uv + float2(-corner.x, -corner.y));
++    color += SampleInput(uv + float2(corner.x, -corner.y));
++    color += SampleInput(uv + float2(-corner.x, corner.y));
++    color += SampleInput(uv + float2(corner.x, corner.y));
++    return float4(color / 8.0f, 1.0f);
++}
++
++#elif defined(UP_PASS)
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const float2 radius = gConstants.uvStep * 0.5f;
++    float3 color = SampleInput(uv + float2(-2.0f * radius.x, 0.0f));
++    color += SampleInput(uv + float2(2.0f * radius.x, 0.0f));
++    color += SampleInput(uv + float2(0.0f, -2.0f * radius.y));
++    color += SampleInput(uv + float2(0.0f, 2.0f * radius.y));
++    color += SampleInput(uv + float2(-radius.x, -radius.y)) * 2.0f;
++    color += SampleInput(uv + float2(radius.x, -radius.y)) * 2.0f;
++    color += SampleInput(uv + float2(-radius.x, radius.y)) * 2.0f;
++    color += SampleInput(uv + float2(radius.x, radius.y)) * 2.0f;
++    return float4(color / 12.0f, 1.0f);
++}
++
++#else
++
++static const int BlurSamples = 10;
++static const float BlurReach = 0.12f;
++static const float Exposure = 0.72f;
++static const float WhitePoint = 1.2f;
++
++float InterleavedNoise(float2 position) {
++    return frac(52.9829189f * frac(dot(position, float2(0.06711056f, 0.00583715f))));
++}
++
++float3 FilmicCurve(float3 color) {
++    return (color * (2.51f * color + 0.03f)) / (color * (2.43f * color + 0.59f) + 0.14f);
++}
++
++float3 RadialBlur(float2 uv, float2 centerOffset, float reach, float noise) {
++    const float amount = gConstants.speedBlur * reach * reach * smoothstep(0.35f, 0.75f, reach);
++    if (amount <= 0.001f) {
++        return SampleInput(uv);
++    }
++
++    float3 sum = float3(0.0f, 0.0f, 0.0f);
++    for (int i = 0; i < BlurSamples; i++) {
++        const float along = (float(i) + noise) / float(BlurSamples);
++        sum += SampleInput(uv - centerOffset * (amount * BlurReach * along));
++    }
++
++    return sum / float(BlurSamples);
++}
++
++float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
++    const float2 size = gConstants.uvMax - gConstants.uvMin;
++    const float2 centerOffset = uv - (gConstants.uvMin + size * 0.5f);
++    const float2 halves = centerOffset / size * 2.0f;
++    const float reach = length(halves * float2(gConstants.aspectRatio, 1.0f)) / length(float2(gConstants.aspectRatio, 1.0f));
++    const float noise = InterleavedNoise(pos.xy);
++
++    const float3 blurred = RadialBlur(uv, centerOffset, reach, noise);
++    float3 color = blurred * blurred;
++    if (gConstants.bloom > 0.0f) {
++        const float3 glow = SampleBloom(uv) * gConstants.bloom;
++        color = (gConstants.grade > 0.0f) ? (color + glow) : (1.0f - (1.0f - color) * (1.0f - saturate(glow)));
++    }
++
++    if (gConstants.grade > 0.0f) {
++        const float3 filmic = FilmicCurve(color * Exposure) / FilmicCurve(float3(WhitePoint, WhitePoint, WhitePoint) * Exposure);
++        color = lerp(color, filmic, gConstants.grade);
++
++        const float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
++        const float peak = MaxChannel(color);
++        const float saturation = (peak - min(color.r, min(color.g, color.b))) / max(peak, 0.001f);
++        color = lerp(float3(luminance, luminance, luminance), color, 1.0f + 0.3f * gConstants.grade * (1.0f - saturation));
++    }
++
++    color *= 1.0f - gConstants.vignette * 0.7f * smoothstep(0.45f, 1.15f, reach);
++    color = sqrt(saturate(color)) + (noise - 0.5f) / 255.0f;
++    return float4(saturate(color), gInput.SampleLevel(gSampler, uv, 0.0f).a);
++}
++
++#endif
+diff --git a/src/shared/rt64_scene_effects.h b/src/shared/rt64_scene_effects.h
+new file mode 100644
+index 0000000..947478f
+--- /dev/null
++++ b/src/shared/rt64_scene_effects.h
+@@ -0,0 +1,24 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include "shared/rt64_hlsl.h"
++
++#ifdef HLSL_CPU
++namespace interop {
++#endif
++    struct SceneEffectsCB {
++        float2 uvMin;
++        float2 uvMax;
++        float2 uvStep;
++        float aspectRatio;
++        float bloom;
++        float speedBlur;
++        float vignette;
++        float grade;
++    };
++#ifdef HLSL_CPU
++};
++#endif
