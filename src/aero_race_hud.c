@@ -1,121 +1,37 @@
 #include "aero_game_random.h"
 #include "aero_guest_math.h"
-
-#define PLAYER_HUDS     AERO_GUEST(0x8013F8A0u, 0x8013C920u)
-#define SECOND_HUD      AERO_GUEST(0x8013FA3Cu, 0x8013CABCu)
-#define RESULT_PANEL    AERO_GUEST(0x8013FBD8u, 0x8013CC58u)
-#define MINIMAP         AERO_GUEST(0x8013FBE8u, 0x8013CC68u)
-#define RACE_STATE      AERO_GUEST(0x8013FC88u, 0x8013CD08u)
-#define COUNTDOWN       AERO_GUEST(0x8013FF38u, 0x8013CFB8u)
-#define RACE_SETUP      AERO_GUEST(0x8013FF90u, 0x8013D010u)
-#define CARS            AERO_GUEST(0x8013FFB0u, 0x8013D030u)
-#define CRAFT_COLORS    AERO_GUEST(0x80082840u, 0x80082410u)
-#define MINIMAP_ORIGINS AERO_GUEST(0x8008286Cu, 0x8008243Cu)
-#define HUD_FRAMES      AERO_GUEST(0x800828B4u, 0x80082484u)
-#define NEEDLE_POSITION AERO_GUEST(0x800828B8u, 0x80082488u)
-#define NEEDLE_SCALE    AERO_GUEST(0x8013F880u, 0x8013C900u)
-#define NEEDLE_ROTATION AERO_GUEST(0x8013F890u, 0x8013C910u)
-#define HUD_PICTURES    AERO_GUEST(0x80082A20u, 0x800825F0u)
-#define COURSE_MAPS     AERO_GUEST(0x80082C38u, 0x800827E4u)
-#define MARKER_PICTURES AERO_GUEST(0x80082C98u, 0x80082844u)
-#define IDENTITY_MATRIX AERO_GUEST(0x80097130u, 0x80094A10u)
-#define NEEDLE_NAME     AERO_GUEST(0x80096290u, 0x80093B70u)
-#define NEEDLE_LIST     AERO_GUEST(0x800995C0u, 0x80096E30u)
-
-#define INIT_NODE         AERO_ADDR(0x800204E0u, 0x80020E30u)
-#define APPROACH_IN_STEPS AERO_ADDR(0x800254F0u, 0x80026130u)
+#include "aero_race.h"
 
 enum {
-    CAR_STRIDE_USA = 0x20A0,
-    CAR_STRIDE_JAPAN = 0x2094,
+    HUD_PICTURE_SIZE = 0x0C,
+    COORDINATE_SIZE = 2,
+    POINT_SIZE = 4,
 
-    HUD_COLOR = 0x00,
-    HUD_SPEED = 0x04,
-    HUD_SPEED_WIDTH = 0x10,
-    HUD_SPEED_HEIGHT = 0x12,
-    HUD_SPEED_TARGET = 0x14,
-    HUD_SPEED_SHOWN = 0x16,
-    HUD_SPEED_COLOR = 0x18,
-    HUD_SPEED_GLOW = 0x19,
-    HUD_SPEED_PICTURE = 0x1C,
-    HUD_SPEED_DIGITS = 0x20,
-    HUD_DIAL_STYLE = 0x24,
-    HUD_DIAL = 0x26,
-    HUD_NEEDLE_TARGET = 0x34,
-    HUD_NEEDLE_SHOWN = 0x38,
-    HUD_DIAL_PICTURE = 0x3C,
-    HUD_NEEDLE_X = 0x40,
-    HUD_NEEDLE_Y = 0x42,
-    HUD_NEEDLE_NODE = 0x44,
-    HUD_LIGHTS = 0xFC,
-    HUD_LIGHTS_STAGE = 0x108,
-    HUD_LIGHTS_PICTURE = 0x10C,
-    HUD_SLIDER = 0x110,
-    HUD_SLIDER_SIDE = 0x11C,
-    HUD_SLIDER_ACTIVE = 0x11D,
-    HUD_SLIDER_PICTURE = 0x120,
-    HUD_POSITION = 0x124,
-    HUD_POSITION_X2 = 0x130,
-    HUD_POSITION_Y2 = 0x132,
-    HUD_POSITION_PICTURE = 0x134,
-    HUD_TIMES = 0x138,
-    HUD_TIMES_PICTURES = 0x144,
-    HUD_MAP = 0x164,
-    HUD_FIELD_170 = 0x170,
-    HUD_MAP_PICTURES = 0x174,
-    HUD_GAUGE = 0x17C,
-    HUD_GAUGE_PICTURES = 0x190,
-
-    ANCHOR_SCREEN = 0x00,
-    ANCHOR_BASE = 0x04,
-    ANCHOR_OFFSET = 0x08,
-
-    PICTURE_SIZE = 0x0C,
-
-    NODE_FLAGS = 0x04,
-    NODE_MATERIAL = 0x06,
-    NODE_MATRIX = 0x5C,
-    NODE_LIST = 0xAC,
-    NODE_DRAWN = 0x0001,
-    NODE_HAS_MATRIX = 0x0002,
     NEEDLE_MATERIAL = 0x10,
+    HUD_COLOR_NORMAL = 0x00868BFF,
 
-    RACE_FLAGS = 0x04,
-    RACE_CAR_COUNT = 0x09,
-    RACE_FLAG_PAUSABLE = 0x0002,
-    RACE_FLAG_DEMO = 0x1000,
-
-    SETUP_MODE = 0x00,
-    SETUP_TRACK = 0x0B,
-    SETUP_FIELD_18 = 0x18,
-    MODE_VERSUS = 5,
-
-    CAR_RANK = 0x08,
-    CAR_CRAFT = 0x09,
-    CAR_POSITION = 0x98,
-
-    MINIMAP_PICTURE = 0x04,
-    MINIMAP_MARKERS = 0x08,
-    MARKER_SIZE = 0x0C,
-    MARKER_COLOR = 0x04,
-    MARKER_PICTURE = 0x08,
     LEADER_BLINK_COLOR = 10,
 };
 
+#define HUD_COLOR_ALARM  0xFF0000FFu
+#define DAMAGE_COLOR     0xF504047Fu
+
 typedef enum {
-    PICTURE_SPEED_WIDE = 0,
-    PICTURE_SPEED_SPLIT = 1,
-    PICTURE_SPEED_DIGITS = 2,
+    PICTURE_DAMAGE_WIDE = 0,
+    PICTURE_DAMAGE_SPLIT = 1,
+    PICTURE_DAMAGE_BAR = 2,
     PICTURE_DIAL_WIDE = 3,
     PICTURE_DIAL_SPLIT = 4,
-    PICTURE_TIMES_EXTRA = 5,
-    PICTURE_TIMES = 6,
-    PICTURE_RESULT = 7,
-    PICTURE_POSITION = 8,
-    PICTURE_MAP = 9,
-    PICTURE_MAP_FRAME = 10,
-    PICTURE_GAUGE = 11,
-    PICTURE_SLIDER = 16,
+    PICTURE_POSITION_LABEL = 5,
+    PICTURE_RANK_SLASH = 6,
+    PICTURE_TOTAL_TIME_LABEL = 7,
+    PICTURE_LAP_TIME_LABEL = 8,
+    PICTURE_VIEW_LABELS = 9,
+    PICTURE_VIEW_BACKGROUND = 10,
+    PICTURE_TEMPERATURE_FRAME = 11,
+    PICTURE_TEMPERATURE_LABEL = 12,
+    PICTURE_TEMPERATURE_BAR = 13,
+    PICTURE_WRONG_WAY_ARROW = 16,
 } HudPicture;
 
 typedef struct {
@@ -126,8 +42,8 @@ typedef enum { HUD_WIDE, HUD_SPLIT } HudStyle;
 
 typedef struct {
     HudStyle style;
-    Point speed, dial, needle, lights, slider, position, position_second, times, gauge;
-    Point gauge_end;
+    Point damage, speedometer, needle, message, wrong_way, lap_times, lap_message, rank, temperature;
+    Point temperature_label;
 } HudLayout;
 
 static const HudLayout k_layouts[] = {
@@ -140,16 +56,16 @@ static const HudLayout k_layouts[] = {
 };
 
 static gpr car_at(uint32_t index) {
-    return ADD32(CARS, index * AERO_BRANCH(CAR_STRIDE_USA, CAR_STRIDE_JAPAN));
+    return ADD32(CARS, index * CAR_STRIDE);
 }
 
 static int32_t picture(HudPicture index) {
-    return (int32_t)ADD32(HUD_PICTURES, index * PICTURE_SIZE);
+    return (int32_t)ADD32(HUD_PICTURES, index * HUD_PICTURE_SIZE);
 }
 
 static void set_point(uint8_t* rdram, gpr record, int32_t offset, Point point) {
     MEM_H(offset, record) = point.x;
-    MEM_H(offset + 2, record) = point.y;
+    MEM_H(offset + COORDINATE_SIZE, record) = point.y;
 }
 
 static Point offset_point(Point from, int32_t x, int32_t y) {
@@ -157,49 +73,49 @@ static Point offset_point(Point from, int32_t x, int32_t y) {
 }
 
 static void place_anchor(uint8_t* rdram, gpr anchor) {
-    for (int axis = 0; axis < 4; axis += 2) {
-        MEM_H(ANCHOR_SCREEN + axis, anchor) =
-            (int16_t)(MEM_HU(ANCHOR_BASE + axis, anchor) + MEM_H(ANCHOR_OFFSET + axis, anchor));
+    for (int axis = 0; axis < POINT_SIZE; axis += COORDINATE_SIZE) {
+        MEM_H(HUD_ANCHOR_X + axis, anchor) =
+            (int16_t)(MEM_HU(HUD_ANCHOR_BASE_X + axis, anchor) + MEM_H(HUD_ANCHOR_OFFSET_X + axis, anchor));
     }
 }
 
 static void init_anchor(uint8_t* rdram, gpr hud, int32_t offset, Point base) {
     const gpr anchor = ADD32(hud, offset);
-    set_point(rdram, anchor, ANCHOR_OFFSET, (Point){0, 0});
-    set_point(rdram, anchor, ANCHOR_BASE, base);
-    set_point(rdram, anchor, ANCHOR_SCREEN, base);
+    set_point(rdram, anchor, HUD_ANCHOR_OFFSET_X, (Point){0, 0});
+    set_point(rdram, anchor, HUD_ANCHOR_BASE_X, base);
+    set_point(rdram, anchor, HUD_ANCHOR_X, base);
 }
 
 static void set_color(uint8_t* rdram, gpr color, uint32_t rgba) {
-    for (int i = 0; i < 4; ++i) MEM_B(i, color) = (int8_t)(rgba >> (24 - i * 8));
+    for (int i = 0; i < COLOR_SIZE; ++i) ELEMENT_B(color, i) = (int8_t)(rgba >> (24 - i * 8));
 }
 
 static Point point_arguments(const recomp_context* ctx) {
     return (Point){(int16_t)ctx->r5, (int16_t)ctx->r6};
 }
 
-static void init_speed(uint8_t* rdram, gpr hud, Point base, int32_t style) {
-    init_anchor(rdram, hud, HUD_SPEED, base);
-    set_color(rdram, ADD32(hud, HUD_SPEED_COLOR), 0xF504047Fu);
+static void init_damage(uint8_t* rdram, gpr hud, Point base, int32_t style) {
+    init_anchor(rdram, hud, HUD_DAMAGE, base);
+    set_color(rdram, ADD32(hud, HUD_DAMAGE_COLOR), DAMAGE_COLOR);
     if (style == HUD_WIDE || style == HUD_SPLIT) {
-        MEM_W(HUD_SPEED_PICTURE, hud) = picture(style == HUD_WIDE ? PICTURE_SPEED_WIDE : PICTURE_SPEED_SPLIT);
-        MEM_H(HUD_SPEED_WIDTH, hud) = style == HUD_WIDE ? 46 : 10;
-        MEM_H(HUD_SPEED_HEIGHT, hud) = 9;
+        MEM_W(HUD_DAMAGE_FRAME, hud) = picture(style == HUD_WIDE ? PICTURE_DAMAGE_WIDE : PICTURE_DAMAGE_SPLIT);
+        MEM_H(HUD_DAMAGE_BAR_X, hud) = style == HUD_WIDE ? 46 : 10;
+        MEM_H(HUD_DAMAGE_BAR_Y, hud) = 9;
     }
-    MEM_W(HUD_SPEED_DIGITS, hud) = picture(PICTURE_SPEED_DIGITS);
-    MEM_H(HUD_SPEED_TARGET, hud) = 0;
-    MEM_H(HUD_SPEED_SHOWN, hud) = 0;
+    MEM_W(HUD_DAMAGE_BAR, hud) = picture(PICTURE_DAMAGE_BAR);
+    MEM_H(HUD_DAMAGE_PERCENT, hud) = 0;
+    MEM_H(HUD_DAMAGE_SHOWN, hud) = 0;
 }
 
-void aero_init_hud_speed(uint8_t* rdram, recomp_context* ctx) {
-    init_speed(rdram, ctx->r4, point_arguments(ctx), (int32_t)ctx->r7);
+void aero_init_hud_damage(uint8_t* rdram, recomp_context* ctx) {
+    init_damage(rdram, ctx->r4, point_arguments(ctx), (int32_t)ctx->r7);
 }
 
 static void init_needle_node(uint8_t* rdram, recomp_context* ctx, gpr node) {
     enum { FRAME = 0x18 };
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
-    aero_guest_call(rdram, ctx, INIT_NODE, node, NEEDLE_NAME, 0, 0);
-    MEM_H(NODE_FLAGS, node) = MEM_HU(NODE_FLAGS, node) | NODE_DRAWN | NODE_HAS_MATRIX;
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_init_node), node, NEEDLE_NAME, 0, 0);
+    MEM_H(NODE_FLAGS, node) = MEM_HU(NODE_FLAGS, node) | NODE_FLAG_DRAWN | NODE_FLAG_HAS_MATRIX;
     MEM_H(NODE_MATERIAL, node) = NEEDLE_MATERIAL;
     const AeroMatrix identity = aero_guest_load_matrix(rdram, IDENTITY_MATRIX);
     aero_guest_store_matrix(rdram, ADD32(node, NODE_MATRIX), &identity);
@@ -215,147 +131,150 @@ static int32_t dial_picture(int32_t style) {
     return style == HUD_SPLIT ? picture(PICTURE_DIAL_SPLIT) : 0;
 }
 
-static void init_dial(uint8_t* rdram, recomp_context* ctx, gpr hud, Point base, Point needle, int32_t style) {
+static void init_speedometer(uint8_t* rdram, recomp_context* ctx, gpr hud, Point base, Point needle, int32_t style) {
     enum { FRAME = 0x20 };
-    init_anchor(rdram, hud, HUD_DIAL, base);
-    MEM_B(HUD_DIAL_STYLE, hud) = (int8_t)style;
-    MEM_W(HUD_DIAL_PICTURE, hud) = dial_picture(style);
-    aero_guest_store_f32(rdram, hud, HUD_NEEDLE_TARGET, 0.0f);
-    aero_guest_store_f32(rdram, hud, HUD_NEEDLE_SHOWN, 0.0f);
+    init_anchor(rdram, hud, HUD_SPEEDOMETER_X, base);
+    MEM_B(HUD_SPEEDOMETER_STYLE, hud) = (int8_t)style;
+    MEM_W(HUD_SPEEDOMETER_PICTURE, hud) = dial_picture(style);
+    aero_guest_store_f32(rdram, hud, HUD_SPEED, 0.0f);
+    aero_guest_store_f32(rdram, hud, HUD_SPEED_SHOWN, 0.0f);
     set_point(rdram, hud, HUD_NEEDLE_X, needle);
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     init_needle_node(rdram, ctx, ADD32(hud, HUD_NEEDLE_NODE));
     ctx->r29 = caller_stack;
 }
 
-void aero_init_hud_dial(uint8_t* rdram, recomp_context* ctx) {
-    const Point needle = {(int16_t)ctx->r7, MEM_H(0x12, ctx->r29)};
-    init_dial(rdram, ctx, ctx->r4, point_arguments(ctx), needle, MEM_W(0x14, ctx->r29));
+void aero_init_hud_speedometer(uint8_t* rdram, recomp_context* ctx) {
+    const Point needle = {(int16_t)ctx->r7, MEM_H(STACK_ARGUMENT_HALF(4), ctx->r29)};
+    init_speedometer(rdram, ctx, ctx->r4, point_arguments(ctx), needle, MEM_W(STACK_ARGUMENT(5), ctx->r29));
 }
 
-static void init_lights(uint8_t* rdram, gpr hud, Point base) {
-    init_anchor(rdram, hud, HUD_LIGHTS, base);
-    MEM_B(HUD_LIGHTS_STAGE, hud) = 1;
-    MEM_W(HUD_LIGHTS_PICTURE, hud) = 0;
+static void init_message(uint8_t* rdram, gpr hud, Point base) {
+    init_anchor(rdram, hud, HUD_MESSAGE, base);
+    MEM_B(HUD_MESSAGE_STAGE, hud) = 1;
+    MEM_W(HUD_MESSAGE_PICTURE, hud) = 0;
 }
 
-void aero_init_hud_lights(uint8_t* rdram, recomp_context* ctx) {
-    init_lights(rdram, ctx->r4, point_arguments(ctx));
+void aero_init_hud_start_message(uint8_t* rdram, recomp_context* ctx) {
+    init_message(rdram, ctx->r4, point_arguments(ctx));
 }
 
-static void init_slider(uint8_t* rdram, gpr hud, Point base) {
-    init_anchor(rdram, hud, HUD_SLIDER, base);
-    MEM_B(HUD_SLIDER_SIDE, hud) = 0;
-    MEM_W(HUD_SLIDER_PICTURE, hud) = picture(PICTURE_SLIDER);
+static void init_wrong_way(uint8_t* rdram, gpr hud, Point base) {
+    init_anchor(rdram, hud, HUD_WRONG_WAY, base);
+    MEM_B(HUD_WRONG_WAY_TURN, hud) = 0;
+    MEM_W(HUD_WRONG_WAY_ARROW, hud) = picture(PICTURE_WRONG_WAY_ARROW);
 }
 
-void aero_init_hud_slider(uint8_t* rdram, recomp_context* ctx) {
-    init_slider(rdram, ctx->r4, point_arguments(ctx));
+void aero_init_hud_wrong_way(uint8_t* rdram, recomp_context* ctx) {
+    init_wrong_way(rdram, ctx->r4, point_arguments(ctx));
 }
 
 static int is_unranked_race(uint8_t* rdram) {
     const int32_t mode = MEM_B(SETUP_MODE, RACE_SETUP);
-    return mode == MODE_VERSUS || (mode == 0 && MEM_BU(SETUP_FIELD_18, RACE_SETUP) == 1);
+    return mode == RACE_MODE_VERSUS || (mode == RACE_MODE_TIME_ATTACK && MEM_BU(SETUP_ENDLESS_LAPS, RACE_SETUP) == 1);
 }
 
-static void init_position(uint8_t* rdram, gpr hud, Point base, Point second) {
-    init_anchor(rdram, hud, HUD_POSITION, base);
-    set_point(rdram, hud, HUD_POSITION_X2, second);
-    MEM_W(HUD_POSITION_PICTURE, hud) = is_unranked_race(rdram) ? 0 : picture(PICTURE_POSITION);
+static void init_lap_times(uint8_t* rdram, gpr hud, Point base, Point second) {
+    init_anchor(rdram, hud, HUD_LAP_TIMES, base);
+    set_point(rdram, hud, HUD_LAP_MESSAGE_X, second);
+    MEM_W(HUD_LAP_TIMES_LABEL, hud) = is_unranked_race(rdram) ? 0 : picture(PICTURE_LAP_TIME_LABEL);
 }
 
-void aero_init_hud_position(uint8_t* rdram, recomp_context* ctx) {
-    const Point second = {(int16_t)ctx->r7, MEM_H(0x12, ctx->r29)};
-    init_position(rdram, ctx->r4, point_arguments(ctx), second);
+void aero_init_hud_lap_times(uint8_t* rdram, recomp_context* ctx) {
+    const Point second = {(int16_t)ctx->r7, MEM_H(STACK_ARGUMENT_HALF(4), ctx->r29)};
+    init_lap_times(rdram, ctx->r4, point_arguments(ctx), second);
 }
 
-static void init_times(uint8_t* rdram, gpr hud, Point base) {
-    init_anchor(rdram, hud, HUD_TIMES, base);
-    const int versus = MEM_B(SETUP_MODE, RACE_SETUP) == MODE_VERSUS;
+static void init_rank(uint8_t* rdram, gpr hud, Point base) {
+    init_anchor(rdram, hud, HUD_RANK, base);
+    const int versus = MEM_B(SETUP_MODE, RACE_SETUP) == RACE_MODE_VERSUS;
     const int32_t pictures[] = {
-        (int32_t)AERO_GUEST(0x8008C8C4u, 0x8008C464u), (int32_t)AERO_GUEST(0x8008C8CCu, 0x8008C46Cu),
-        picture(PICTURE_TIMES), versus ? 0 : picture(PICTURE_TIMES_EXTRA),
+        (int32_t)FONT_RANK, (int32_t)FONT_CLOCK, picture(PICTURE_RANK_SLASH),
+        versus ? 0 : picture(PICTURE_POSITION_LABEL),
     };
-    for (int i = 0; i < 4; ++i) MEM_W(HUD_TIMES_PICTURES + i * 4, hud) = pictures[i];
+    for (int i = 0; i < 4; ++i) MEM_W(FIELD_ELEMENT_W(HUD_RANK_FONT, i), hud) = pictures[i];
 }
 
-void aero_init_hud_times(uint8_t* rdram, recomp_context* ctx) {
-    init_times(rdram, ctx->r4, point_arguments(ctx));
+void aero_init_hud_rank(uint8_t* rdram, recomp_context* ctx) {
+    init_rank(rdram, ctx->r4, point_arguments(ctx));
 }
 
-static void init_map(uint8_t* rdram, gpr hud, Point base) {
-    init_anchor(rdram, hud, HUD_MAP, base);
-    MEM_W(HUD_MAP_PICTURES, hud) = picture(PICTURE_MAP_FRAME);
-    MEM_W(HUD_MAP_PICTURES + 4, hud) = picture(PICTURE_MAP);
+static void init_view_selector(uint8_t* rdram, gpr hud, Point base) {
+    init_anchor(rdram, hud, HUD_VIEW_SELECTOR, base);
+    MEM_W(HUD_VIEW_BACKGROUND, hud) = picture(PICTURE_VIEW_BACKGROUND);
+    MEM_W(HUD_VIEW_LABELS, hud) = picture(PICTURE_VIEW_LABELS);
 }
 
-void aero_init_hud_map(uint8_t* rdram, recomp_context* ctx) {
-    init_map(rdram, ctx->r4, point_arguments(ctx));
+void aero_init_hud_view_selector(uint8_t* rdram, recomp_context* ctx) {
+    init_view_selector(rdram, ctx->r4, point_arguments(ctx));
 }
 
-static void init_gauge(uint8_t* rdram, gpr hud, Point base, const Point parts[3]) {
-    static const uint8_t part_slots[3] = {0x04, 0x0C, 0x08};
-    const gpr gauge = ADD32(hud, HUD_GAUGE);
-    set_point(rdram, gauge, 0, base);
+static void init_temperature(uint8_t* rdram, gpr hud, Point base, const Point parts[3]) {
+    static const uint8_t part_slots[3] = {
+        HUD_TEMPERATURE_FRAME_X - HUD_TEMPERATURE,
+        HUD_TEMPERATURE_BAR_X - HUD_TEMPERATURE,
+        HUD_TEMPERATURE_LABEL_X - HUD_TEMPERATURE,
+    };
+    const gpr gauge = ADD32(hud, HUD_TEMPERATURE);
+    set_point(rdram, gauge, HUD_ANCHOR_X, base);
     for (int i = 0; i < 3; ++i) {
         set_point(rdram, gauge, part_slots[i], offset_point(base, parts[i].x, parts[i].y));
-        MEM_W(HUD_GAUGE_PICTURES + i * 4, hud) = picture(PICTURE_GAUGE + i);
+        MEM_W(FIELD_ELEMENT_W(HUD_TEMPERATURE_FRAME, i), hud) = picture(PICTURE_TEMPERATURE_FRAME + i);
     }
 }
 
-void aero_init_hud_gauge(uint8_t* rdram, recomp_context* ctx) {
+void aero_init_hud_temperature(uint8_t* rdram, recomp_context* ctx) {
     const gpr stack = ctx->r29;
     const Point parts[3] = {
-        {(int16_t)ctx->r7, MEM_H(0x12, stack)},
-        {MEM_H(0x16, stack), MEM_H(0x1A, stack)},
-        {MEM_H(0x1E, stack), MEM_H(0x22, stack)},
+        {(int16_t)ctx->r7, MEM_H(STACK_ARGUMENT_HALF(4), stack)},
+        {MEM_H(STACK_ARGUMENT_HALF(5), stack), MEM_H(STACK_ARGUMENT_HALF(6), stack)},
+        {MEM_H(STACK_ARGUMENT_HALF(7), stack), MEM_H(STACK_ARGUMENT_HALF(8), stack)},
     };
-    init_gauge(rdram, ctx->r4, point_arguments(ctx), parts);
+    init_temperature(rdram, ctx->r4, point_arguments(ctx), parts);
 }
 
-static void init_result_panel(uint8_t* rdram) {
-    enum { PANEL_VERSUS = 0x00, PANEL_POINT = 0x02, PANEL_PICTURE = 0x08 };
-    const int versus = MEM_B(SETUP_MODE, RACE_SETUP) == MODE_VERSUS;
-    MEM_B(PANEL_VERSUS, RESULT_PANEL) = versus;
-    set_point(rdram, RESULT_PANEL, PANEL_POINT, versus ? (Point){92, 113} : (Point){170, 16});
-    MEM_W(PANEL_PICTURE, RESULT_PANEL) = is_unranked_race(rdram) ? 0 : picture(PICTURE_RESULT);
+static void init_race_clock(uint8_t* rdram) {
+    const int versus = MEM_B(SETUP_MODE, RACE_SETUP) == RACE_MODE_VERSUS;
+    MEM_B(CLOCK_SPLIT, CLOCK_PANEL) = versus;
+    set_point(rdram, CLOCK_PANEL, CLOCK_X, versus ? (Point){92, 113} : (Point){170, 16});
+    MEM_W(CLOCK_LABEL, CLOCK_PANEL) = is_unranked_race(rdram) ? 0 : picture(PICTURE_TOTAL_TIME_LABEL);
 }
 
-void aero_init_result_panel(uint8_t* rdram, recomp_context* ctx) {
+void aero_init_race_clock(uint8_t* rdram, recomp_context* ctx) {
     (void)ctx;
-    init_result_panel(rdram);
+    init_race_clock(rdram);
 }
 
 void aero_init_race_hud(uint8_t* rdram, recomp_context* ctx) {
-    enum { FRAME = 0x40, LAYOUTS = sizeof(k_layouts) / sizeof(k_layouts[0]) };
+    enum { FRAME = 0x40, DEFAULT_VIEW = 1, LAYOUTS = sizeof(k_layouts) / sizeof(k_layouts[0]) };
     const uint32_t kind = (uint32_t)ctx->r4;
-    init_result_panel(rdram);
+    init_race_clock(rdram);
     if (kind >= LAYOUTS) return;
     const HudLayout* layout = &k_layouts[kind];
     const gpr hud = kind == 2 ? SECOND_HUD : PLAYER_HUDS;
-    const Point gauge_parts[3] = {{0, 0}, {12, 4}, layout->gauge_end};
+    const Point temperature_parts[3] = {{0, 0}, {12, 4}, layout->temperature_label};
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
-    init_speed(rdram, hud, layout->speed, layout->style);
-    init_dial(rdram, ctx, hud, layout->dial, layout->needle, layout->style);
-    init_lights(rdram, hud, layout->lights);
-    init_slider(rdram, hud, layout->slider);
-    init_position(rdram, hud, layout->position, layout->position_second);
-    init_times(rdram, hud, layout->times);
-    MEM_B(HUD_FIELD_170, hud) = 1;
-    if (kind == 0) init_map(rdram, hud, (Point){20, 194});
-    init_gauge(rdram, hud, layout->gauge, gauge_parts);
-    set_color(rdram, ADD32(hud, HUD_COLOR), 0x00868BFFu);
+    init_damage(rdram, hud, layout->damage, layout->style);
+    init_speedometer(rdram, ctx, hud, layout->speedometer, layout->needle, layout->style);
+    init_message(rdram, hud, layout->message);
+    init_wrong_way(rdram, hud, layout->wrong_way);
+    init_lap_times(rdram, hud, layout->lap_times, layout->lap_message);
+    init_rank(rdram, hud, layout->rank);
+    MEM_B(HUD_SELECTED_VIEW, hud) = DEFAULT_VIEW;
+    if (kind == 0) init_view_selector(rdram, hud, (Point){20, 194});
+    init_temperature(rdram, hud, layout->temperature, temperature_parts);
+    set_color(rdram, ADD32(hud, HUD_COLOR), HUD_COLOR_NORMAL);
     ctx->r29 = caller_stack;
     ctx->r2 = hud;
 }
 
 static gpr marker_at(uint32_t slot) {
-    return ADD32(MINIMAP, MINIMAP_MARKERS + slot * MARKER_SIZE);
+    return ADD32(MINIMAP, MINIMAP_MARKERS + slot * MINIMAP_MARKER_SIZE);
 }
 
 static void color_marker(uint8_t* rdram, gpr color, int32_t craft) {
-    const gpr source = ADD32(CRAFT_COLORS, (uint32_t)craft * 4);
-    for (int i = 0; i < 4; ++i) MEM_B(i, color) = MEM_B(i, source);
+    const gpr source = ADD32(CRAFT_COLORS, (uint32_t)craft * COLOR_SIZE);
+    for (int i = 0; i < COLOR_SIZE; ++i) ELEMENT_B(color, i) = ELEMENT_B(source, i);
 }
 
 void aero_color_minimap_marker(uint8_t* rdram, recomp_context* ctx) {
@@ -364,19 +283,20 @@ void aero_color_minimap_marker(uint8_t* rdram, recomp_context* ctx) {
 
 static void place_marker(uint8_t* rdram, uint32_t slot, uint32_t car_index) {
     enum { CHINATOWN = 2, CHINATOWN_JAM = 4, CENTER_X = 40, CENTER_Y = 51 };
-    const int32_t track = MEM_B(SETUP_TRACK, RACE_SETUP);
-    const gpr origin = ADD32(MINIMAP_ORIGINS, track * 12);
+    const int32_t track = MEM_B(SETUP_COURSE, RACE_SETUP);
+    const gpr origin = ADD32(MINIMAP_ORIGINS, track * VECTOR_SIZE);
     const gpr car = car_at(car_index);
-    const float east = aero_guest_load_f32(rdram, car, CAR_POSITION) - aero_guest_load_f32(rdram, origin, 0);
-    const float north = aero_guest_load_f32(rdram, car, CAR_POSITION + 8) - aero_guest_load_f32(rdram, origin, 8);
+    const float east = aero_guest_load_f32(rdram, car, CAR_POSITION) - aero_guest_load_f32(rdram, origin, VECTOR_X);
+    const float north =
+        aero_guest_load_f32(rdram, car, CAR_POSITION + VECTOR_Z) - aero_guest_load_f32(rdram, origin, VECTOR_Z);
     const int turned = track == CHINATOWN || track == CHINATOWN_JAM;
     const float across = turned ? north : east;
     const float down = turned ? -east : north;
-    const float x = (float)((double)across * 0.051) + (float)(MEM_HU(0, MINIMAP) + CENTER_X);
-    const float y = (float)((double)down * 0.051) + (float)(MEM_HU(2, MINIMAP) + CENTER_Y);
+    const float x = (float)((double)across * 0.051) + (float)(MEM_HU(MINIMAP_X, MINIMAP) + CENTER_X);
+    const float y = (float)((double)down * 0.051) + (float)(MEM_HU(MINIMAP_Y, MINIMAP) + CENTER_Y);
     const gpr marker = marker_at(slot);
-    MEM_H(0, marker) = (int16_t)aero_float_to_u32(x - 4.0f);
-    MEM_H(2, marker) = (int16_t)aero_float_to_u32(y - 4.0f);
+    MEM_H(MINIMAP_MARKER_X, marker) = (int16_t)aero_float_to_u32(x - 4.0f);
+    MEM_H(MINIMAP_MARKER_Y, marker) = (int16_t)aero_float_to_u32(y - 4.0f);
 }
 
 void aero_place_minimap_marker(uint8_t* rdram, recomp_context* ctx) {
@@ -386,13 +306,13 @@ void aero_place_minimap_marker(uint8_t* rdram, recomp_context* ctx) {
 void aero_init_minimap(uint8_t* rdram, recomp_context* ctx) {
     enum { FIRST_PICTURE = 1 };
     (void)ctx;
-    set_point(rdram, MINIMAP, 0, (Point){20, 70});
+    set_point(rdram, MINIMAP, MINIMAP_X, (Point){20, 70});
     MEM_W(MINIMAP_PICTURE, MINIMAP) =
-        (int32_t)ADD32(COURSE_MAPS, MEM_B(SETUP_TRACK, RACE_SETUP) * PICTURE_SIZE);
+        (int32_t)ADD32(COURSE_MAPS, MEM_B(SETUP_COURSE, RACE_SETUP) * HUD_PICTURE_SIZE);
     for (int32_t i = 0; i < MEM_BU(RACE_CAR_COUNT, RACE_STATE); ++i) {
         place_marker(rdram, i, i);
-        color_marker(rdram, ADD32(marker_at(i), MARKER_COLOR), MEM_B(CAR_CRAFT, car_at(i)));
-        MEM_W(MARKER_PICTURE, marker_at(i)) = (int32_t)ADD32(MARKER_PICTURES, FIRST_PICTURE * PICTURE_SIZE);
+        color_marker(rdram, ADD32(marker_at(i), MINIMAP_MARKER_COLOR), MEM_B(CAR_CRAFT, car_at(i)));
+        MEM_W(MINIMAP_MARKER_PICTURE, marker_at(i)) = (int32_t)ADD32(MARKER_PICTURES, FIRST_PICTURE * HUD_PICTURE_SIZE);
     }
 }
 
@@ -403,7 +323,7 @@ static void update_minimap(uint8_t* rdram) {
         int32_t craft = MEM_B(CAR_CRAFT, car);
         int plain = 0;
         if (i == 0) {
-            if (MEM_W(0, RACE_STATE) & 1) craft = LEADER_BLINK_COLOR;
+            if (MEM_W(RACE_CLOCK, RACE_STATE) & 1) craft = LEADER_BLINK_COLOR;
         } else {
             const int32_t rank = MEM_BU(CAR_RANK, car);
             const int32_t player_rank = MEM_BU(CAR_RANK, CARS);
@@ -412,8 +332,8 @@ static void update_minimap(uint8_t* rdram) {
             plain = rank != 1;
         }
         const gpr marker = marker_at(slot);
-        MEM_W(MARKER_PICTURE, marker) = (int32_t)ADD32(MARKER_PICTURES, plain * PICTURE_SIZE);
-        color_marker(rdram, ADD32(marker, MARKER_COLOR), craft);
+        MEM_W(MINIMAP_MARKER_PICTURE, marker) = (int32_t)ADD32(MARKER_PICTURES, plain * HUD_PICTURE_SIZE);
+        color_marker(rdram, ADD32(marker, MINIMAP_MARKER_COLOR), craft);
         place_marker(rdram, slot, i);
     }
 }
@@ -427,25 +347,25 @@ static void update_needle(uint8_t* rdram, recomp_context* ctx, gpr hud) {
     enum { FRAME = 0x70, APPROACH_STEPS = 3 };
     const gpr node = ADD32(hud, HUD_NEEDLE_NODE);
     const int racing = (MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_PAUSABLE) != 0;
-    MEM_W(NODE_LIST, node) = racing ? (int32_t)NEEDLE_LIST : 0;
+    MEM_W(NODE_DISPLAY_LISTS, node) = racing ? (int32_t)NEEDLE_LIST : 0;
 
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
-    aero_guest_call(rdram, ctx, APPROACH_IN_STEPS, ADD32(hud, HUD_NEEDLE_SHOWN), MEM_W(HUD_NEEDLE_TARGET, hud),
-                    APPROACH_STEPS, 0);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_approach_in_steps), ADD32(hud, HUD_SPEED_SHOWN),
+                    MEM_W(HUD_SPEED, hud), APPROACH_STEPS, 0);
     ctx->r29 = caller_stack;
 
     const AeroVector position = {
-        (float)(MEM_H(HUD_NEEDLE_X, hud) + MEM_HU(HUD_DIAL, hud) + 27),
-        (float)(MEM_H(HUD_NEEDLE_Y, hud) - MEM_HU(HUD_DIAL + 2, hud) - 26), 0.0f,
+        (float)(MEM_H(HUD_NEEDLE_X, hud) + MEM_HU(HUD_SPEEDOMETER_X, hud) + 27),
+        (float)(MEM_H(HUD_NEEDLE_Y, hud) - MEM_HU(HUD_SPEEDOMETER_Y, hud) - 26), 0.0f,
     };
     const AeroVector scale = {1.0f, 1.0f, 1.0f};
-    const float speed = aero_guest_load_f32(rdram, hud, HUD_NEEDLE_SHOWN);
+    const float speed = aero_guest_load_f32(rdram, hud, HUD_SPEED_SHOWN);
     const AeroVector rotation = {0.0f, 0.0f, 37.0f - speed / 285.0f * 216.0f};
-    aero_guest_store_vector(rdram, NEEDLE_POSITION, 0, position);
-    aero_guest_store_vector(rdram, NEEDLE_SCALE, 0, scale);
-    aero_guest_store_vector(rdram, NEEDLE_ROTATION, 0, rotation);
+    aero_guest_store_vector(rdram, NEEDLE_POSITION, VECTOR_X, position);
+    aero_guest_store_vector(rdram, NEEDLE_SCALE, VECTOR_X, scale);
+    aero_guest_store_vector(rdram, NEEDLE_ROTATION, VECTOR_X, rotation);
     const AeroMatrix matrix = aero_node_matrix(&position, &rotation, &scale, AERO_ROTATE_4);
-    MEM_H(NODE_FLAGS, node) = MEM_HU(NODE_FLAGS, node) | NODE_HAS_MATRIX;
+    MEM_H(NODE_FLAGS, node) = MEM_HU(NODE_FLAGS, node) | NODE_FLAG_HAS_MATRIX;
     aero_guest_store_matrix(rdram, ADD32(node, NODE_MATRIX), &matrix);
 }
 
@@ -453,14 +373,15 @@ void aero_update_hud_needle(uint8_t* rdram, recomp_context* ctx) {
     update_needle(rdram, ctx, ctx->r4);
 }
 
-static void step_shown_speed(uint8_t* rdram, gpr hud) {
-    const int32_t target = MEM_H(HUD_SPEED_TARGET, hud);
-    const int32_t shown = MEM_H(HUD_SPEED_SHOWN, hud);
-    const gpr offset = ADD32(hud, HUD_SPEED + ANCHOR_OFFSET);
-    MEM_H(0, offset) = shown < target ? MEM_H(0, offset) ^ 2 : 0;
-    MEM_H(2, offset) = 0;
-    if (shown > target) MEM_H(HUD_SPEED_SHOWN, hud) = shown - 1;
-    else if (shown < target) MEM_H(HUD_SPEED_SHOWN, hud) = shown + 1;
+static void step_shown_damage(uint8_t* rdram, gpr hud) {
+    enum { SHAKE = 2 };
+    const int32_t target = MEM_H(HUD_DAMAGE_PERCENT, hud);
+    const int32_t shown = MEM_H(HUD_DAMAGE_SHOWN, hud);
+    const gpr offset = ADD32(hud, HUD_DAMAGE + HUD_ANCHOR_OFFSET_X);
+    ELEMENT_H(offset, 0) = shown < target ? ELEMENT_H(offset, 0) ^ SHAKE : 0;
+    ELEMENT_H(offset, 1) = 0;
+    if (shown > target) MEM_H(HUD_DAMAGE_SHOWN, hud) = shown - 1;
+    else if (shown < target) MEM_H(HUD_DAMAGE_SHOWN, hud) = shown + 1;
 }
 
 static float unsigned_to_float(uint32_t value) {
@@ -468,89 +389,89 @@ static float unsigned_to_float(uint32_t value) {
     return (int32_t)value < 0 ? converted + 4294967296.0f : converted;
 }
 
-static uint8_t speed_glow(uint8_t* rdram, gpr hud) {
-    const float fraction = (float)((double)MEM_H(HUD_SPEED_SHOWN, hud) / 100.0);
+static uint8_t damage_glow(uint8_t* rdram, gpr hud) {
+    const float fraction = (float)((double)MEM_H(HUD_DAMAGE_SHOWN, hud) / 100.0);
     const float cycle = -45.0f * fraction + 60.0f;
     const uint32_t period = aero_float_to_u32(cycle);
-    const uint32_t step = period != 0 ? (uint32_t)MEM_W(0, RACE_STATE) % period : 0;
+    const uint32_t step = period != 0 ? (uint32_t)MEM_W(RACE_CLOCK, RACE_STATE) % period : 0;
     const float wave = aero_sine((float)((double)(unsigned_to_float(step) / cycle) * (2.0 * AERO_PI)));
     return (uint8_t)aero_float_to_u32(236.0f * (0.0f <= wave ? wave : -wave) + 4.0f);
 }
 
-static void update_speed(uint8_t* rdram, gpr hud) {
-    step_shown_speed(rdram, hud);
-    MEM_B(HUD_SPEED_GLOW, hud) = (int8_t)speed_glow(rdram, hud);
-    place_anchor(rdram, ADD32(hud, HUD_SPEED));
+static void update_damage(uint8_t* rdram, gpr hud) {
+    step_shown_damage(rdram, hud);
+    MEM_B(HUD_DAMAGE_COLOR + COLOR_GREEN, hud) = (int8_t)damage_glow(rdram, hud);
+    place_anchor(rdram, ADD32(hud, HUD_DAMAGE));
 }
 
-void aero_update_hud_speed(uint8_t* rdram, recomp_context* ctx) {
-    update_speed(rdram, ctx->r4);
+void aero_update_hud_damage(uint8_t* rdram, recomp_context* ctx) {
+    update_damage(rdram, ctx->r4);
 }
 
-static int32_t countdown_picture(int32_t seconds) {
-    static const uint32_t pictures[][2] = {
-        {0x80082B6Cu, 0x80082730u}, {0x80082B60u, 0x8008273Cu}, {0x80082B78u, 0x80082748u},
-    };
-    return seconds >= 1 && seconds <= 3 ? (int32_t)pictures[seconds - 1][aero_japan ? 1 : 0] : 0;
+static int32_t countdown_picture(int32_t step) {
+    static const uint32_t pictures[][2] = {IMAGE_COUNTDOWN_READY, IMAGE_COUNTDOWN_SET, IMAGE_COUNTDOWN_GO};
+    return step >= COUNTDOWN_READY && step <= COUNTDOWN_GO
+               ? (int32_t)pictures[step - COUNTDOWN_READY][aero_japan ? 1 : 0]
+               : 0;
 }
 
-static void update_lights(uint8_t* rdram, gpr hud) {
-    const gpr anchor = ADD32(hud, HUD_LIGHTS);
-    const int32_t seconds = MEM_W(0, COUNTDOWN);
-    MEM_W(HUD_LIGHTS_PICTURE, hud) = countdown_picture(seconds);
-    if (seconds == 3) {
-        MEM_H(ANCHOR_OFFSET + 2, anchor) = -8;
-        MEM_B(HUD_LIGHTS_STAGE, hud) = (int8_t)(MEM_BU(HUD_LIGHTS_STAGE, hud) + 1);
-    } else if (seconds != 1 && seconds != 2) {
-        MEM_H(ANCHOR_OFFSET + 2, anchor) = 0;
-        if (MEM_BU(HUD_LIGHTS_STAGE, hud) >= 2) MEM_B(HUD_LIGHTS_STAGE, hud) = 0;
+static void update_message(uint8_t* rdram, gpr hud) {
+    const gpr anchor = ADD32(hud, HUD_MESSAGE);
+    const int32_t step = GLOBAL_W(RACE_COUNTDOWN_STEP);
+    MEM_W(HUD_MESSAGE_PICTURE, hud) = countdown_picture(step);
+    if (step == COUNTDOWN_GO) {
+        MEM_H(HUD_ANCHOR_OFFSET_Y, anchor) = -8;
+        MEM_B(HUD_MESSAGE_STAGE, hud) = (int8_t)(MEM_BU(HUD_MESSAGE_STAGE, hud) + 1);
+    } else if (step != COUNTDOWN_READY && step != COUNTDOWN_SET) {
+        MEM_H(HUD_ANCHOR_OFFSET_Y, anchor) = 0;
+        if (MEM_BU(HUD_MESSAGE_STAGE, hud) >= 2) MEM_B(HUD_MESSAGE_STAGE, hud) = 0;
     }
     place_anchor(rdram, anchor);
 }
 
-void aero_update_hud_lights(uint8_t* rdram, recomp_context* ctx) {
-    update_lights(rdram, ctx->r4);
+void aero_update_hud_start_message(uint8_t* rdram, recomp_context* ctx) {
+    update_message(rdram, ctx->r4);
 }
 
-static void update_slider(uint8_t* rdram, gpr hud) {
-    enum { SIDE_RIGHT = 1, SIDE_LEFT = 2, STEP = 16, TRAVEL = 64 };
-    const gpr anchor = ADD32(hud, HUD_SLIDER);
-    const int32_t side = MEM_BU(HUD_SLIDER_SIDE, hud);
-    if (side == SIDE_RIGHT || side == SIDE_LEFT) {
-        const int right = side == SIDE_RIGHT;
-        const int16_t offset = (int16_t)(MEM_H(ANCHOR_OFFSET, anchor) + (right ? STEP : -STEP));
-        MEM_H(ANCHOR_BASE, anchor) = right ? 192 : 96;
-        MEM_H(ANCHOR_OFFSET, anchor) = (right ? offset > TRAVEL : offset < -TRAVEL) ? 0 : offset;
-    } else if (MEM_BU(HUD_SLIDER_ACTIVE, hud) != 0) {
-        MEM_H(ANCHOR_BASE, anchor) = 160;
-        MEM_H(ANCHOR_OFFSET, anchor) = 0;
-        MEM_B(HUD_SLIDER_ACTIVE, hud) = 0;
+static void update_wrong_way(uint8_t* rdram, gpr hud) {
+    enum { STEP = 16, TRAVEL = 64, RIGHT_X = 192, LEFT_X = 96, CENTER_X = 160 };
+    const gpr anchor = ADD32(hud, HUD_WRONG_WAY);
+    const int32_t turn = MEM_BU(HUD_WRONG_WAY_TURN, hud);
+    if (turn == WRONG_WAY_TURN_RIGHT || turn == WRONG_WAY_TURN_LEFT) {
+        const int right = turn == WRONG_WAY_TURN_RIGHT;
+        const int16_t offset = (int16_t)(MEM_H(HUD_ANCHOR_OFFSET_X, anchor) + (right ? STEP : -STEP));
+        MEM_H(HUD_ANCHOR_BASE_X, anchor) = right ? RIGHT_X : LEFT_X;
+        MEM_H(HUD_ANCHOR_OFFSET_X, anchor) = (right ? offset > TRAVEL : offset < -TRAVEL) ? 0 : offset;
+    } else if (MEM_BU(HUD_WRONG_WAY_ACTIVE, hud) != 0) {
+        MEM_H(HUD_ANCHOR_BASE_X, anchor) = CENTER_X;
+        MEM_H(HUD_ANCHOR_OFFSET_X, anchor) = 0;
+        MEM_B(HUD_WRONG_WAY_ACTIVE, hud) = 0;
     }
     place_anchor(rdram, anchor);
 }
 
-void aero_update_hud_slider(uint8_t* rdram, recomp_context* ctx) {
-    update_slider(rdram, ctx->r4);
+void aero_update_hud_wrong_way(uint8_t* rdram, recomp_context* ctx) {
+    update_wrong_way(rdram, ctx->r4);
 }
 
 static void flicker_color(uint8_t* rdram, gpr hud) {
-    enum { FLICKER_SPEED = 50 };
+    enum { ALARM_DAMAGE = 50 };
     const int32_t chance = aero_game_random_next(rdram) >> 8;
-    const int red = chance < MEM_H(HUD_SPEED_TARGET, hud) - FLICKER_SPEED;
-    set_color(rdram, ADD32(hud, HUD_COLOR), red ? 0xFF0000FFu : 0x00868BFFu);
+    const int red = chance < MEM_H(HUD_DAMAGE_PERCENT, hud) - ALARM_DAMAGE;
+    set_color(rdram, ADD32(hud, HUD_COLOR), red ? HUD_COLOR_ALARM : HUD_COLOR_NORMAL);
 }
 
 void aero_update_race_hud(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x20 };
     const gpr hud = ctx->r4;
     if (hud == 0 || (MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_DEMO) != 0) return;
-    update_speed(rdram, hud);
+    update_damage(rdram, hud);
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     update_needle(rdram, ctx, hud);
     ctx->r29 = caller_stack;
-    if (MEM_BU(HUD_LIGHTS_STAGE, hud) != 0) update_lights(rdram, hud);
-    if (MEM_BU(HUD_SLIDER_ACTIVE, hud) != 0) update_slider(rdram, hud);
+    if (MEM_BU(HUD_MESSAGE_STAGE, hud) != 0) update_message(rdram, hud);
+    if (MEM_BU(HUD_WRONG_WAY_ACTIVE, hud) != 0) update_wrong_way(rdram, hud);
     update_minimap(rdram);
     flicker_color(rdram, hud);
-    MEM_W(0, HUD_FRAMES) = (int32_t)((uint32_t)MEM_W(0, HUD_FRAMES) + 1);
+    GLOBAL_W(HUD_FRAMES) = (int32_t)((uint32_t)GLOBAL_W(HUD_FRAMES) + 1);
 }

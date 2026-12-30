@@ -1,21 +1,14 @@
 #include "aero_menu_tiles.h"
 
-#define FADE_CLOCK        AERO_GUEST(0x8008F274u, 0x8008D1D4u)
-#define FADE_FRAMES       AERO_GUEST(0x8019EBF0u, 0x8019BBF0u)
-#define FADE_STEP         AERO_GUEST(0x8019EBF4u, 0x8019BBF4u)
-#define FADE_LAST_FRAME   AERO_GUEST(0x8019EBF8u, 0x8019BBF8u)
-#define FLASH_CLOCK       AERO_GUEST(0x8008F298u, 0x8008D1F8u)
-#define FLASH_STAGE_ENDS  AERO_GUEST(0x8019EBFCu, 0x8019BBFCu)
-#define FLASH_LOWER_STEP  AERO_GUEST(0x8019EC10u, 0x8019BC10u)
-#define FLASH_RAISE_STEP  AERO_GUEST(0x8019EC14u, 0x8019BC14u)
-#define RAISE_ACTIVE      AERO_GUEST(0x8008F278u, 0x8008D1D8u)
-#define RAISE_STEP        AERO_GUEST(0x8019EC18u, 0x8019BC18u)
-#define BLINK_CLOCK       AERO_GUEST(0x8008F27Cu, 0x8008D1DCu)
-
 #define MENU_FRAMES_PER_SECOND 30.0f
 
+#define RENDER_FILL_TRANSLUCENT 0x005041C8u
+#define COMBINE_SINGLE_INPUT    0xFCFFFFFFu
+#define TEXTURE_COLOR_ONLY      0xFFFCF87Cu
+#define TEXTURE_COLOR_AND_ALPHA 0xFFFCF279u
+#define TINT_WITH_TEXTURE_ALPHA 0xFFFDF2F9u
+
 enum {
-    COLOR_ALPHA = 3,
     ALPHA_OPAQUE = 0xFF,
 
     FLASH_HOLD_OPAQUE = 0,
@@ -28,72 +21,78 @@ enum {
     BLINK_VISIBLE_FRAMES = 15,
     BLINK_LAST_FRAME = 30,
 
-    COLORS_16 = 16,
-    COLORS_256 = 256,
+    FLASH_LOWER_SECONDS = STACK_ARGUMENT(4),
+    FLASH_RAISE_SECONDS = STACK_ARGUMENT(5),
 };
 
 typedef struct { uint32_t render_mode, combine_first, combine_second; } AeroTileMode;
 typedef struct { int32_t left, top, width, height; } AeroTileArea;
 
-static const AeroTileMode k_palette_mode = {0x0F0A4000u, 0xFCFFFFFFu, 0xFFFCF87Cu};
-static const AeroTileMode k_blended_palette_mode = {0x00504240u, 0xFCFFFFFFu, 0xFFFCF279u};
-static const AeroTileMode k_tinted_palette_mode = {0x00504240u, 0xFC119623u, 0xFF2FFFFFu};
-static const AeroTileMode k_solid_intensity_mode = {0x0F0A4000u, 0xFC11FE23u, 0xFFFFF7FBu};
-static const AeroTileMode k_blended_intensity_mode = {0x00504240u, 0xFC11FE23u, 0xFFFFF3F9u};
-static const AeroTileMode k_black_intensity_mode = {0x00504240u, 0xFCFFFFFFu, 0xFFFDF2F9u};
-static const AeroTileMode k_fill_mode = {0x005041C8u, 0xFCFFFFFFu, 0xFFFDF6FBu};
+static const AeroTileMode k_palette_mode = {RENDER_SOLID, COMBINE_SINGLE_INPUT, TEXTURE_COLOR_ONLY};
+static const AeroTileMode k_blended_palette_mode = {
+    RENDER_BLENDED, COMBINE_SINGLE_INPUT, TEXTURE_COLOR_AND_ALPHA,
+};
+static const AeroTileMode k_tinted_palette_mode = {
+    RENDER_BLENDED, COMBINE_TEXTURE_BY_PRIMITIVE_COLORS, COMBINE_TEXTURE_BY_PRIMITIVE_ALPHAS,
+};
+static const AeroTileMode k_solid_intensity_mode = {RENDER_SOLID, GFX_TINT_COLOR, GFX_USE_TINT_ALPHA};
+static const AeroTileMode k_blended_intensity_mode = {RENDER_BLENDED, GFX_TINT_COLOR, GFX_KEEP_TEXTURE_ALPHA};
+static const AeroTileMode k_black_intensity_mode = {
+    RENDER_BLENDED, COMBINE_SINGLE_INPUT, TINT_WITH_TEXTURE_ALPHA,
+};
+static const AeroTileMode k_fill_mode = {RENDER_FILL_TRANSLUCENT, COMBINE_SINGLE_INPUT, COMBINE_PRIMITIVE_COLOR};
 
 static int32_t fade_frame_count(float seconds) {
     return aero_float_to_integer(seconds * MENU_FRAMES_PER_SECOND);
 }
 
 static void change_alpha(uint8_t* rdram, gpr color, uint32_t amount) {
-    MEM_B(COLOR_ALPHA, color) = (int8_t)(MEM_BU(COLOR_ALPHA, color) + amount);
+    MEM_B(MENU_COLOR_ALPHA, color) = (int8_t)(MEM_BU(MENU_COLOR_ALPHA, color) + amount);
 }
 
 static void start_fade(uint8_t* rdram, gpr color, float seconds, int fade_in) {
     const int32_t frames = fade_frame_count(seconds);
-    aero_guest_store_f32(rdram, FADE_FRAMES, 0, seconds * MENU_FRAMES_PER_SECOND);
-    MEM_W(0, FADE_LAST_FRAME) = frames;
+    STORE_POINTEE_F32(TILE_FADE_FRAMES, seconds * MENU_FRAMES_PER_SECOND);
+    GLOBAL_W(FADE_LAST_FRAME) = frames;
     const int32_t step = frames != 0 ? ALPHA_OPAQUE / frames : ALPHA_OPAQUE;
-    MEM_W(0, FADE_STEP) = fade_in ? -step : step;
-    MEM_B(COLOR_ALPHA, color) = (int8_t)(fade_in ? ALPHA_OPAQUE : 0);
+    GLOBAL_W(TILE_FADE_STEP) = fade_in ? -step : step;
+    MEM_B(MENU_COLOR_ALPHA, color) = (int8_t)(fade_in ? ALPHA_OPAQUE : 0);
 }
 
 void aero_fade_color(uint8_t* rdram, recomp_context* ctx) {
     const gpr color = ctx->r4;
     const int fade_in = (uint8_t)ctx->r6 != 0;
-    const int32_t frame = MEM_W(0, FADE_CLOCK);
+    const int32_t frame = GLOBAL_W(FADE_CLOCK);
     ctx->r2 = 0;
     if (frame == 0) {
         start_fade(rdram, color, aero_word_to_float(ctx->r5), fade_in);
-    } else if (frame == MEM_W(0, FADE_LAST_FRAME)) {
-        MEM_B(COLOR_ALPHA, color) = (int8_t)(fade_in ? 0 : ALPHA_OPAQUE);
-        MEM_W(0, FADE_CLOCK) = 0;
+    } else if (frame == GLOBAL_W(FADE_LAST_FRAME)) {
+        MEM_B(MENU_COLOR_ALPHA, color) = (int8_t)(fade_in ? 0 : ALPHA_OPAQUE);
+        GLOBAL_W(FADE_CLOCK) = 0;
         ctx->r2 = 1;
         return;
     } else {
-        change_alpha(rdram, color, (uint32_t)MEM_W(0, FADE_STEP));
+        change_alpha(rdram, color, (uint32_t)GLOBAL_W(TILE_FADE_STEP));
     }
-    MEM_W(0, FADE_CLOCK) = (int32_t)((uint32_t)frame + 1);
+    GLOBAL_W(FADE_CLOCK) = (int32_t)((uint32_t)frame + 1);
 }
 
 static void start_flash(uint8_t* rdram, gpr color, const float seconds[FLASH_STAGES]) {
     float end = seconds[FLASH_HOLD_OPAQUE] * MENU_FRAMES_PER_SECOND;
-    aero_guest_store_f32(rdram, FLASH_STAGE_ENDS, 0, end);
+    STORE_POINTEE_F32(FLASH_STAGE_ENDS, end);
     for (int stage = FLASH_LOWER; stage < FLASH_STAGES; ++stage) {
         end = seconds[stage] * MENU_FRAMES_PER_SECOND + end;
-        aero_guest_store_f32(rdram, FLASH_STAGE_ENDS, stage * 4, end);
+        STORE_ELEMENT_F32(FLASH_STAGE_ENDS, stage, end);
     }
-    const int32_t alpha = MEM_BU(COLOR_ALPHA, color);
-    MEM_W(0, FLASH_LOWER_STEP) = seconds[FLASH_LOWER] == 0.0f ? alpha : alpha / fade_frame_count(seconds[FLASH_LOWER]);
-    MEM_W(0, FLASH_RAISE_STEP) = seconds[FLASH_RAISE] == 0.0f ? alpha : alpha / fade_frame_count(seconds[FLASH_RAISE]);
+    const int32_t alpha = MEM_BU(MENU_COLOR_ALPHA, color);
+    GLOBAL_W(FLASH_LOWER_STEP) = seconds[FLASH_LOWER] == 0.0f ? alpha : alpha / fade_frame_count(seconds[FLASH_LOWER]);
+    GLOBAL_W(FLASH_RAISE_STEP) = seconds[FLASH_RAISE] == 0.0f ? alpha : alpha / fade_frame_count(seconds[FLASH_RAISE]);
 }
 
 static int flash_stage(uint8_t* rdram, float frame) {
     for (int stage = FLASH_LOWER; stage < FLASH_STAGES; ++stage) {
-        const float start = aero_guest_load_f32(rdram, FLASH_STAGE_ENDS, (stage - 1) * 4);
-        const float end = aero_guest_load_f32(rdram, FLASH_STAGE_ENDS, stage * 4);
+        const float start = ELEMENT_F32(FLASH_STAGE_ENDS, stage - 1);
+        const float end = ELEMENT_F32(FLASH_STAGE_ENDS, stage);
         if (start <= frame && frame < end) return stage;
     }
     return FLASH_HOLD_OPAQUE;
@@ -101,73 +100,74 @@ static int flash_stage(uint8_t* rdram, float frame) {
 
 void aero_flash_color(uint8_t* rdram, recomp_context* ctx) {
     const gpr color = ctx->r4;
-    const float frame = aero_guest_load_f32(rdram, FLASH_CLOCK, 0);
+    const float frame = POINTEE_F32(FLASH_CLOCK);
     ctx->r2 = 0;
     if (frame == 0.0f) {
         const float seconds[FLASH_STAGES] = {
             [FLASH_HOLD_OPAQUE] = aero_word_to_float(ctx->r5),
-            [FLASH_LOWER] = aero_guest_load_f32(rdram, ctx->r29, 0x10),
+            [FLASH_LOWER] = aero_guest_load_f32(rdram, ctx->r29, FLASH_LOWER_SECONDS),
             [FLASH_HOLD_CLEAR] = aero_word_to_float(ctx->r6),
-            [FLASH_RAISE] = aero_guest_load_f32(rdram, ctx->r29, 0x14),
+            [FLASH_RAISE] = aero_guest_load_f32(rdram, ctx->r29, FLASH_RAISE_SECONDS),
             [FLASH_REST_OPAQUE] = aero_word_to_float(ctx->r7),
         };
         start_flash(rdram, color, seconds);
     } else {
         switch (flash_stage(rdram, frame)) {
-        case FLASH_LOWER: change_alpha(rdram, color, -(uint32_t)MEM_W(0, FLASH_LOWER_STEP)); break;
-        case FLASH_HOLD_CLEAR: MEM_B(COLOR_ALPHA, color) = 0; break;
-        case FLASH_RAISE: change_alpha(rdram, color, (uint32_t)MEM_W(0, FLASH_RAISE_STEP)); break;
-        case FLASH_REST_OPAQUE: MEM_B(COLOR_ALPHA, color) = (int8_t)ALPHA_OPAQUE; break;
+        case FLASH_LOWER: change_alpha(rdram, color, -(uint32_t)GLOBAL_W(FLASH_LOWER_STEP)); break;
+        case FLASH_HOLD_CLEAR: MEM_B(MENU_COLOR_ALPHA, color) = 0; break;
+        case FLASH_RAISE: change_alpha(rdram, color, (uint32_t)GLOBAL_W(FLASH_RAISE_STEP)); break;
+        case FLASH_REST_OPAQUE: MEM_B(MENU_COLOR_ALPHA, color) = (int8_t)ALPHA_OPAQUE; break;
         default:
-            if (aero_guest_load_f32(rdram, FLASH_STAGE_ENDS, FLASH_REST_OPAQUE * 4) == frame) {
-                aero_guest_store_f32(rdram, FLASH_CLOCK, 0, 0.0f);
+            if (ELEMENT_F32(FLASH_STAGE_ENDS, FLASH_REST_OPAQUE) == frame) {
+                STORE_POINTEE_F32(FLASH_CLOCK, 0.0f);
                 ctx->r2 = 1;
                 return;
             }
         }
     }
-    aero_guest_store_f32(rdram, FLASH_CLOCK, 0, aero_guest_load_f32(rdram, FLASH_CLOCK, 0) + 1.0f);
+    STORE_POINTEE_F32(FLASH_CLOCK, POINTEE_F32(FLASH_CLOCK) + 1.0f);
 }
 
 void aero_raise_alpha(uint8_t* rdram, recomp_context* ctx) {
     const gpr color = ctx->r4;
     const float seconds = aero_word_to_float(ctx->r5);
     ctx->r2 = 0;
-    if (MEM_W(0, RAISE_ACTIVE) == 0) {
-        MEM_W(0, RAISE_STEP) = seconds == 0.0f ? MEM_BU(COLOR_ALPHA, color) : ALPHA_OPAQUE / fade_frame_count(seconds);
-        MEM_W(0, RAISE_ACTIVE) = 1;
+    if (GLOBAL_W(RAISE_ACTIVE) == 0) {
+        GLOBAL_W(RAISE_STEP) = seconds == 0.0f ? MEM_BU(MENU_COLOR_ALPHA, color)
+                                              : ALPHA_OPAQUE / fade_frame_count(seconds);
+        GLOBAL_W(RAISE_ACTIVE) = 1;
         return;
     }
-    const int32_t alpha = (int32_t)((uint32_t)MEM_BU(COLOR_ALPHA, color) + (uint32_t)MEM_W(0, RAISE_STEP));
+    const int32_t alpha = (int32_t)((uint32_t)MEM_BU(MENU_COLOR_ALPHA, color) + (uint32_t)GLOBAL_W(RAISE_STEP));
     if (alpha <= ALPHA_OPAQUE) {
-        MEM_B(COLOR_ALPHA, color) = (int8_t)alpha;
+        MEM_B(MENU_COLOR_ALPHA, color) = (int8_t)alpha;
         return;
     }
-    MEM_B(COLOR_ALPHA, color) = (int8_t)ALPHA_OPAQUE;
-    MEM_W(0, RAISE_ACTIVE) = 0;
+    MEM_B(MENU_COLOR_ALPHA, color) = (int8_t)ALPHA_OPAQUE;
+    GLOBAL_W(RAISE_ACTIVE) = 0;
     ctx->r2 = 1;
 }
 
 static AeroDisplayList open_list(uint8_t* rdram, gpr holder) {
-    return (AeroDisplayList){rdram, MEM_W(0, holder)};
+    return (AeroDisplayList){rdram, POINTEE_W(holder)};
 }
 
 static void close_list(uint8_t* rdram, gpr holder, AeroDisplayList list) {
-    MEM_W(0, holder) = (int32_t)list.cursor;
+    POINTEE_W(holder) = (int32_t)list.cursor;
 }
 
 static void set_tile_mode(AeroDisplayList* list, const AeroTileMode* mode) {
     aero_gfx_pipe_sync(list);
-    aero_gfx(list, 0xBA001402u, 0);
-    aero_gfx(list, 0xB900031Du, mode->render_mode);
+    aero_gfx(list, GFX_SET_CYCLE_TYPE, CYCLE_TYPE_ONE);
+    aero_gfx(list, GFX_SET_RENDER_MODE, mode->render_mode);
     aero_gfx(list, mode->combine_first, mode->combine_second);
 }
 
 static void set_texture_options(AeroDisplayList* list) {
-    aero_gfx(list, 0xBA001301u, 0);
-    aero_gfx(list, 0xBA001001u, 0);
-    aero_gfx(list, 0xBA000C02u, 0x2000u);
-    aero_gfx(list, 0xBA000903u, 0x0C00u);
+    aero_gfx(list, GFX_SET_TEXTURE_PERSPECTIVE, TEXTURE_PERSPECTIVE_OFF);
+    aero_gfx(list, GFX_SET_TEXTURE_LOD, TEXTURE_LOD_OFF);
+    aero_gfx(list, GFX_SET_TEXTURE_FILTER, TEXTURE_FILTER_BILINEAR);
+    aero_gfx(list, GFX_SET_TEXTURE_CONVERSION, TEXTURE_CONVERSION_FILTER);
 }
 
 static void begin_palette_tile(AeroDisplayList* list, const AeroTileMode* mode) {
@@ -177,9 +177,9 @@ static void begin_palette_tile(AeroDisplayList* list, const AeroTileMode* mode) 
 
 static void begin_intensity_tile(AeroDisplayList* list, const AeroTileMode* mode, uint32_t rgba) {
     set_tile_mode(list, mode);
-    aero_gfx(list, 0xFA000000u, rgba);
+    aero_gfx(list, GFX_SET_PRIMITIVE_COLOR, rgba);
     set_texture_options(list);
-    aero_gfx(list, 0xBA000E02u, 0);
+    aero_gfx(list, GFX_SET_TEXTURE_PALETTE_MODE, PALETTE_MODE_OFF);
 }
 
 void aero_begin_solid_intensity(AeroDisplayList* list, uint32_t rgba) {
@@ -225,13 +225,8 @@ void aero_begin_black_intensity_tile(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static void load_palette(uint8_t* rdram, AeroDisplayList* list, gpr sprite, uint32_t colors) {
-    aero_gfx(list, 0xFD100000u, (uint32_t)MEM_W(SPRITE_PALETTE, sprite));
-    aero_gfx(list, 0xE8000000u, 0);
-    aero_gfx(list, 0xF5000100u, 0x07000000u);
-    aero_gfx(list, 0xE6000000u, 0);
-    aero_gfx(list, 0xF0000000u, 0x07000000u | (colors - 1) << 14);
-    aero_gfx_pipe_sync(list);
-    aero_gfx(list, 0xBA000E02u, 0x8000u);
+    aero_gfx_load_colors(list, (uint32_t)MEM_W(SPRITE_PALETTE, sprite), colors);
+    aero_gfx(list, GFX_SET_TEXTURE_PALETTE_MODE, PALETTE_MODE_RGBA16);
 }
 
 static void draw_tile(uint8_t* rdram, AeroDisplayList* list, gpr sprite, AeroTextureFormat format, int bits,
@@ -244,13 +239,13 @@ static void draw_tile(uint8_t* rdram, AeroDisplayList* list, gpr sprite, AeroTex
                                  MEM_HU(SPRITE_WIDTH, sprite), area.left, area.top, right - 1, bottom - 1};
     aero_gfx_texture(list, &texture);
     aero_gfx_texture_rectangle(list, x + area.left, y + area.top, x + right, y + bottom,
-                               (uint32_t)area.left << 21 | ((uint32_t)area.top << 5 & 0xFFFF), STEP_WHOLE_TEXEL);
+                               TEXTURE_ACROSS(area.left) | (TEXTURE_DOWN(area.top) & 0xFFFF), ONE_TEXEL_STEP);
 }
 
 static void draw_tiled_sprite(uint8_t* rdram, gpr holder, gpr sprite, const AeroTileMode* mode, int bits) {
     AeroDisplayList list = open_list(rdram, holder);
     begin_palette_tile(&list, mode);
-    load_palette(rdram, &list, sprite, bits == 8 ? COLORS_256 : COLORS_16);
+    load_palette(rdram, &list, sprite, bits == 8 ? LARGE_PALETTE_COLORS : SMALL_PALETTE_COLORS);
     for (int32_t left = 0; left < MEM_HU(SPRITE_WIDTH, sprite); left += MEM_HU(SPRITE_TILE_WIDTH, sprite)) {
         for (int32_t top = 0; top < MEM_HU(SPRITE_HEIGHT, sprite); top += MEM_HU(SPRITE_TILE_HEIGHT, sprite)) {
             draw_tile(rdram, &list, sprite, TEXTURE_PALETTE, bits,
@@ -290,14 +285,14 @@ static void draw_whole_tile(uint8_t* rdram, AeroDisplayList* list, gpr sprite, A
                                  MEM_HU(SPRITE_HEIGHT, sprite) - 1};
     aero_gfx_texture(list, &texture);
     aero_gfx_texture_rectangle(list, left, top, left + MEM_HU(SPRITE_TILE_WIDTH, sprite),
-                               top + MEM_HU(SPRITE_TILE_HEIGHT, sprite), 0, STEP_WHOLE_TEXEL);
+                               top + MEM_HU(SPRITE_TILE_HEIGHT, sprite), 0, ONE_TEXEL_STEP);
     aero_gfx_pipe_sync(list);
 }
 
 static void draw_palette_tile(uint8_t* rdram, gpr holder, gpr sprite, const AeroTileMode* mode, int bits) {
     AeroDisplayList list = open_list(rdram, holder);
     begin_palette_tile(&list, mode);
-    load_palette(rdram, &list, sprite, bits == 8 ? COLORS_256 : COLORS_16);
+    load_palette(rdram, &list, sprite, bits == 8 ? LARGE_PALETTE_COLORS : SMALL_PALETTE_COLORS);
     draw_whole_tile(rdram, &list, sprite, TEXTURE_PALETTE, bits);
     close_list(rdram, holder, list);
 }
@@ -326,7 +321,7 @@ void aero_draw_intensity_tile(uint8_t* rdram, recomp_context* ctx) {
     const gpr holder = ctx->r4;
     AeroDisplayList list = open_list(rdram, holder);
     aero_begin_solid_intensity(&list, aero_load_color(rdram, ctx->r6));
-    aero_gfx(&list, 0xBA000E02u, 0);
+    aero_gfx(&list, GFX_SET_TEXTURE_PALETTE_MODE, PALETTE_MODE_OFF);
     draw_whole_tile(rdram, &list, ctx->r5, TEXTURE_INTENSITY, 4);
     close_list(rdram, holder, list);
 }
@@ -339,9 +334,9 @@ static void fill_rect(uint8_t* rdram, gpr holder, uint32_t rgba, gpr rect) {
     AeroDisplayList list = open_list(rdram, holder);
     set_tile_mode(&list, &k_fill_mode);
     aero_gfx_pipe_sync(&list);
-    aero_gfx(&list, 0xFA000000u, rgba);
-    aero_gfx(&list, 0xF6000000u | fill_corner(MEM_H(4, rect), MEM_H(6, rect)),
-             fill_corner(MEM_H(0, rect), MEM_H(2, rect)));
+    aero_gfx(&list, GFX_SET_PRIMITIVE_COLOR, rgba);
+    aero_gfx(&list, GFX_FILL_RECTANGLE | fill_corner(MEM_H(RECT_RIGHT, rect), MEM_H(RECT_BOTTOM, rect)),
+             fill_corner(MEM_H(RECT_LEFT, rect), MEM_H(RECT_TOP, rect)));
     aero_gfx_pipe_sync(&list);
     close_list(rdram, holder, list);
 }
@@ -351,12 +346,12 @@ void aero_fill_rect(uint8_t* rdram, recomp_context* ctx) {
 }
 
 void aero_blink_rect(uint8_t* rdram, recomp_context* ctx) {
-    int32_t frame = MEM_W(0, BLINK_CLOCK);
+    int32_t frame = GLOBAL_W(BLINK_CLOCK);
     if (frame >= 0 && frame < BLINK_VISIBLE_FRAMES) {
         fill_rect(rdram, ctx->r4, aero_load_color(rdram, ctx->r5), ctx->r6);
-        frame = MEM_W(0, BLINK_CLOCK);
+        frame = GLOBAL_W(BLINK_CLOCK);
     } else if (frame == BLINK_LAST_FRAME) {
         frame = 0;
     }
-    MEM_W(0, BLINK_CLOCK) = (int32_t)((uint32_t)frame + 1);
+    GLOBAL_W(BLINK_CLOCK) = (int32_t)((uint32_t)frame + 1);
 }

@@ -3,8 +3,6 @@
 
 #include "aero_display_list.h"
 
-#define PAK_TEXT_PALETTE AERO_GUEST(0x80092C10u, 0x80090B70u)
-
 typedef struct {
     uint16_t x, y, spacing;
     gpr palette;

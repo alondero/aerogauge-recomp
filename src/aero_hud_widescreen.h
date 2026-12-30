@@ -1,11 +1,12 @@
 #ifndef AERO_HUD_WIDESCREEN_H
 #define AERO_HUD_WIDESCREEN_H
 
+#include "aero_race_layout.h"
+
 static inline float aero_ws_hud_shift_scale_for_aspect(float aspect) {
     float travel = aspect - (4.0f / 3.0f);
     return travel > 0.0f ? travel * 2.25f : 0.0f;
 }
-
 
 static inline float aero_ws_hud_clamp_ext_percentage(float display, float source,
                                                       float ext_target) {
@@ -23,7 +24,6 @@ static inline float aero_ws_hud_effective_rect_aspect(float display, float sourc
     return source + (display - source) * ext_percentage;
 }
 
-
 enum aero_ws_pin {
     AERO_WS_PIN_NONE = 0,
     AERO_WS_PIN_LEFT = 1,
@@ -38,22 +38,31 @@ enum aero_ws_pin {
 #define AERO_WS_MAP_MIN_ULY_QP (66 * 4)
 #define AERO_WS_MAP_MAX_ULY_QP (176 * 4)
 
+#define AERO_WS_POSITION_LABEL_MIN_ULX_QP (53 * 4)
+#define AERO_WS_POSITION_LABEL_MAX_LRX_QP (109 * 4)
+#define AERO_WS_POSITION_LABEL_MIN_ULY_QP (18 * 4)
+#define AERO_WS_POSITION_LABEL_MAX_ULY_QP (22 * 4)
+
+#define AERO_WS_TIME_LABEL_MIN_ULX_QP (104 * 4)
+#define AERO_WS_TIME_LABEL_MAX_LRX_QP (172 * 4)
+#define AERO_WS_TIME_LABEL_MAX_ULY_QP (26 * 4)
+
 static inline int aero_ws_hud_gate(unsigned scene, unsigned phase, unsigned countdown_step) {
-    if (scene != 5u) {
+    if (scene != SCENE_RACE) {
         return 0;
     }
-    if (phase == 3u || phase == 7u) {
+    if (phase == PHASE_RACING || phase == PHASE_LEAVE) {
         return 1;
     }
-    return phase == 2u && countdown_step >= 2u;
+    return phase == PHASE_COUNTDOWN && countdown_step >= COUNTDOWN_SET;
 }
 
 static inline int aero_ws_classify_rect_qp(int ulx_qp, int lrx_qp, int uly_qp) {
     if (lrx_qp <= AERO_WS_LEFT_MAX_QP) {
         return AERO_WS_PIN_LEFT;
     }
-    if (ulx_qp >= 53 * 4 && lrx_qp <= 109 * 4 &&
-        uly_qp >= 18 * 4 && uly_qp <= 22 * 4) {
+    if (ulx_qp >= AERO_WS_POSITION_LABEL_MIN_ULX_QP && lrx_qp <= AERO_WS_POSITION_LABEL_MAX_LRX_QP &&
+        uly_qp >= AERO_WS_POSITION_LABEL_MIN_ULY_QP && uly_qp <= AERO_WS_POSITION_LABEL_MAX_ULY_QP) {
         return AERO_WS_PIN_LEFT;
     }
     if (ulx_qp >= AERO_WS_MAP_MIN_ULX_QP && lrx_qp <= AERO_WS_MAP_MAX_LRX_QP &&
@@ -63,7 +72,8 @@ static inline int aero_ws_classify_rect_qp(int ulx_qp, int lrx_qp, int uly_qp) {
     if (ulx_qp >= AERO_WS_RIGHT_MIN_QP) {
         return AERO_WS_PIN_RIGHT;
     }
-    if (ulx_qp >= 104 * 4 && lrx_qp <= 172 * 4 && uly_qp <= 26 * 4) {
+    if (ulx_qp >= AERO_WS_TIME_LABEL_MIN_ULX_QP && lrx_qp <= AERO_WS_TIME_LABEL_MAX_LRX_QP &&
+        uly_qp <= AERO_WS_TIME_LABEL_MAX_ULY_QP) {
         return AERO_WS_PIN_RIGHT;
     }
     return AERO_WS_PIN_NONE;

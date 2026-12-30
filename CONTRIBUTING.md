@@ -42,6 +42,8 @@ entry misinforms every list that reads it.
 | scripts/gen_syms_toml.py | Port maintainers and ROM evidence | Generator for the symbol and recompiler TOML |
 | scripts/japan_rev_a.py | Port maintainers and ROM evidence | Verified Japanese SDK mappings |
 | scripts/check_comments.py and scripts/comment_baseline.json | Port maintainers | Fingerprint ratchet rejecting new or edited explanatory comments |
+| src/aero_guest_globals.h and src/aero_guest_assets.h | Port maintainers and ROM evidence | The only hand-written home of a guest data address |
+| scripts/check_readability.py and scripts/readability_exceptions.toml | Port maintainers and ROM evidence | Rejects unnamed functions, addresses, and offsets; lists unknowns with a reason |
 | aerogauge.syms.toml | Generated output | Regenerate and review; do not edit |
 | aerogauge.us.toml | Generated output | Regenerate and review; do not edit |
 | aerogauge.jp.syms.toml and aerogauge.jp.toml | Generated output | Regenerate with --region jp and review; do not edit |
@@ -54,6 +56,7 @@ entry misinforms every list that reads it.
 | --- | --- | --- |
 | RecompiledFuncs/ | N64Recomp | Never edit; regenerate from the ROM |
 | RecompiledFuncsJP/ | N64Recomp | Never edit; regenerate from Japan Rev A |
+| src/aero_guest_functions.h | scripts/gen_guest_functions.py | Never edit; regenerate after a change to the symbol generator |
 | src/aspMain.cpp | RSPRecomp | Never edit; regenerate from the ROM |
 | build/ | CMake and Ninja | Never commit |
 

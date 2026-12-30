@@ -7,7 +7,7 @@ void aero_clear_memory(uint8_t* rdram, recomp_context* ctx) {
 
 void aero_copy_memory(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t bytes = (uint32_t)ctx->r6;
-    for (uint32_t i = 0; i < bytes; ++i) MEM_B(0, ADD32(ctx->r4, i)) = MEM_B(0, ADD32(ctx->r5, i));
+    for (uint32_t i = 0; i < bytes; ++i) POINTEE_B(ADD32(ctx->r4, i)) = POINTEE_B(ADD32(ctx->r5, i));
     ctx->r2 = ctx->r4;
 }
 
@@ -23,14 +23,15 @@ void aero_text_length(uint8_t* rdram, recomp_context* ctx) {
 }
 
 void aero_find_character(uint8_t* rdram, recomp_context* ctx) {
+    enum { CHARACTER_SIZE = 1 };
     const uint8_t wanted = (uint8_t)ctx->r5;
     gpr position = ctx->r4;
-    while (MEM_BU(0, position) != wanted) {
-        if (MEM_BU(0, position) == 0) {
+    while (POINTEE_BU(position) != wanted) {
+        if (POINTEE_BU(position) == 0) {
             ctx->r2 = 0;
             return;
         }
-        position = ADD32(position, 1);
+        position = ADD32(position, CHARACTER_SIZE);
     }
     ctx->r2 = position;
 }
@@ -66,19 +67,19 @@ static uint64_t checked_divisor(uint64_t divisor, uint32_t trap) {
 
 void aero_remainder_u64(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    const uint64_t divisor = checked_divisor(second_operand(ctx), AERO_ADDR(0x8006C590u, 0x8006D3D0u));
+    const uint64_t divisor = checked_divisor(second_operand(ctx), REMAINDER_U64_ZERO_TRAP);
     return_wide(ctx, first_operand(ctx) % divisor);
 }
 
 void aero_divide_u64(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    const uint64_t divisor = checked_divisor(second_operand(ctx), AERO_ADDR(0x8006C5CCu, 0x8006D40Cu));
+    const uint64_t divisor = checked_divisor(second_operand(ctx), DIVIDE_U64_ZERO_TRAP);
     return_wide(ctx, first_operand(ctx) / divisor);
 }
 
 void aero_modulo_u64(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
-    const uint64_t divisor = checked_divisor(second_operand(ctx), AERO_ADDR(0x8006C634u, 0x8006D474u));
+    const uint64_t divisor = checked_divisor(second_operand(ctx), MODULO_U64_ZERO_TRAP);
     return_wide(ctx, first_operand(ctx) % divisor);
 }
 
@@ -86,19 +87,20 @@ void aero_divide_s64(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int64_t value = (int64_t)first_operand(ctx);
     const int64_t divisor =
-        (int64_t)checked_divisor(second_operand(ctx), AERO_ADDR(0x8006C674u, 0x8006D4B4u));
-    if (divisor == -1 && value == INT64_MIN) do_break(AERO_ADDR(0x8006C690u, 0x8006D4D0u));
+        (int64_t)checked_divisor(second_operand(ctx), DIVIDE_S64_ZERO_TRAP);
+    if (divisor == -1 && value == INT64_MIN) do_break(DIVIDE_S64_OVERFLOW_TRAP);
     return_wide(ctx, (uint64_t)(value / divisor));
 }
 
 static void store_wide(uint8_t* rdram, gpr address, uint64_t value) {
-    MEM_W(0, address) = (int32_t)(value >> 32);
-    MEM_W(4, address) = (int32_t)value;
+    POINTEE_W(address) = (int32_t)(value >> 32);
+    MEM_W(U64_LOW, address) = (int32_t)value;
 }
 
 void aero_divide_with_remainder(uint8_t* rdram, recomp_context* ctx) {
     const uint64_t value = second_operand(ctx);
-    const uint64_t divisor = checked_divisor((uint64_t)(int64_t)MEM_H(0x12, ctx->r29), AERO_ADDR(0x8006C6FCu, 0x8006D53Cu));
+    const uint64_t divisor =
+        checked_divisor((uint64_t)(int64_t)MEM_H(STACK_ARGUMENT_HALF(4), ctx->r29), DIVIDE_REMAINDER_ZERO_TRAP);
     store_wide(rdram, ctx->r4, value / divisor);
     store_wide(rdram, ctx->r5, value % divisor);
 }
@@ -121,8 +123,8 @@ void aero_modulo_s64(uint8_t* rdram, recomp_context* ctx) {
     (void)rdram;
     const int64_t value = (int64_t)first_operand(ctx);
     const int64_t divisor = (int64_t)second_operand(ctx);
-    if (divisor == 0) do_break(AERO_ADDR(0x8006C764u, 0x8006D5A4u));
-    if (divisor == -1 && value == INT64_MIN) do_break(AERO_ADDR(0x8006C780u, 0x8006D5C0u));
+    if (divisor == 0) do_break(MODULO_S64_ZERO_TRAP);
+    if (divisor == -1 && value == INT64_MIN) do_break(MODULO_S64_OVERFLOW_TRAP);
     int64_t remainder = divisor == -1 ? 0 : value % divisor;
     if (remainder != 0 && (remainder < 0) != (divisor < 0)) remainder += divisor;
     return_wide(ctx, (uint64_t)remainder);

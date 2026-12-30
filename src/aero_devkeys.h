@@ -1,7 +1,6 @@
 #ifndef AERO_DEVKEYS_H
 #define AERO_DEVKEYS_H
 
-
 namespace aero::devkeys {
 
 inline constexpr int kWarpSlots = 6;

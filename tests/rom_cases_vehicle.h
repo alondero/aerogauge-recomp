@@ -74,5 +74,5 @@ static void prepare_gauges(recomp_context* ctx) {
     X(8005CC48, 8005D228, aero_step_pitch, prepare_stick, no_seams, 2000, 0) \
     X(8005CD40, 8005D36C, aero_control_countdown, prepare_control, no_seams, 2500, 0) \
     X(8005CED4, 8005D520, aero_control_race, prepare_control, no_seams, 1500, 0) \
-    X(8005D04C, 8005D6A8, aero_control_respawn, prepare_control, no_seams, 300, 0) \
-    X(8005D14C, 8005D7BC, aero_control_idle, prepare_control, no_seams, 400, 0)
+    X(8005D04C, 8005D6A8, aero_control_finished, prepare_control, no_seams, 300, 0) \
+    X(8005D14C, 8005D7BC, aero_control_wrecked, prepare_control, no_seams, 400, 0)

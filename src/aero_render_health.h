@@ -115,7 +115,8 @@ inline std::string format_driver(uint32_t vendor, uint64_t version, bool windows
     const int length = std::snprintf(text, sizeof(text), "%u.%u.%u.%u", parts[0], parts[1], parts[2], parts[3]);
     if (vendor == 0x10DE) {
         const unsigned release = (parts[2] * 10000u + parts[3]) % 100000u;
-        std::snprintf(text + length, sizeof(text) - size_t(length), " (NVIDIA %u.%02u)", release / 100u, release % 100u);
+        std::snprintf(text + length, sizeof(text) - size_t(length), " (NVIDIA %u.%02u)", release / 100u,
+                      release % 100u);
     }
     return text;
 }

@@ -7,39 +7,20 @@
 #include "aero_region.h"
 #include "aero_log.h"
 #include "aero_port_seams.h"
+#include "aero_course_record_layout.h"
+#include "aero_guest.h"
 
+#define REQUEST_PENDING (1u << 31)
 
-#define SCENE_CUR   AERO_ADDR(0x8013FF80u, 0x8013D000u)
-#define SCENE_REQ   AERO_ADDR(0x8013FF84u, 0x8013D004u)
-#define SCENE_PHASE AERO_ADDR(0x8013FF88u, 0x8013D008u)
-#define SCENE_TRANS AERO_ADDR(0x8013FF8Cu, 0x8013D00Cu)
-#define SCENE_RACE  5
-#define SCENE_MENU  4
-#define PHASE_ENTRY 6
-#define TRANS_EXIT  7
+enum {
+    REQUEST_FIELD_MASK = 0xFF,
+    REQUEST_CRAFT_SHIFT = 8,
+    KEEP_CRAFT = 0xFF,
+    SETTLED_TICKS = 30,
+    NEEDED_PLACE = 6,
+};
 
-#define RP_MODE    AERO_ADDR(0x8013FF90u, 0x8013D010u)
-#define RP_GROUP   AERO_ADDR(0x8013FF94u, 0x8013D014u)
-#define MENU_GROUP AERO_ADDR(0x8008F248u, 0x8008D1A8u)
-#define RP_CRAFT1  AERO_ADDR(0x8013FF95u, 0x8013D015u)
-#define RP_DUPCOL  AERO_ADDR(0x8013FF97u, 0x8013D017u)
-#define RP_TRACK   AERO_ADDR(0x8013FF9Bu, 0x8013D01Bu)
-#define RP_MENU9C  AERO_ADDR(0x8013FF9Cu, 0x8013D01Cu)
-#define RP_INITED  AERO_ADDR(0x8013FFAAu, 0x8013D02Au)
-
-#define COURSE_TAB AERO_ADDR(0x8013FF44u, 0x8013CFC4u)
-
-#define GO_EE9C    AERO_ADDR(0x8008EE9Cu, 0x8008CDFCu)
-#define LATCH_EF50 AERO_ADDR(0x8008EF50u, 0x8008CEB0u)
-#define LATCH_EF54 AERO_ADDR(0x8008EF54u, 0x8008CEB4u)
-#define LATCH_EF58 AERO_ADDR(0x8008EF58u, 0x8008CEB8u)
-#define STATE_F294 AERO_ADDR(0x8008F294u, 0x8008D1F4u)
-#define HALF_109BDC AERO_ADDR(0x80109BDCu, 0x80106CCCu)
-#define GAME_MODE  AERO_ADDR(0x8008F290u, 0x8008D1F0u)
-#define TRACK_TAB  AERO_ADDR(0x80081F30u, 0x80081CC0u)
-#define TRACK_REC  AERO_ADDR(0x8008B318u, 0x8008AEC8u)
-
-static const char* const aero_scene_table[6] = {
+static const char* const aero_scene_table[COURSE_COUNT] = {
     "CANYON RUSH", "BIKINI ISLAND", "CHINATOWN",
     "NEO ARENA",   "CHINATOWN JAM", "NEO SPEED WAY",
 };
@@ -67,9 +48,9 @@ int aero_warp_failed(void) {
 }
 
 void aero_warp_request(int track0, int craft) {
-    if (track0 < 0 || track0 > 5) return;
-    uint32_t req = 0x80000000u | (uint32_t)(track0 & 0xFF);
-    req |= ((uint32_t)(craft < 0 ? 0xFF : (craft & 0xFF)) << 8);
+    if (track0 < 0 || track0 >= COURSE_COUNT) return;
+    uint32_t req = REQUEST_PENDING | (uint32_t)(track0 & REQUEST_FIELD_MASK);
+    req |= ((uint32_t)(craft < 0 ? KEEP_CRAFT : (craft & REQUEST_FIELD_MASK)) << REQUEST_CRAFT_SHIFT);
     atomic_store_explicit(&g_warp_request, req, memory_order_relaxed);
 }
 
@@ -81,7 +62,7 @@ static void parse_env_request(void) {
     const char* c = env;
     while (*c != '\0' && *c != ':') c++;
     if (*c == ':') craft = (int)strtol(c + 1, NULL, 10);
-    if (track < 1 || track > 6 || craft < 0 || craft > 10) {
+    if (track < 1 || track > COURSE_COUNT || craft < 0 || craft > CRAFT_COUNT) {
         AERO_LOG_WARN("warp", "AERO_WARP=%s invalid: track 1-6[, craft 1-10]\n", env);
         atomic_store_explicit(&g_warp_failed, 1, memory_order_relaxed);
         return;
@@ -96,8 +77,8 @@ void aero_warp_tick(uint8_t* rdram, recomp_context* ctx) {
         env_parsed = 1;
         parse_env_request();
     }
-    uint32_t cur = (uint32_t)MEM_W(0, (gpr)(int32_t)SCENE_CUR);
-    uint32_t tgt = (uint32_t)MEM_W(0, (gpr)(int32_t)SCENE_REQ);
+    uint32_t cur = (uint32_t)GLOBAL_W(SCENE_CURRENT);
+    uint32_t tgt = (uint32_t)GLOBAL_W(SCENE_REQUESTED);
     static uint32_t stable_scene = ~0u;
     static int stable_ticks;
     if (cur != stable_scene || cur != tgt) {
@@ -107,61 +88,62 @@ void aero_warp_tick(uint8_t* rdram, recomp_context* ctx) {
     stable_ticks++;
 
     uint32_t req = atomic_load_explicit(&g_warp_request, memory_order_relaxed);
-    if (!(req & 0x80000000u)) return;
+    if (!(req & REQUEST_PENDING)) return;
 
-    if (MEM_BU(0, (gpr)(int32_t)RP_INITED) != 1) return;
+    if (MEM_BU(SETUP_HANDICAP, RACE_SETUP) != HANDICAP_ON) return;
     if (cur != tgt) return;
-    if (stable_ticks < 30) return;
+    if (stable_ticks < SETTLED_TICKS) return;
 
     if (cur == SCENE_RACE) {
-        MEM_W(0, (gpr)(int32_t)SCENE_TRANS) = TRANS_EXIT;
+        GLOBAL_W(SCENE_TRANSITION) = PHASE_LEAVE;
         return;
     }
-    if (cur == 2) {
-        MEM_W(0, (gpr)(int32_t)SCENE_REQ)   = 3;
-        MEM_W(0, (gpr)(int32_t)SCENE_PHASE) = PHASE_ENTRY;
+    if (cur == SCENE_SEQUENCE) {
+        GLOBAL_W(SCENE_REQUESTED)   = SCENE_TITLE;
+        GLOBAL_W(SCENE_PHASE) = PHASE_EXIT;
         return;
     }
-    if (cur != 3 && cur != SCENE_MENU) return;
+    if (cur != SCENE_TITLE && cur != SCENE_MAIN_MENU) return;
     if (!atomic_compare_exchange_strong_explicit(&g_warp_request, &req, 0,
                                                  memory_order_relaxed,
                                                  memory_order_relaxed)) {
         return;
     }
 
-    int track = (int)(req & 0xFF);
-    int craft = (int)((req >> 8) & 0xFF);
+    int track = (int)(req & REQUEST_FIELD_MASK);
+    int craft = (int)((req >> REQUEST_CRAFT_SHIFT) & REQUEST_FIELD_MASK);
     atomic_store_explicit(&g_warp_applied, 1, memory_order_relaxed);
     atomic_store_explicit(&g_warp_track, track + 1, memory_order_relaxed);
-    atomic_store_explicit(&g_warp_craft, craft == 0xFF ? 0 : craft + 1, memory_order_relaxed);
+    atomic_store_explicit(&g_warp_craft, craft == KEEP_CRAFT ? 0 : craft + 1, memory_order_relaxed);
 
-    MEM_W(0, (gpr)(int32_t)GAME_MODE)  = 0;
-    MEM_B(0, (gpr)(int32_t)RP_MODE)    = 4;
-    MEM_B(0, (gpr)(int32_t)RP_MENU9C)  = 6;
-    if (craft != 0xFF) {
-        MEM_B(0, (gpr)(int32_t)RP_CRAFT1)  = (int8_t)craft;
-        MEM_B(0, (gpr)(int32_t)RP_DUPCOL)  = 0;
+    GLOBAL_W(MENU_MODE)  = MENU_MODE_CHAMPIONSHIP;
+    MEM_B(SETUP_MODE, RACE_SETUP)    = RACE_MODE_CHAMPIONSHIP_QUALIFYING;
+    MEM_B(SETUP_NEEDED_PLACE, RACE_SETUP)  = NEEDED_PLACE;
+    if (craft != KEEP_CRAFT) {
+        MEM_B(SETUP_CRAFT, RACE_SETUP)  = (int8_t)craft;
+        MEM_B(SETUP_PAINT, RACE_SETUP)  = 0;
     }
-    MEM_B(0, (gpr)(int32_t)RP_TRACK)   = (int8_t)track;
+    MEM_B(SETUP_COURSE, RACE_SETUP)   = (int8_t)track;
     {
-        int8_t group = (int8_t)((track < 4) ? 1 : 2);
-        MEM_B(0, (gpr)(int32_t)MENU_GROUP) = group;
-        MEM_B(0, (gpr)(int32_t)RP_GROUP)   = group;
+        int8_t difficulty = (int8_t)((track < COURSE_CHINATOWN_JAM) ? DIFFICULTY_INTERMEDIATE : DIFFICULTY_EXPERT);
+        GLOBAL_B(DIFFICULTY_CHOICE) = difficulty;
+        MEM_B(SETUP_DIFFICULTY, RACE_SETUP)   = difficulty;
     }
-    MEM_W(0, (gpr)(int32_t)GO_EE9C)    = 1;
-    MEM_B(0, (gpr)(int32_t)LATCH_EF50) = 0;
-    MEM_B(0, (gpr)(int32_t)LATCH_EF54) = 0;
-    MEM_B(0, (gpr)(int32_t)LATCH_EF58) = 1;
-    MEM_W(0, (gpr)(int32_t)STATE_F294) = 0;
-    MEM_H(0, (gpr)(int32_t)HALF_109BDC) = 0;
-    LOOKUP_FUNC(AERO_ADDR(0x80036C54u, 0x80037838u))(rdram, ctx);
-    uint32_t track_ptr = (uint32_t)MEM_W(0, (gpr)(int32_t)(TRACK_TAB + 4u * (uint32_t)track));
-    MEM_W(0, (gpr)(int32_t)(TRACK_REC + 20u * (uint32_t)track)) = (int32_t)track_ptr;
-    MEM_W(0, (gpr)(int32_t)COURSE_TAB)  = 0;
-    MEM_W(0, (gpr)(int32_t)SCENE_PHASE) = PHASE_ENTRY;
-    MEM_W(0, (gpr)(int32_t)SCENE_REQ)   = SCENE_RACE;
+    GLOBAL_W(MENU_FADE_FINISHED)    = 1;
+    GLOBAL_B(LAUNCH_FADING) = 0;
+    GLOBAL_B(LAUNCH_MUSIC_OFF) = 0;
+    GLOBAL_B(LAUNCH_STARTS) = 1;
+    GLOBAL_W(MENU_PHASE) = MENU_PHASE_CRAFT;
+    GLOBAL_H(MUSIC_VOLUME_LEVEL) = 0;
+    LOOKUP_FUNC(AERO_ENTRY(aero_load_staff_ghost))(rdram, ctx);
+    const uint32_t course = (uint32_t)track;
+    const int32_t zones = POINTEE_W(ELEMENT_ADDRESS_W(COURSE_SOUND_ZONES, course));
+    POINTEE_W(ADD32(COURSE_RACE_ROW_SOUND_ZONES, course * COURSE_TABLE_SIZE)) = zones;
+    GLOBAL_W(COURSE_OBJECT_TABLE)  = 0;
+    GLOBAL_W(SCENE_PHASE) = PHASE_EXIT;
+    GLOBAL_W(SCENE_REQUESTED)   = SCENE_RACE;
 
     AERO_LOG_INFO("warp", "%s: game-mode 0 race, craft %d (from scene %u)\n",
             aero_scene_table[track],
-            (int)(int8_t)MEM_B(0, (gpr)(int32_t)RP_CRAFT1) + 1, cur);
+            (int)(int8_t)MEM_B(SETUP_CRAFT, RACE_SETUP) + 1, cur);
 }

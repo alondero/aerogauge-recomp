@@ -3,7 +3,6 @@
 
 #include <stdbool.h>
 
-
 #if defined(_MSC_VER)
     #include <intrin.h>
     #define AERO_LOG_LOAD(ptr) (*(ptr))

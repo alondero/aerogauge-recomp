@@ -81,7 +81,7 @@ OVERLAY_STUB(func_8001C030, 3)
 OVERLAY_STUB(func_8000F990, 4)
 OVERLAY_STUB(func_80019508, 5)
 OVERLAY_STUB(aero_draw_race_clock, 1)
-OVERLAY_STUB(aero_draw_course_markers, 2)
+OVERLAY_STUB(aero_draw_minimap, 2)
 OVERLAY_STUB(aero_draw_championship_results, 3)
 OVERLAY_STUB(aero_draw_no_controller, 4)
 OVERLAY_STUB(aero_draw_race_outcome, 5)
@@ -114,7 +114,7 @@ ORIGINAL_BODY(aero_draw_text, 8001F790, 80020048)
 ORIGINAL_BODY(aero_draw_character, 8001F998, 8002025C)
 
 extern recomp_func_t func_8000D670;
-void aero_find_safe_position(uint8_t* rdram, recomp_context* ctx) {
+void aero_find_needed_place(uint8_t* rdram, recomp_context* ctx) {
     func_8000D670(rdram, ctx);
 }
 

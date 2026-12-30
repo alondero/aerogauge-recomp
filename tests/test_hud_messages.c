@@ -54,16 +54,16 @@ static void check_position_group(void) {
                 aero_ws_hud_clamp_ext_percentage(aspects[a], 4.0f / 3.0f, 16.0f / 9.0f);
             test_aspect = aero_ws_hud_effective_rect_aspect(aspects[a], 4.0f / 3.0f, ext);
             gpr cur = start;
-            MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-            MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR) = 5;
-            MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 3;
+            MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
+            MEM_W(0, SCENE_CURRENT) = 5;
+            MEM_W(0, SCENE_PHASE) = 3;
             aero_ws_hud_scan_begin(ram);
             for (unsigned i = 0; i < 4; ++i) {
                 rect(&cur, layout[i][0], layout[i][1], layout[i][2]);
             }
-            MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+            MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
             aero_ws_hud_frame_end(ram);
-            gpr end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
+            gpr end = MEM_W(0, DISPLAY_LIST_HOLDER);
             int wide = test_aspect > 4.0f / 3.0f;
             assert(end == cur + (wide ? 80 : 0));
             unsigned origin = G_EX_ORIGIN_NONE;
@@ -97,16 +97,16 @@ static void check_replay_banner(void) {
     enum { LETTERS = 6, LETTER_WIDTH = 14, BANNER_X = 32, BANNER_Y = 32, LAST_PHASE = 7 };
     uint8_t* rdram = ram;
     const gpr start = (gpr)(int32_t)0x80200000u;
-    const gpr holder = (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER;
+    const gpr holder = DISPLAY_LIST_HOLDER;
     const float aspects[] = {4.0f / 3.0f, 16.0f / 10.0f, 16.0f / 9.0f, 21.0f / 9.0f, 32.0f / 9.0f};
-    MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR) = 5;
+    MEM_W(0, SCENE_CURRENT) = 5;
     for (unsigned a = 0; a < sizeof(aspects) / sizeof(aspects[0]); ++a) {
         test_aspect = aspects[a];
         const int wide = a != 0;
         for (int phase = 1; phase <= LAST_PHASE; ++phase) {
             for (int countdown = 0; countdown <= 3; ++countdown) {
-                MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = phase;
-                MEM_W(0, (gpr)(int32_t)AERO_RACE_CDOWN_STEP) = countdown;
+                MEM_W(0, SCENE_PHASE) = phase;
+                MEM_W(0, RACE_COUNTDOWN_STEP) = countdown;
                 MEM_W(0, holder) = (int32_t)start;
                 aero_ws_hud_scan_begin(ram);
                 const int pinned = aero_ws_pin_left_begin(ram, holder);
@@ -136,7 +136,7 @@ static void check_replay_banner(void) {
             }
         }
     }
-    MEM_W(0, (gpr)(int32_t)AERO_RACE_CDOWN_STEP) = 0;
+    MEM_W(0, RACE_COUNTDOWN_STEP) = 0;
     test_aspect = 16.0f / 9.0f;
 }
 
@@ -146,18 +146,18 @@ int main(void) {
     uint8_t* rdram = ram;
     const gpr start = (gpr)(int32_t)0x80200000u;
     gpr cur = start;
-    MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = (int32_t)start;
+    MEM_W(0, DISPLAY_LIST_HOLDER) = (int32_t)start;
     aero_ws_hud_scan_begin(ram);
     aero_ws_message_begin(ram, cur);
     for (int i = 0; i < 9; i++) rect(&cur, 116 + 14 * i, 131, 14);
     aero_ws_message_end(ram, cur);
-    MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+    MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
     aero_ws_retag_rects(ram, start, cur);
-    gpr end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
+    gpr end = MEM_W(0, DISPLAY_LIST_HOLDER);
     assert(end == cur);
 
     cur = start;
-    MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+    MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
     aero_ws_hud_scan_begin(ram);
     rect(&cur, 247, 172, 53);
     int messages = 0;
@@ -183,28 +183,28 @@ int main(void) {
     messages += 2;
     aero_ws_message_end(ram, cur);
     rect(&cur, 20, 194, 44);
-    MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-    MEM_W(0, (gpr)(int32_t)AERO_SCENE_CUR) = 5;
-    MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 3;
+    MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
+    MEM_W(0, SCENE_CURRENT) = 5;
+    MEM_W(0, SCENE_PHASE) = 3;
     aero_ws_hud_frame_end(ram);
-    end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
+    end = MEM_W(0, DISPLAY_LIST_HOLDER);
     assert(end == cur + 2 * 80);
     check_origins(start, end, messages);
 
     cur = start;
-    MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+    MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
     aero_ws_hud_scan_begin(ram);
     aero_ws_message_end(ram, cur);
     rect(&cur, 200, 112, 14);
-    MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+    MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
     aero_ws_hud_frame_end(ram);
-    assert((gpr)MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) == cur + 80);
+    assert((gpr)MEM_W(0, DISPLAY_LIST_HOLDER) == cur + 80);
     assert(s_message_count == 0);
 
     for (int page = 0; page < 2; page++) {
         cur = start;
-        MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
-        MEM_W(0, (gpr)(int32_t)AERO_SCENE_PHASE) = 7;
+        MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
+        MEM_W(0, SCENE_PHASE) = 7;
         aero_ws_hud_scan_begin(ram);
         rect(&cur, 247, 172, 53);
         aero_ws_message_begin(ram, cur);
@@ -219,42 +219,42 @@ int main(void) {
         }
         aero_ws_message_end(ram, cur);
         rect(&cur, 20, 194, 44);
-        MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+        MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
         aero_ws_hud_frame_end(ram);
-        end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
+        end = MEM_W(0, DISPLAY_LIST_HOLDER);
         check_origins(start, end, messages);
         assert(end == cur + 2 * 80);
     }
 
     for (int overflow = 0; overflow < 2; overflow++) {
         cur = start;
-        MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+        MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
         aero_ws_hud_scan_begin(ram);
         for (int i = 0; i < (overflow ? AERO_WS_MAX_MESSAGES + 1 : 1); i++) {
             aero_ws_message_begin(ram, cur);
             rect(&cur, 200, 112, 14);
             if (overflow) aero_ws_message_end(ram, cur);
         }
-        MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+        MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
         aero_ws_hud_frame_end(ram);
-        assert((gpr)MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) == cur);
+        assert((gpr)MEM_W(0, DISPLAY_LIST_HOLDER) == cur);
     }
     const gpr matrix = (gpr)(int32_t)0x80210000u;
     for (int wide = 0; wide < 2; ++wide) {
         test_aspect = wide ? 16.0f / 9.0f : 4.0f / 3.0f;
         cur = start;
-        MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+        MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
         MEM_H(24, matrix) = 0;
         MEM_HU(56, matrix) = 0;
         aero_ws_hud_scan_begin(ram);
         emit_at(ram, &cur, 0x01000040u, (uint32_t)matrix);
-        emit_at(ram, &cur, 0x06000000u, AERO_NEEDLE_MESH_ADDR);
+        emit_at(ram, &cur, 0x06000000u, (uint32_t)NEEDLE_LIST);
         rect(&cur, 247, 172, 53);
-        MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER) = cur;
+        MEM_W(0, DISPLAY_LIST_HOLDER) = cur;
         uint8_t before[40];
         memcpy(before, ram + ((uint32_t)start & 0x1FFFFFFFu), sizeof(before));
         aero_ws_hud_frame_end(ram);
-        end = MEM_W(0, (gpr)(int32_t)AERO_HUD_CURSOR_HOLDER);
+        end = MEM_W(0, DISPLAY_LIST_HOLDER);
         if (wide) {
             assert(end == cur + 80);
             assert(MEM_H(24, matrix) != 0 || MEM_HU(56, matrix) != 0);

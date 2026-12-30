@@ -123,7 +123,7 @@ the Japan Rev A ROM holds the same six recordings. The cost is that a tape from
 another source with the bit set starts a boost instead of an air brake.
 
 `aero_turbo_boost_start` holds every condition for a boost, so recording and
-playback accept the same frames: the car must be in the race or respawn control
+playback accept the same frames: the car must be in the race or finished control
 mode, have no boost running, be below 80 heat, and have a valid settings
 pointer. Otherwise the marker is ignored. The bit is saved with a ghost on the Controller Pak. Playback
 does not depend on the current Easy Turbo setting. The `control_tape` test
@@ -183,7 +183,7 @@ State that later code reads once a frame is held for the rest of the frame:
 | `aero_control_countdown` (0x8005CD40 / 0x8005D36C) | slot x 30 / 8 | Frames before each craft lifts |
 | `aero_control_countdown` | 1.0 | Pitch gained per frame during launch |
 | `aero_control_race` (0x8005CED4 / 0x8005D520) | 60, 10 | Limits of the brake and drift frame counters |
-| `aero_control_idle` (0x8005D14C / 0x8005D7BC) | 16 | Grounded frames before the craft settles |
+| `aero_control_wrecked` (0x8005D14C / 0x8005D7BC) | 16 | Grounded frames before the craft settles |
 
 `aero_cpu_wait_for_start` (0x80015594 / 0x80015EE0) uses the same slot x 30 / 8
 delay, and CPU boosts default to 10 frames.
@@ -241,7 +241,7 @@ number of frames divided by 30.
 | `aero_fade_course_primaries` (0x8000A9FC / 0x8000B044) | 101, in stages of 17 |
 | `aero_sweep_course_left` (0x8000A728 / 0x8000AD54) and the other sweeps | Flash of 33 |
 | `aero_fly_course_shadow` (0x8000BCB0 / 0x8000C36C) | 128, with a keyframe every 16 |
-| `aero_scroll_square_overlay` (0x80009F88 / 0x8000A5AC), `aero_scroll_wide_overlay` (0x8000BEDC / 0x8000C5C8) | 128 |
+| `aero_scroll_course_water` (0x80009F88 / 0x8000A5AC), `aero_scroll_course_lava` (0x8000BEDC / 0x8000C5C8) | 128 |
 | `aero_scroll_lap_board` (0x8000C5B4 / 0x8000CCCC) | 64 |
 | `aero_rock_course_yaw` (0x8000A65C / 0x8000AC7C) | 1800 |
 | `aero_rock_course_pitch` (0x8000A808 / 0x8000AE44) and its opposite | 120 |

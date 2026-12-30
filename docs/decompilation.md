@@ -183,7 +183,9 @@ assets, regional overlays, or native runtime integration are complete.
    native name, then regenerate both regions. Prove both regions before adding
    the row. Use `ABSENT` for the region that has no such function. Port
    behavior enters through a function declared in
-   `src/aero_port_seams.h`, never through an instruction hook.
+   `src/aero_port_seams.h`, never through an instruction hook. Write it with the
+   shared names described under [Names, addresses, and
+   offsets](#names-addresses-and-offsets).
 5. Add the function to an independent ROM oracle. Most functions belong in
    `tests/test_rom_equivalence.c`, which compares persistent memory, ordered
    calls, and arguments against the original body for both regions. The
@@ -201,6 +203,65 @@ python -B -m unittest tests.test_decompilation_progress -v
 
 The generated report is checked in so a reader can inspect the current map
 without Python, a ROM, or a build tree. It contains no ROM bytes.
+
+## Names, addresses, and offsets
+
+Game code in `src/` says what it touches, not where it is. To change a system,
+start from these headers. A name found there works in both regions.
+
+| To find or add | Look in |
+| --- | --- |
+| A game function to call or compare with: `AERO_ENTRY(name)` | `src/aero_guest_functions.h`, generated from `scripts/gen_syms_toml.py` |
+| A game variable or table | `src/aero_guest_globals.h` |
+| A picture, palette, font, or model | `src/aero_guest_assets.h` |
+| Scenes, race phases and modes, race setup and race state fields | `src/aero_race_layout.h` |
+| Car, waypoint, course table, and craft settings fields | `src/aero_car_layout.h` |
+| Render node, layer, light, fog, and render state fields | `src/aero_render_layout.h` |
+| Display-list commands | `src/aero_display_list.h`, `src/aero_menu_sprite.h` |
+| Championship, course record, and save data fields | `src/aero_championship_layout.h`, `src/aero_course_record_layout.h`, `src/aero_save_layout.h` |
+| Controller Pak notes and ghosts | `src/aero_pak_layout.h`, `src/aero_ghost_layout.h` |
+| Title and attract sequence, and sprites | `src/aero_sequence_layout.h`, `src/aero_sprite_layout.h` |
+| Songs, sound effects, and sound library records | `src/aero_sound_numbers.h`, `src/aero_libaudio.h` |
+| N64 system library records | `src/sdk/sdk_kernel.h` |
+
+A field used by one file only is an enumerator in that file. The game's address
+is written once, in the first three headers. Everything else uses the name:
+
+~~~c
+MEM_B(SETUP_COURSE, RACE_SETUP) = course;
+aero_guest_call(rdram, ctx, AERO_ENTRY(aero_order_race_results), table, 0, 0, 0);
+~~~
+
+`scripts/check_readability.py` runs in CI and rejects:
+
+- a function named after its address;
+- a guest address outside the three address headers;
+- a guest memory access whose offset is a number, zero included (use
+  `GLOBAL_W(name)` for a variable and `POINTEE_W(pointer)` for a pointer);
+- a name that only restates an offset, such as `SETUP_FIELD_0A`; and
+- two names for one address in the same region. `NAME_PAIR` and `NAME_ADDRESS`
+  are other forms of `NAME`, for tables that hold both regions' addresses.
+
+Never guess a name to satisfy the check. A wrong name is worse than a number,
+because the next reader will trust it. Base a name on every reader and writer
+(`tools/rom/find_refs.py`), on the decoded picture or text, or on a documented
+library structure. If the evidence does not settle the meaning, keep a name such
+as `SETUP_FIELD_0A` and add an entry to
+`scripts/readability_exceptions.toml` that says what is known and what is
+missing. When you learn the meaning, rename it and delete the entry. The check
+also fails for an entry that no longer matches anything.
+
+After adding, renaming, or removing a native function, regenerate the function
+header:
+
+~~~text
+python -B scripts/gen_guest_functions.py
+python -B scripts/check_readability.py
+~~~
+
+Recovered code keeps the original game's bugs. Record a new one in
+[issue 195](https://github.com/alondero/aerogauge-recomp/issues/195) instead of
+correcting it as part of another change.
 
 ## Current AeroGauge application
 
@@ -408,8 +469,8 @@ The units below are verified by `rom_differential_us_*` and
   functions; sprite and node texture loading, material render modes and the car
   model display list.
 - **hud-panels** ([aero_hud_panels.c](../src/aero_hud_panels.c)): 10 functions;
-  race hud panels: clock, course markers, sprites, speed, rank, view selector
-  and energy gauge.
+  race hud panels: clock, minimap, sprites, damage gauge, rank, view selector
+  and temperature gauge.
 - **hud-text** ([aero_hud_text.c](../src/aero_hud_text.c)): 12 functions; text
   cursor state and drawing, pause menu, round results and championship points
   pages.

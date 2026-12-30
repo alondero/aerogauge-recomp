@@ -8,6 +8,29 @@
 #define AERO_PI 3.141592653589793
 #define AERO_RADIANS_PER_DEGREE 0.017453292f
 
+enum {
+    VECTOR_X = 0x00,
+    VECTOR_Y = 0x04,
+    VECTOR_Z = 0x08,
+    VECTOR_SIZE = 0x0C,
+
+    COLOR_RED = 0,
+    COLOR_GREEN = 1,
+    COLOR_BLUE = 2,
+    COLOR_ALPHA = 3,
+    COLOR_SIZE = 4,
+
+    PLANE_DISTANCE = 0x0C,
+    PLANE_SIZE = 0x10,
+
+    MATRIX_ROW_SIZE = 0x10,
+    MATRIX_TRANSLATION = 0x30,
+    MATRIX_SIZE = 0x40,
+    FIXED_MATRIX_FRACTIONS = 0x20,
+};
+
+#define MATRIX_ELEMENT(row, column) ((row) * MATRIX_ROW_SIZE + (column) * 4)
+
 typedef struct { float x, y, z; } AeroVector;
 typedef struct { float m[4][4]; } AeroMatrix;
 
@@ -15,9 +38,6 @@ typedef enum {
     AERO_ROTATE_0, AERO_ROTATE_1, AERO_ROTATE_2, AERO_ROTATE_3, AERO_ROTATE_4, AERO_ROTATE_5,
     AERO_ROTATE_ORDERS,
 } AeroRotationOrder;
-
-#define AERO_NORMALIZE     AERO_ADDR(0x8006D240u, 0x8006DEE0u)
-#define AERO_PERSPECTIVE_F AERO_ADDR(0x8006BA60u, 0x8006C820u)
 
 static inline float aero_word_to_float(gpr word) {
     const uint32_t bits = (uint32_t)word;
@@ -59,29 +79,35 @@ static inline void aero_guest_store_f64(uint8_t* rdram, gpr base, int32_t offset
     uint64_t bits;
     memcpy(&bits, &value, sizeof(bits));
     MEM_W(offset, base) = (int32_t)(bits >> 32);
-    MEM_W(offset + 4, base) = (int32_t)bits;
+    MEM_W(offset + U64_LOW, base) = (int32_t)bits;
 }
 
 static inline AeroVector aero_guest_load_vector(uint8_t* rdram, gpr base, int32_t offset) {
-    return (AeroVector){aero_guest_load_f32(rdram, base, offset), aero_guest_load_f32(rdram, base, offset + 4),
-                        aero_guest_load_f32(rdram, base, offset + 8)};
+    return (AeroVector){aero_guest_load_f32(rdram, base, offset), aero_guest_load_f32(rdram, base, offset + VECTOR_Y),
+                        aero_guest_load_f32(rdram, base, offset + VECTOR_Z)};
 }
 
 static inline void aero_guest_store_vector(uint8_t* rdram, gpr base, int32_t offset, AeroVector value) {
     aero_guest_store_f32(rdram, base, offset, value.x);
-    aero_guest_store_f32(rdram, base, offset + 4, value.y);
-    aero_guest_store_f32(rdram, base, offset + 8, value.z);
+    aero_guest_store_f32(rdram, base, offset + VECTOR_Y, value.y);
+    aero_guest_store_f32(rdram, base, offset + VECTOR_Z, value.z);
 }
+
+#define aero_load_vector(rdram, pointer) aero_guest_load_vector(rdram, pointer, VECTOR_X)
+#define aero_store_vector(rdram, pointer, ...) aero_guest_store_vector(rdram, pointer, VECTOR_X, __VA_ARGS__)
 
 static inline AeroMatrix aero_guest_load_matrix(uint8_t* rdram, gpr base) {
     AeroMatrix value;
-    for (int i = 0; i < 16; ++i) value.m[i / 4][i % 4] = aero_guest_load_f32(rdram, base, i * 4);
+    for (int i = 0; i < 16; ++i) value.m[i / 4][i % 4] = ELEMENT_F32(base, i);
     return value;
 }
 
 static inline void aero_guest_store_matrix(uint8_t* rdram, gpr base, const AeroMatrix* value) {
-    for (int i = 0; i < 16; ++i) aero_guest_store_f32(rdram, base, i * 4, value->m[i / 4][i % 4]);
+    for (int i = 0; i < 16; ++i) STORE_ELEMENT_F32(base, i, value->m[i / 4][i % 4]);
 }
+
+#define GLOBAL_F64(name)              aero_guest_load_f64(rdram, name, 0)
+#define STORE_GLOBAL_F64(name, value) aero_guest_store_f64(rdram, name, 0, value)
 
 float aero_sine(float radians);
 float aero_cosine(float radians);

@@ -1,22 +1,7 @@
 #include "aero_car_state.h"
 
-#define COURSE_LIGHTS AERO_GUEST(0x8008FA30u, 0x8008D990u)
-#define COURSE_LIGHT  AERO_GUEST(0x8019EE60u, 0x8019BE60u)
-
-#define APPROACH_UNSIGNED_BYTE AERO_ADDR(0x800256C0u, 0x800262FCu)
-#define APPROACH_SIGNED_BYTE   AERO_ADDR(0x80025778u, 0x800263B4u)
-#define TABLE_COSINE           AERO_ADDR(0x8006AC50u, 0x8006B6E0u)
-
 enum {
-    LIGHT_AMBIENT = 0,
-    LIGHT_COLOR = 3,
-    LIGHT_DIRECTION = 6,
-    LIGHT_SECOND_COLOR = 9,
-    LIGHT_SECOND_DIRECTION = 12,
     COURSE_LIGHT_SIZE = 9,
-
-    LIGHT_SPINS = 0x01,
-    LIGHT_OVER_WATER = 0x10,
 
     SLOW_STEPS = 3,
     FAST_STEPS = 1,
@@ -38,27 +23,27 @@ static int is_section_in(uint16_t section, const SectionRange* ranges, size_t co
 }
 
 static float height(uint8_t* rdram, gpr car) {
-    return aero_guest_load_f32(rdram, car, CAR_POSITION + 4);
+    return aero_guest_load_f32(rdram, car, CAR_POSITION + VECTOR_Y);
 }
 
-static void clear_light_flag(uint8_t* rdram, gpr car, uint8_t flag) {
-    MEM_B(CAR_FLAGS_1, car) = (int8_t)(MEM_BU(CAR_FLAGS_1, car) & ~flag);
+static void clear_flag(uint8_t* rdram, gpr car, uint32_t flag) {
+    MEM_B(CAR_FLAGS_1, car) = (int8_t)(MEM_BU(CAR_FLAGS_1, car) & ~CAR_FLAGS_1_BYTE(flag));
 }
 
-static void set_light_flag(uint8_t* rdram, gpr car, uint8_t flag) {
-    MEM_B(CAR_FLAGS_1, car) = (int8_t)(MEM_BU(CAR_FLAGS_1, car) | flag);
+static void set_flag(uint8_t* rdram, gpr car, uint32_t flag) {
+    MEM_B(CAR_FLAGS_1, car) = (int8_t)(MEM_BU(CAR_FLAGS_1, car) | CAR_FLAGS_1_BYTE(flag));
 }
 
 static void put_over_water(uint8_t* rdram, gpr car, float surface) {
-    set_light_flag(rdram, car, LIGHT_OVER_WATER);
+    set_flag(rdram, car, CAR_FLAG_OVER_WATER);
     aero_guest_store_f32(rdram, car, CAR_WATER_HEIGHT, surface);
 }
 
 static void approach_color(uint8_t* rdram, recomp_context* ctx, gpr car, int32_t part, LightColor color) {
     const uint8_t channels[] = {color.red, color.green, color.blue};
     for (int32_t i = 0; i < 3; ++i) {
-        aero_guest_call(rdram, ctx, APPROACH_UNSIGNED_BYTE, ADD32(car, CAR_LIGHTS + part + i), channels[i],
-                        SLOW_STEPS, ctx->r7);
+        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_approach_unsigned_byte), ADD32(car, CAR_LIGHTS + part + i),
+                        channels[i], SLOW_STEPS, ctx->r7);
     }
 }
 
@@ -66,35 +51,35 @@ static void approach_direction(uint8_t* rdram, recomp_context* ctx, gpr car, int
                                int32_t steps) {
     const int8_t axes[] = {direction.x, direction.y, direction.z};
     for (int32_t i = 0; i < 3; ++i) {
-        aero_guest_call(rdram, ctx, APPROACH_SIGNED_BYTE, ADD32(car, CAR_LIGHTS + part + i), (gpr)(int64_t)axes[i],
-                        steps, ctx->r7);
+        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_approach_signed_byte), ADD32(car, CAR_LIGHTS + part + i),
+                        (gpr)(int64_t)axes[i], steps, ctx->r7);
     }
 }
 
 static void approach_course_direction(uint8_t* rdram, recomp_context* ctx, gpr car) {
     for (int32_t i = 0; i < 3; ++i) {
-        aero_guest_call(rdram, ctx, APPROACH_SIGNED_BYTE, ADD32(car, CAR_LIGHTS + LIGHT_DIRECTION + i),
-                        MEM_B(LIGHT_DIRECTION + i, MEM_W(0, COURSE_LIGHT)), SLOW_STEPS, ctx->r7);
+        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_approach_signed_byte), ADD32(car, CAR_LIGHTS + LIGHT_DIRECTION + i),
+                        MEM_B(LIGHT_DIRECTION + i, GLOBAL_W(COURSE_LIGHT)), SLOW_STEPS, ctx->r7);
     }
 }
 
 static void approach_course_color(uint8_t* rdram, recomp_context* ctx, gpr car, int32_t part, float brightness) {
     for (int32_t i = 0; i < 3; ++i) {
-        const uint8_t channel = MEM_BU(part + i, MEM_W(0, COURSE_LIGHT));
-        aero_guest_call(rdram, ctx, APPROACH_UNSIGNED_BYTE, ADD32(car, CAR_LIGHTS + part + i),
+        const uint8_t channel = MEM_BU(part + i, GLOBAL_W(COURSE_LIGHT));
+        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_approach_unsigned_byte), ADD32(car, CAR_LIGHTS + part + i),
                         (uint8_t)aero_float_to_u32((float)channel * brightness), SLOW_STEPS, ctx->r7);
     }
 }
 
 static float cycle_angle(uint8_t* rdram, uint32_t frames) {
-    const uint32_t phase = (uint32_t)MEM_W(0, RACE_CLOCK_WORD) % frames;
+    const uint32_t phase = (uint32_t)MEM_W(RACE_CLOCK, RACE_STATE) % frames;
     return (float)((double)phase * 360.0 / 60.0 * (AERO_PI / 180.0));
 }
 
 static void light_with_spin(uint8_t* rdram, recomp_context* ctx, gpr car, LightColor color) {
     enum { SPIN_FRAMES = 30 };
     const LightColor ambient = {50, 200, 50};
-    set_light_flag(rdram, car, LIGHT_SPINS);
+    set_flag(rdram, car, CAR_FLAG_REPAIRING);
     const float angle = cycle_angle(rdram, SPIN_FRAMES);
     const LightDirection direction = {(int8_t)(int32_t)(aero_cosine(angle) * 127.0f),
                                       (int8_t)(int32_t)(aero_sine(angle) * 127.0f), 0};
@@ -141,9 +126,9 @@ static void light_yellow(uint8_t* rdram, recomp_context* ctx, gpr car) {
 }
 
 static float swing_angle(uint8_t* rdram, recomp_context* ctx, uint32_t frames) {
-    const float turn = (float)((double)(float)((uint32_t)MEM_W(0, RACE_CLOCK_WORD) % frames) / (double)frames);
+    const float turn = (float)((double)(float)((uint32_t)MEM_W(RACE_CLOCK, RACE_STATE) % frames) / (double)frames);
     const uint16_t table_angle = (uint16_t)aero_float_to_u32(turn * 65535.0f);
-    const gpr cosine = aero_guest_result(rdram, ctx, TABLE_COSINE, table_angle, ctx->r5, ctx->r6, ctx->r7);
+    const gpr cosine = aero_guest_result(rdram, ctx, AERO_ENTRY(aero_coss), table_angle, ctx->r5, ctx->r6, ctx->r7);
     const float swing = (float)(((double)(float)(int32_t)cosine / 32767.0 + 1.0) * 0.5);
     const float degrees = 30.0f * swing + 150.0f * (1.0f - swing);
     return (float)((double)degrees * (AERO_PI / 180.0));
@@ -196,8 +181,8 @@ static int is_course_0_shaded(uint8_t* rdram, gpr car, uint16_t section) {
 static void light_course_0(uint8_t* rdram, recomp_context* ctx, gpr car) {
     static const SectionRange k_spinning = {0x90, 0x96};
     static const SectionRange k_glowing = {0x6D, 0x71};
-    const uint16_t section = MEM_HU(CAR_WAYPOINT_INDEX, car);
-    clear_light_flag(rdram, car, LIGHT_OVER_WATER);
+    const uint16_t section = MEM_HU(CAR_WAYPOINT, car);
+    clear_flag(rdram, car, CAR_FLAG_OVER_WATER);
     if (is_section_in(section, &k_spinning, 1)) light_with_spin(rdram, ctx, car, k_white);
     else if (is_course_0_shaded(rdram, car, section)) light_from_course(rdram, ctx, car, 0.5f);
     else if (light_course_0_water(rdram, car, section)) return;
@@ -209,15 +194,15 @@ static void light_course_1(uint8_t* rdram, recomp_context* ctx, gpr car) {
     static const SectionRange k_spinning = {0x89, 0x92};
     static const SectionRange k_swinging = {0x55, 0x5B};
     static const SectionRange k_water[] = {{0x00, 0x06}, {0x0C, 0x27}, {0x6B, 0x7F}, {0x93, 0x93}};
-    const uint16_t section = MEM_HU(CAR_WAYPOINT_INDEX, car);
-    clear_light_flag(rdram, car, LIGHT_OVER_WATER);
+    const uint16_t section = MEM_HU(CAR_WAYPOINT, car);
+    clear_flag(rdram, car, CAR_FLAG_OVER_WATER);
     if (is_section_in(section, &k_spinning, 1)) light_with_spin(rdram, ctx, car, k_white);
     else if (is_section_in(section, &k_swinging, 1)) light_with_swinging_pair(rdram, ctx, car);
     else light_from_course(rdram, ctx, car, 1.0f);
 
     if (!is_section_in(section, k_water, RANGE_COUNT(k_water))) return;
     const int is_low = (double)height(rdram, car) <= 4.1;
-    const int is_level = 0.99 < (double)aero_guest_load_f32(rdram, car, CAR_SUPPORT_NORMAL_Y);
+    const int is_level = 0.99 < (double)aero_guest_load_f32(rdram, car, CAR_SUPPORT_PLANE + VECTOR_Y);
     if (is_low && is_level) put_over_water(rdram, car, -0.5f);
 }
 
@@ -225,7 +210,7 @@ static void light_courses_2_and_4(uint8_t* rdram, recomp_context* ctx, gpr car) 
     static const SectionRange k_spinning = {0x104, 0x106};
     static const SectionRange k_red[] = {{0x5F, 0x70}, {0x97, 0x99}, {0xA1, 0xAA}, {0x102, 0x103}, {0x107, 0x108}};
     static const SectionRange k_yellow = {0x25, 0x27};
-    const uint16_t section = MEM_HU(CAR_WAYPOINT_INDEX, car);
+    const uint16_t section = MEM_HU(CAR_WAYPOINT, car);
     if (is_section_in(section, &k_spinning, 1)) light_with_spin(rdram, ctx, car, (LightColor){255, 0, 0});
     else if (is_section_in(section, k_red, RANGE_COUNT(k_red))) light_red(rdram, ctx, car);
     else if (is_section_in(section, &k_yellow, 1)) light_yellow(rdram, ctx, car);
@@ -235,7 +220,7 @@ static void light_courses_2_and_4(uint8_t* rdram, recomp_context* ctx, gpr car) 
 static void light_course_3(uint8_t* rdram, recomp_context* ctx, gpr car) {
     static const SectionRange k_spinning[] = {{0x6F, 0x70}, {0xF8, 0xFC}};
     static const SectionRange k_shaded = {0xF3, 0xF4};
-    const uint16_t section = MEM_HU(CAR_WAYPOINT_INDEX, car);
+    const uint16_t section = MEM_HU(CAR_WAYPOINT, car);
     if (is_section_in(section, k_spinning, RANGE_COUNT(k_spinning))) light_with_spin(rdram, ctx, car, k_white);
     else if (is_section_in(section, &k_shaded, 1)) light_from_course(rdram, ctx, car, 0.5f);
     else light_from_course(rdram, ctx, car, 1.0f);
@@ -253,19 +238,19 @@ static void run_lights(uint8_t* rdram, recomp_context* ctx, LightFunction* light
 static void light_on_track(uint8_t* rdram, recomp_context* ctx, gpr car) {
     static LightFunction* const k_courses[] = {light_course_0, light_course_1, light_courses_2_and_4, light_course_3,
                                                light_courses_2_and_4};
-    clear_light_flag(rdram, car, LIGHT_SPINS);
-    const uint8_t track = MEM_BU(0, RACE_TRACK_BYTE);
+    clear_flag(rdram, car, CAR_FLAG_REPAIRING);
+    const uint8_t track = MEM_BU(SETUP_COURSE, RACE_SETUP);
     if (track < RANGE_COUNT(k_courses)) k_courses[track](rdram, ctx, car);
 }
 
 void aero_select_course_light(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(0, COURSE_LIGHT) = (int32_t)ADD32(COURSE_LIGHTS, (uint32_t)ctx->r4 * COURSE_LIGHT_SIZE);
+    GLOBAL_W(COURSE_LIGHT) = (int32_t)ADD32(CAR_LIGHTING_COURSE_LIGHTS, (uint32_t)ctx->r4 * COURSE_LIGHT_SIZE);
 }
 
 void aero_reset_car_lights(uint8_t* rdram, recomp_context* ctx) {
     enum { SECOND_LIGHT_SIZE = 6 };
     const gpr lights = ADD32(ctx->r4, CAR_LIGHTS);
-    for (int32_t i = 0; i < COURSE_LIGHT_SIZE; ++i) MEM_B(i, lights) = MEM_B(i, MEM_W(0, COURSE_LIGHT));
+    for (int32_t i = 0; i < COURSE_LIGHT_SIZE; ++i) MEM_B(i, lights) = MEM_B(i, GLOBAL_W(COURSE_LIGHT));
     for (int32_t i = 0; i < SECOND_LIGHT_SIZE; ++i) MEM_B(LIGHT_SECOND_COLOR + i, lights) = 0;
 }
 

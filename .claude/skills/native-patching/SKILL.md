@@ -37,7 +37,8 @@ either region, and a test fails if one is added.** Recover the complete owning
 function instead:
 
 1. Write the behaviour-preserving function in `src/` with the N64Recomp memory
-   helpers (`src/aero_guest.h` has the regional address and call helpers).
+   helpers (`src/aero_guest.h` has the call helpers; `docs/decompilation.md`,
+   "Names, addresses, and offsets", says which header holds each name).
 2. Call port behaviour from it through a function declared in
    `src/aero_port_seams.h`.
 3. Add `(us_entry, jp_entry, "native_name")` to `NATIVE_REPLACEMENTS` in

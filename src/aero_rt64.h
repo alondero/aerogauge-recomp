@@ -1,7 +1,6 @@
 #ifndef AERO_RT64_H
 #define AERO_RT64_H
 
-
 #include <memory>
 
 #include "ultramodern/renderer_context.hpp"

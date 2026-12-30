@@ -1,9 +1,6 @@
 #include "aero_car_state.h"
 #include "aero_race.h"
 
-#define MOVE_CAR           AERO_ADDR(0x8005C1A0u, 0x8005C6DCu)
-#define ADD_COURSE_FORCES  AERO_ADDR(0x8005BDA0u, 0x8005C2B8u)
-
 #define CAR_WEIGHT       34.323274999999995
 #define QUARTER_TURN     1.5707963267948966
 #define THRUST_RISE      0.044444446f
@@ -11,18 +8,9 @@
 #define THRUST_FALL      0.17777778f
 #define DRAG_RATE        0.2
 #define DRIFT_SIDE_DRAG  0.0204f
-#define BANKED_SIDE_DRAG 0.0408f
+#define TUBE_SIDE_DRAG   0.0408f
 
 enum {
-    CAR_FLAG_REPAIRING = 0x00100000,
-    CAR_FLAG_NEAR_WALL = 0x00400000,
-    CAR_FLAG_INCLINED = 0x00004000,
-    FRONT_CONTACT_SHIFT = 26,
-    SIDE_CONTACT_SHIFT = 23,
-    CONTACT_MASK = 7,
-    CONTACT_NOTHING = 0,
-    CONTACT_GLANCING = 5,
-
     WRECK_DRAG_STEPS = 30,
     BRAKE_RISE_FRAMES = 20,
     BRAKE_HOLD_FRAMES = 30,
@@ -34,13 +22,9 @@ static uint32_t car_flags(uint8_t* rdram, gpr car) {
     return (uint32_t)MEM_W(CAR_FLAGS, car);
 }
 
-static int is_banked(uint8_t* rdram, gpr car) {
-    return MEM_H(CAR_FLAGS_2, car) < 0;
-}
-
-static int has_front_contact(uint8_t* rdram, gpr car) {
-    const uint32_t contact = car_flags(rdram, car) >> FRONT_CONTACT_SHIFT & CONTACT_MASK;
-    return contact != CONTACT_NOTHING && contact != CONTACT_GLANCING;
+static int has_wall_contact(uint8_t* rdram, gpr car) {
+    const uint32_t contact = car_flags(rdram, car) >> CAR_WALL_CONTACT_SHIFT & CAR_CONTACT_MASK;
+    return contact != CONTACT_NONE && contact != CONTACT_UNDERSIDE;
 }
 
 static float car_setting(uint8_t* rdram, gpr car, int32_t setting) {
@@ -70,8 +54,8 @@ static void update_side_drag(uint8_t* rdram, recomp_context* ctx, gpr car) {
         approach_wreck_drag(rdram, ctx, car, CAR_SIDE_DRAG);
         return;
     }
-    if (MEM_BU(CAR_DRIFT_FRAMES, car) != 0 || has_front_contact(rdram, car)) drag = DRIFT_SIDE_DRAG;
-    else if (is_banked(rdram, car)) drag = BANKED_SIDE_DRAG;
+    if (MEM_BU(CAR_DRIFT_FRAMES, car) != 0 || has_wall_contact(rdram, car)) drag = DRIFT_SIDE_DRAG;
+    else if (aero_is_car_in_tube(rdram, car)) drag = TUBE_SIDE_DRAG;
     else drag = approach_side_drag(rdram, car);
     aero_guest_store_f32(rdram, car, CAR_SIDE_DRAG, drag);
 }
@@ -137,20 +121,20 @@ static float rank_thrust_scale(uint8_t* rdram, gpr car) {
 
 static float thrust_scale(uint8_t* rdram, gpr car) {
     switch (MEM_BU(SETUP_MODE, RACE_SETUP)) {
-    case MODE_1:
-    case MODE_3:
-    case MODE_DEMO_7:
-    case MODE_DEMO_8: return rank_thrust_scale(rdram, car);
-    case MODE_VERSUS:
-        return MEM_BU(SETUP_FIELD_1A, RACE_SETUP) == 1 && MEM_BU(CAR_RANK, car) >= 2 ? 1.1f : 1.0f;
+    case RACE_MODE_SINGLE_RACE:
+    case RACE_MODE_CHAMPIONSHIP:
+    case RACE_MODE_ATTRACT_DEMO:
+    case RACE_MODE_RECORDED_DEMO: return rank_thrust_scale(rdram, car);
+    case RACE_MODE_VERSUS:
+        return MEM_BU(SETUP_HANDICAP, RACE_SETUP) == 1 && MEM_BU(CAR_RANK, car) >= 2 ? 1.1f : 1.0f;
     default: return 1.0f;
     }
 }
 
 static int keeps_thrust_on_ground(uint8_t* rdram, gpr car) {
-    if (is_banked(rdram, car)) return 1;
-    if ((car_flags(rdram, car) & CAR_FLAG_INCLINED) == 0) return 0;
-    const double up = aero_car_f32(rdram, car, CAR_SUPPORT_PLANE + 4);
+    if (aero_is_car_in_tube(rdram, car)) return 1;
+    if ((car_flags(rdram, car) & CAR_FLAG_BANKED) == 0) return 0;
+    const double up = aero_car_f32(rdram, car, CAR_SUPPORT_PLANE + VECTOR_Y);
     return (up < 0.782608156 && 0.74895572 < up) || (up < 0.948323655 && 0.930417568 < up);
 }
 
@@ -178,7 +162,7 @@ static void cool_down(uint8_t* rdram, gpr car) {
     const float heat = aero_car_f32(rdram, car, CAR_HEAT);
     if (!(0.0f < heat)) return;
     float cooling = car_setting(rdram, car, SETTINGS_HEAT_RATE) * car_setting(rdram, car, SETTINGS_COOLING);
-    if ((car_flags(rdram, car) & CAR_FLAG_REPAIRING) != 0) cooling = cooling * 4.0f;
+    if ((car_flags(rdram, car) & CAR_FLAG_OVER_WATER) != 0) cooling = cooling * 4.0f;
     const float cooled = heat - cooling;
     aero_guest_store_f32(rdram, car, CAR_HEAT, cooled < 0.0f ? 0.0f : cooled);
 }
@@ -253,8 +237,8 @@ static void add_hover(uint8_t* rdram, gpr car, AeroMotion* motion) {
 }
 
 static void add_righting_torque(uint8_t* rdram, gpr car, AeroMotion* motion) {
-    const float strength = is_banked(rdram, car) ? 200.0f : 100.0f;
-    const float turn_rate = aero_car_f32(rdram, car, CAR_TURN_RATE);
+    const float strength = aero_is_car_in_tube(rdram, car) ? 200.0f : 100.0f;
+    const float turn_rate = aero_car_f32(rdram, car, CAR_YAW_CORRECTION);
     AeroVector* torque = &motion->torque;
     torque->x = torque->x + aero_car_f32(rdram, car, CAR_PITCH_ANGLE) * strength;
     torque->z = torque->z + aero_car_f32(rdram, car, CAR_ROLL_ANGLE) * strength;
@@ -308,15 +292,15 @@ static void add_cornering_force(uint8_t* rdram, gpr car, AeroMotion* motion) {
 static void add_wall_push(uint8_t* rdram, gpr car, AeroMotion* motion) {
     if (!aero_sim_is_first_step()) return;
     const uint32_t flags = car_flags(rdram, car);
-    if (has_front_contact(rdram, car)) {
+    if (has_wall_contact(rdram, car)) {
         const float strength = 1029.6982f;
         const int is_wrecked = (flags & CAR_FLAG_WRECKED) != 0;
         push(rdram, car, motion, CAR_WALL_NORMAL,
              aero_sim_impulse(is_wrecked ? (float)((double)strength * 3.0) : strength));
-    } else if ((flags >> SIDE_CONTACT_SHIFT & CONTACT_MASK) != 0) {
+    } else if ((flags >> CAR_OTHER_CAR_CONTACT_SHIFT & CAR_CONTACT_MASK) != 0) {
         push(rdram, car, motion, CAR_OTHER_CAR_NORMAL, aero_sim_impulse(514.8491f));
-    } else if ((flags & CAR_FLAG_NEAR_WALL) != 0) {
-        push(rdram, car, motion, CAR_SECTION_NORMAL, aero_sim_impulse(257.42456f));
+    } else if ((flags & CAR_FLAG_AT_BOUNDARY) != 0) {
+        push(rdram, car, motion, CAR_BOUNDARY_NORMAL, aero_sim_impulse(257.42456f));
     }
 }
 
@@ -340,8 +324,8 @@ static float wall_turn(uint8_t* rdram, gpr car, AeroVector along) {
 
 static void add_wall_turn(uint8_t* rdram, gpr car, AeroMotion* motion) {
     if (!aero_sim_is_first_step()) return;
-    if (!has_front_contact(rdram, car) && (car_flags(rdram, car) & CAR_FLAG_NEAR_WALL) == 0) return;
-    const AeroVector normal = aero_guest_load_vector(rdram, car, CAR_CONTACT_NORMAL);
+    if (!has_wall_contact(rdram, car) && (car_flags(rdram, car) & CAR_FLAG_AT_BOUNDARY) == 0) return;
+    const AeroVector normal = aero_guest_load_vector(rdram, car, CAR_TRACK_NORMAL);
     const AeroVector up = aero_guest_load_vector(rdram, car, CAR_UP_AXIS);
     const double incline = aero_dot(normal, up);
     if (!(incline < 0.5 && -0.5 < incline)) return;
@@ -371,9 +355,9 @@ void aero_apply_car_forces(uint8_t* rdram, recomp_context* ctx) {
     add_cornering_force(rdram, car, &motion);
     add_wall_push(rdram, car, &motion);
     add_wall_turn(rdram, car, &motion);
-    aero_guest_store_vector(rdram, force, 0, motion.force);
-    aero_guest_store_vector(rdram, torque, 0, motion.torque);
-    aero_car_call(rdram, ctx, ADD_COURSE_FORCES, car);
-    aero_guest_call(rdram, ctx, MOVE_CAR, car, force, torque, ctx->r7);
+    aero_store_vector(rdram, force, motion.force);
+    aero_store_vector(rdram, torque, motion.torque);
+    aero_car_call(rdram, ctx, AERO_ENTRY(aero_step_car_attitude), car);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_integrate_car_motion), car, force, torque, ctx->r7);
     ctx->r29 = caller_stack;
 }

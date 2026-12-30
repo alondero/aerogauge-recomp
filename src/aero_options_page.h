@@ -1,0 +1,6 @@
+#ifndef AERO_OPTIONS_PAGE_H
+#define AERO_OPTIONS_PAGE_H
+
+typedef enum { PAGE_OPTIONS = 0, PAGE_CONTROLLER_CONFIG = 1, PAGE_SOUND_CONTROL = 2 } OptionsPage;
+
+#endif

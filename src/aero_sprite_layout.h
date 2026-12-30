@@ -1,0 +1,16 @@
+#ifndef AERO_SPRITE_LAYOUT_H
+#define AERO_SPRITE_LAYOUT_H
+
+enum {
+    SPRITE_SIZE = 0x14,
+    SPRITE_WIDTH = 0x00,
+    SPRITE_HEIGHT = 0x02,
+    SPRITE_TILE_WIDTH = 0x04,
+    SPRITE_TILE_HEIGHT = 0x06,
+    SPRITE_X = 0x08,
+    SPRITE_Y = 0x0A,
+    SPRITE_PIXELS = 0x0C,
+    SPRITE_PALETTE = 0x10,
+};
+
+#endif

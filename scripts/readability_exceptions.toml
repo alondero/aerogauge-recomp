@@ -1,0 +1,123 @@
+[[exception]]
+rule = "raw-address"
+name = "0x80000000u"
+file = "src/aero_pak.cpp"
+reason = "defines RdramStart, the lower bound of the host-side range check on guest pointers"
+
+[[exception]]
+rule = "duplicate"
+name = "BOOT_STACK_TOP and IDLE_THREAD"
+file = "src/aero_guest_globals.h"
+reason = "the boot stack ends where the idle thread record begins, so its top has that record's address"
+
+[[exception]]
+rule = "placeholder"
+name = "TEXT_FIELD_18"
+reason = "aero_set_text_fields stores its first argument here; the word has no reader in the ROM"
+
+[[exception]]
+rule = "placeholder"
+name = "TEXT_FIELD_1C"
+reason = "aero_set_text_fields stores its second argument here; the word has no reader in the ROM"
+
+[[exception]]
+rule = "placeholder"
+name = "SEQUENCE_FIELD_08"
+reason = "US 0x8013F7A8. Written only by aero_reset_sequence (0) and aero_invalidate_sequence (-1); nothing in either ROM reads it."
+
+[[exception]]
+rule = "placeholder"
+name = "SEQUENCE_FIELD_0C"
+reason = "US 0x8013F7AC. Only ever cleared, by aero_reset_sequence and aero_invalidate_sequence; nothing in either ROM reads it."
+
+[[exception]]
+rule = "placeholder"
+name = "SEQUENCE_FIELD_10"
+reason = "US 0x8013F7B0. Cleared when the sequence step changes and set to 1 by aero_set_sequence_flag and aero_invalidate_sequence, which are never called; nothing in either ROM reads it."
+
+[[exception]]
+rule = "placeholder"
+name = "SEQUENCE_FIELD_11"
+reason = "US 0x8013F7B1. Only ever cleared, by aero_reset_sequence and aero_invalidate_sequence; nothing in either ROM reads it."
+
+[[exception]]
+rule = "placeholder"
+name = "SEQUENCE_FIELD_12"
+reason = "US 0x8013F7B2. Only ever cleared, by aero_reset_sequence and aero_invalidate_sequence; nothing in either ROM reads it."
+
+[[exception]]
+rule = "placeholder"
+name = "RENDER_FIELD_00"
+reason = "aero_init_scene sets this render state halfword to 1; no reader was found in the source or among the ROM references to the render state"
+
+[[exception]]
+rule = "raw-address"
+name = "0x80700000"
+file = "src/aero_full_track.cpp"
+reason = "start of the expansion memory the port reserves for its full-course lists; the game never uses it"
+
+[[exception]]
+rule = "raw-address"
+name = "0x80000000u"
+file = "src/aero_full_track.cpp"
+reason = "segment bits compared by the pointer validity check, not the address of any data"
+
+[[exception]]
+rule = "placeholder"
+name = "EFFECT_FIELD_10"
+reason = "aero_init_effect_slots writes 5, the default libaudio priority; no reader found in the ROM"
+
+[[exception]]
+rule = "placeholder"
+name = "SEQUENCE_FIELD_18"
+reason = "aero_init_sequence_slots writes 5, the default libaudio priority; no reader found in the ROM"
+
+[[exception]]
+rule = "placeholder"
+name = "TREMOLO_SQUARE_FIELD_0C"
+file = "src/aero_audio_players.c"
+reason = "aero_create_oscillator writes full volume for a square wave; aero_update_oscillator never reads it"
+
+[[exception]]
+rule = "placeholder"
+name = "CAR_FIELD_54"
+reason = "aero_reset_car_state clears this byte; no other code in the ROM reads or writes it"
+
+[[exception]]
+rule = "placeholder"
+name = "SETUP_FIELD_0A"
+reason = "aero_reset_race_setup writes 8 (US 0x80015F0C); no reader found in the USA ROM"
+
+[[exception]]
+rule = "placeholder"
+name = "CHAMPIONSHIP_FIELD_DC"
+reason = "US 0x8016C414. Only cleared, by aero_clear_championship_rows; no reader found in the ROM"
+
+[[exception]]
+rule = "placeholder"
+name = "CHAMPIONSHIP_FIELD_DD"
+reason = "US 0x8016C415. Only cleared, by aero_clear_championship_rows; no reader found in the ROM"
+
+[[exception]]
+rule = "raw-address"
+name = "0x80001CD0u"
+file = "src/main.cpp"
+reason = "a made-up call that AERO_CRASH_TEST records so the crash report has one to print; it is no real entry point"
+
+[[exception]]
+rule = "raw-address"
+name = "0x800024F8u"
+file = "src/main.cpp"
+reason = "the made-up return address of the call that AERO_CRASH_TEST records"
+
+[[exception]]
+rule = "placeholder"
+name = "FILE_TYPE_UNKNOWN"
+file = "src/aero_log.cpp"
+reason = "a constant of the Windows API"
+
+[[exception]]
+rule = "placeholder"
+name = "EXCEPTION_UNKNOWN"
+file = "src/aero_crash.cpp"
+reason = "text that the crash report prints for an exception code outside its list"

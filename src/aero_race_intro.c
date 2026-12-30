@@ -1,6 +1,11 @@
 #include "recomp.h"
 #include "aero_region.h"
 #include "rt64_extended_gbi.h"
+#include "aero_course_record_layout.h"
+#include "aero_guest_assets.h"
+#include "aero_hud_draw.h"
+#include "aero_race.h"
+#include "aero_render_layout.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -9,12 +14,18 @@ extern uint32_t aero_ws_get_output_aspect_bits(void);
 #define INTRO_BASE_WIDTH_QP (320 * 4)
 #define INTRO_MAX_DX_QP (INT16_MAX - INTRO_BASE_WIDTH_QP)
 #define INTRO_MAX_EXTRA ((float)INTRO_MAX_DX_QP / 4.0f)
-#define GUEST_ADDR(value) ((gpr)(int32_t)(value))
-#define INTRO_ADDR(us, jp) GUEST_ADDR(AERO_ADDR(us, jp))
+#define INTRO_HEIGHT_QP (240 * 4)
+
+#define COMBINE_TEXTURE_BY_ENVIRONMENT_ALPHA 0xFFFCFA7Du
+#define BANNER_PIXELS_IMAGE (GFX_SET_TEXTURE_IMAGE | GFX_TEXELS_PALETTE8 | 7u)
+#define BANNER_LINE_SIZE    0x00000200u
+#define BANNER_WRAP         0x00080040u
+#define BANNER_LOAD_AREA    0x0001E058u
+#define BANNER_AREA         0x0003C058u
 
 extern recomp_func_t aero_draw_character;
 extern recomp_func_t aero_draw_championship_results;
-extern recomp_func_t aero_draw_course_markers;
+extern recomp_func_t aero_draw_minimap;
 extern recomp_func_t aero_draw_no_controller;
 extern recomp_func_t aero_draw_race_clock;
 extern recomp_func_t aero_draw_race_outcome;
@@ -23,11 +34,31 @@ extern recomp_func_t aero_format_text;
 extern recomp_func_t aero_present_players;
 extern recomp_func_t aero_set_text_color;
 extern recomp_func_t aero_set_text_position;
-extern recomp_func_t aero_find_safe_position;
-
-#undef DECLARE_PAIR
+extern recomp_func_t aero_find_needed_place;
 
 enum {
+    CAPTION_START_FRAME = 2,
+    CAPTION_START_X = 230,
+    CAPTION_MIN_X = -500,
+    CAPTION_MAX_SCROLL = 500,
+    CAPTION_Y = 185,
+    LONG_CAPTION_OFFSET = 30,
+    CAPTION_OPAQUE = 255,
+    CAPTION_FADE_STEP = 25,
+    CAPTION_FADE_STEP_JAPAN = 8,
+    CAPTION_FADE_FRAME_JAPAN = 150,
+    CAPTION_FADE_FRAME_CHAMPIONSHIP = 171,
+    CAPTION_FADE_DELAY = 96,
+    CAPTION_HIDE_DELAY = 106,
+    CAPTION_HIDE_FRAME_JAPAN = 181,
+    FADE_OUT_FRAME = 150,
+    FADE_IN_FRAME = 180,
+
+    ALPHA_LOW_BYTE = 3,
+    RECTANGLE_ORIGIN = DISPLAY_COMMAND_SIZE + DISPLAY_COMMAND_ARGUMENT,
+    RECTANGLE_STEP = 2 * DISPLAY_COMMAND_SIZE + DISPLAY_COMMAND_ARGUMENT,
+    RECTANGLE_EXTRA_SIZE = 2 * DISPLAY_COMMAND_SIZE,
+
     INTRO_CALL_HOLDER = 0x18,
     INTRO_GLYPH_LIST = 0x20,
     INTRO_CALL_FRAME = INTRO_GLYPH_LIST + 0x80,
@@ -49,7 +80,7 @@ static gpr call_guest(IntroDraw* draw, recomp_func_t* function,
     ctx->r5 = a1;
     ctx->r6 = a2;
     ctx->r7 = a3;
-    MEM_W(0x10, ctx->r29) = (int32_t)a4;
+    MEM_W(STACK_ARGUMENT(4), ctx->r29) = (int32_t)a4;
     function(rdram, ctx);
     ctx->r29 = sp;
     return ctx->r2;
@@ -58,16 +89,16 @@ static gpr call_guest(IntroDraw* draw, recomp_func_t* function,
 static void draw_guest(IntroDraw* draw, recomp_func_t* function, gpr text, gpr font) {
     uint8_t* rdram = draw->rdram;
     gpr holder = draw->ctx->r29 - INTRO_CALL_FRAME + INTRO_CALL_HOLDER;
-    MEM_W(0, holder) = (int32_t)draw->cursor;
+    POINTEE_W(holder) = (int32_t)draw->cursor;
     call_guest(draw, function, holder, text, font, 0, 0);
-    draw->cursor = MEM_W(0, holder);
+    draw->cursor = POINTEE_W(holder);
 }
 
 static void emit(IntroDraw* draw, uint32_t w0, uint32_t w1) {
     uint8_t* rdram = draw->rdram;
-    MEM_W(0, draw->cursor) = w0;
-    MEM_W(4, draw->cursor) = w1;
-    draw->cursor += 8;
+    POINTEE_W(draw->cursor) = w0;
+    MEM_W(DISPLAY_COMMAND_ARGUMENT, draw->cursor) = w1;
+    draw->cursor += DISPLAY_COMMAND_SIZE;
 }
 
 static uint32_t xy(int x, int y) {
@@ -81,7 +112,7 @@ static void extended_op(IntroDraw* draw, unsigned op, unsigned arg) {
 static float intro_extra(uint8_t* rdram) {
     const char* enabled = getenv("AERO_WS_INTRO");
     if ((enabled && atoi(enabled) == 0) ||
-        MEM_W(0, INTRO_ADDR(0x8013FF80u, 0x8013D000u)) != 5) {
+        GLOBAL_W(SCENE_CURRENT) != SCENE_RACE) {
         return 0;
     }
     uint32_t bits = aero_ws_get_output_aspect_bits();
@@ -103,7 +134,7 @@ static void intro_open(IntroDraw* draw, int dx) {
          (RT64_HOOK_OP_ENABLE << 28) | RT64_EXTENDED_OPCODE);
     extended_op(draw, G_EX_PUSHSCISSOR_V1, 0);
     extended_op(draw, G_EX_SETSCISSOR_V1, (G_EX_ORIGIN_NONE << 2) | (G_EX_ORIGIN_NONE << 14));
-    emit(draw, xy(-dx, 0), xy(INTRO_BASE_WIDTH_QP + dx, 960));
+    emit(draw, xy(-dx, 0), xy(INTRO_BASE_WIDTH_QP + dx, INTRO_HEIGHT_QP));
     extended_op(draw, G_EX_SETRECTASPECT_V1, G_EX_ASPECT_ADJUST);
 }
 
@@ -121,99 +152,100 @@ static void extended_rect(IntroDraw* draw, int x0, int y0, int x1, int y1,
 
 static void draw_strip(IntroDraw* draw, int dx, int x0, int y0, int x1, int y1) {
     if (dx > 0) {
-        extended_rect(draw, -dx, y0, INTRO_BASE_WIDTH_QP + dx, y1, 0, 0, 0x04000400);
+        extended_rect(draw, -dx, y0, INTRO_BASE_WIDTH_QP + dx, y1, 0, 0, STEP_ONE_TEXEL);
     } else {
-        emit(draw, 0xe4000000u | (x1 << 12) | y1, (x0 << 12) | y0);
-        emit(draw, 0xb4000000, 0);
-        emit(draw, 0xb3000000, 0x04000400);
+        emit(draw, GFX_TEXTURE_RECTANGLE | (x1 << 12) | y1, (x0 << 12) | y0);
+        emit(draw, GFX_TEXTURE_ORIGIN, 0);
+        emit(draw, GFX_TEXTURE_STEP, STEP_ONE_TEXEL);
     }
-    emit(draw, 0xe7000000, 0);
+    emit(draw, GFX_PIPE_SYNC, 0);
 }
 
 static void draw_banner(IntroDraw* draw, unsigned alpha, int dx) {
-    emit(draw, 0xe7000000, 0);
-    emit(draw, 0xba001402, 0);
-    emit(draw, 0xb900031d, 0x00504240);
-    emit(draw, 0xfb000000, 0xffffff00u | (alpha & 0xff));
-    emit(draw, 0xfcffffff, 0xfffcfa7d);
-    emit(draw, 0xba001301, 0);
-    emit(draw, 0xba001001, 0);
-    emit(draw, 0xba000c02, 0x2000);
-    emit(draw, 0xba000903, 0x0c00);
+    emit(draw, GFX_PIPE_SYNC, 0);
+    emit(draw, GFX_SET_CYCLE_TYPE, CYCLE_TYPE_ONE);
+    emit(draw, GFX_SET_RENDER_MODE, RENDER_BLENDED);
+    emit(draw, GFX_SET_ENVIRONMENT_COLOR, WHITE_WITHOUT_ALPHA | (alpha & 0xff));
+    emit(draw, GFX_SET_COMBINE | COMBINE_WITHOUT_MULTIPLY, COMBINE_TEXTURE_BY_ENVIRONMENT_ALPHA);
+    emit(draw, GFX_SET_TEXTURE_PERSPECTIVE, 0);
+    emit(draw, GFX_SET_TEXTURE_LOD, 0);
+    emit(draw, GFX_SET_TEXTURE_FILTER, TEXTURE_FILTER_BILINEAR);
+    emit(draw, GFX_SET_TEXTURE_CONVERSION, TEXTURE_CONVERSION_FILTER);
 
-    emit(draw, 0xfd100000, 0x0100a268);
-    emit(draw, 0xe8000000, 0);
-    emit(draw, 0xf5000100, 0x07000000);
-    emit(draw, 0xe6000000, 0);
-    emit(draw, 0xf0000000, 0x0703c000);
-    emit(draw, 0xe7000000, 0);
-    emit(draw, 0xba000e02, 0x8000);
-    emit(draw, 0xfd480007, 0x0100a1a8);
-    emit(draw, 0xf5480200, 0x07080040);
-    emit(draw, 0xe6000000, 0);
-    emit(draw, 0xf4000000, 0x0701e058);
-    emit(draw, 0xe7000000, 0);
-    emit(draw, 0xf5400200, 0x00080040);
-    emit(draw, 0xf2000000, 0x0003c058);
+    emit(draw, GFX_SET_TEXTURE_IMAGE | IMAGE_RGBA16, PALETTE_FOOTER_PANEL_ADDRESS);
+    emit(draw, GFX_TILE_SYNC, 0);
+    emit(draw, GFX_SET_TILE | PALETTE_LOAD_ADDRESS, PALETTE_TILE);
+    emit(draw, GFX_LOAD_SYNC, 0);
+    emit(draw, GFX_LOAD_PALETTE, PALETTE_TILE | PALETTE_LAST_COLOR(15));
+    emit(draw, GFX_PIPE_SYNC, 0);
+    emit(draw, GFX_SET_TEXTURE_PALETTE_MODE, PALETTE_MODE_RGBA16);
+    emit(draw, BANNER_PIXELS_IMAGE, IMAGE_FOOTER_PANEL_ADDRESS);
+    emit(draw, GFX_SET_TILE | GFX_TEXELS_PALETTE8 | BANNER_LINE_SIZE, PALETTE_TILE | BANNER_WRAP);
+    emit(draw, GFX_LOAD_SYNC, 0);
+    emit(draw, GFX_LOAD_TILE, PALETTE_TILE | BANNER_LOAD_AREA);
+    emit(draw, GFX_PIPE_SYNC, 0);
+    emit(draw, GFX_SET_TILE | GFX_TEXELS_PALETTE4 | BANNER_LINE_SIZE, BANNER_WRAP);
+    emit(draw, GFX_SET_TILE_SIZE, BANNER_AREA);
     draw_strip(draw, dx, 16 * 4, 180 * 4, 303 * 4, 203 * 4);
 }
 
 static void draw_ticker_text(IntroDraw* draw, gpr text, float extra, int origin) {
     uint8_t* rdram = draw->rdram;
-    gpr font = INTRO_ADDR(0x8008BEBCu, 0x8008BA5Cu);
+    gpr font = FONT_LARGE;
     if (extra <= 0) {
         draw_guest(draw, aero_draw_text, text, font);
         return;
     }
 
-    gpr pen = INTRO_ADDR(0x8008C8DCu, 0x8008C47Cu);
-    gpr advance = INTRO_ADDR(0x8008C910u, 0x8008C4B0u);
-    emit(draw, 0xe7000000, 0);
-    emit(draw, 0xba001402, 0);
-    emit(draw, 0xbb000001, 0x08000800);
-    emit(draw, 0xba000e02, 0);
-    emit(draw, 0xba001301, 0);
-    emit(draw, 0xb900031d, 0x00504240);
-    emit(draw, 0xfc119623, 0xff2fffff);
-    emit(draw, 0xb9000002, 0);
-    emit(draw, 0xba000402, 0x30);
+    gpr pen = TEXT_CURSOR_X;
+    gpr advance = TEXT_ADVANCE;
+    emit(draw, GFX_PIPE_SYNC, 0);
+    emit(draw, GFX_SET_CYCLE_TYPE, CYCLE_TYPE_ONE);
+    emit(draw, GFX_SET_TEXTURE_SCALE, TEXTURE_SCALE_ONE_SIXTEENTH);
+    emit(draw, GFX_SET_TEXTURE_PALETTE_MODE, PALETTE_MODE_OFF);
+    emit(draw, GFX_SET_TEXTURE_PERSPECTIVE, 0);
+    emit(draw, GFX_SET_RENDER_MODE, RENDER_BLENDED);
+    emit(draw, COMBINE_TEXTURE_BY_PRIMITIVE_COLORS, COMBINE_TEXTURE_BY_PRIMITIVE_ALPHAS);
+    emit(draw, GFX_SET_ALPHA_COMPARE, ALPHA_COMPARE_OFF);
+    emit(draw, GFX_SET_ALPHA_DITHER, ALPHA_DITHER_OFF);
 
     float ratio = 1.0f + extra / 160.0f;
-    float shift = extra + 90.0f + (origin - 230) * (ratio - 1.0f);
+    float shift = extra + 90.0f + (origin - CAPTION_START_X) * (ratio - 1.0f);
     gpr frame = draw->ctx->r29 - INTRO_CALL_FRAME;
     gpr holder = frame + INTRO_CALL_HOLDER;
     gpr glyph_list = frame + INTRO_GLYPH_LIST;
-    for (unsigned ch; (ch = MEM_BU(0, text)) != 0; ++text) {
-        int x = MEM_W(0, pen);
-        MEM_W(0, holder) = (int32_t)glyph_list;
+    for (unsigned ch; (ch = POINTEE_BU(text)) != 0; ++text) {
+        int x = POINTEE_W(pen);
+        POINTEE_W(holder) = (int32_t)glyph_list;
         gpr glyph = call_guest(draw, aero_draw_character, holder,
-                               (gpr)x, MEM_W(4, pen), ch, font);
+                               (gpr)x, GLOBAL_W(TEXT_CURSOR_Y), ch, font);
         if (!glyph) {
             continue;
         }
 
-        gpr end = MEM_W(0, holder);
-        for (gpr p = glyph_list; p < end; p += 8) {
-            uint32_t w0 = MEM_W(0, p);
-            uint32_t w1 = MEM_W(4, p);
-            if ((w0 >> 24) != 0xe4) {
+        gpr end = POINTEE_W(holder);
+        for (gpr command = glyph_list; command < end; command += DISPLAY_COMMAND_SIZE) {
+            uint32_t w0 = POINTEE_W(command);
+            uint32_t w1 = MEM_W(DISPLAY_COMMAND_ARGUMENT, command);
+            if (w0 >> 24 != GFX_TEXTURE_RECTANGLE >> 24) {
                 emit(draw, w0, w1);
                 continue;
             }
             int left = (int)lroundf((x + shift) * 4);
             int width = (((w0 >> 12) & 4095) - ((w1 >> 12) & 4095)) & 4095;
             extended_rect(draw, left, w1 & 4095, left + width, w0 & 4095,
-                          (w1 >> 24) & 7, MEM_W(12, p), MEM_W(20, p));
-            p += 16;
+                          (w1 >> 24) & 7, MEM_W(RECTANGLE_ORIGIN, command), MEM_W(RECTANGLE_STEP, command));
+            command += RECTANGLE_EXTRA_SIZE;
         }
 
-        int spacing = MEM_W(0, advance);
-        MEM_W(0, pen) = ADD32(x, spacing < 0 ? MEM_H(8, glyph) : spacing);
+        int spacing = POINTEE_W(advance);
+        int width = spacing < 0 ? MEM_H(GLYPH_WIDTH, glyph) : spacing;
+        POINTEE_W(pen) = ADD32(x, width);
     }
 }
 
 static void set_text_position(IntroDraw* draw, int x) {
-    call_guest(draw, aero_set_text_position, (gpr)x, 185, 0, 0, 0);
+    call_guest(draw, aero_set_text_position, (gpr)x, CAPTION_Y, 0, 0, 0);
 }
 
 static void set_text_color(IntroDraw* draw, unsigned r, unsigned g, unsigned b, unsigned alpha) {
@@ -222,60 +254,59 @@ static void set_text_color(IntroDraw* draw, unsigned r, unsigned g, unsigned b, 
 
 static void draw_ticker(IntroDraw* draw) {
     uint8_t* rdram = draw->rdram;
-    gpr clock = INTRO_ADDR(0x8013FC88u, 0x8013CD08u);
-    gpr race = INTRO_ADDR(0x8013FF90u, 0x8013D010u);
-    gpr alpha = INTRO_ADDR(0x80082148u, 0x80081EB0u);
+    gpr race = RACE_STATE;
+    gpr setup = RACE_SETUP;
+    gpr alpha = INTRO_CAPTION_ALPHA;
     float extra = intro_extra(rdram);
-    int32_t frame = MEM_W(0, clock);
-    int mode = MEM_B(0, race);
-    int32_t elapsed = AERO_IS_JP ? 0 : SUB32(frame, MEM_H(0x2c0, clock));
+    int32_t frame = MEM_W(RACE_CLOCK, race);
+    int mode = MEM_B(SETUP_MODE, setup);
+    int32_t elapsed = AERO_IS_JP ? 0 : SUB32(frame, MEM_H(RACE_START_DELAY, race));
     int origin;
     if (AERO_IS_JP) {
         int32_t scroll = ADD32(frame, frame);
-        origin = SUB32(230, scroll < 500 ? scroll : 500);
+        origin = SUB32(CAPTION_START_X, scroll < CAPTION_MAX_SCROLL ? scroll : CAPTION_MAX_SCROLL);
     } else {
         int32_t scroll = ADD32(ADD32(frame, frame), frame);
-        origin = SUB32(230, scroll);
-        if (origin < -500) {
-            origin = -500;
+        origin = SUB32(CAPTION_START_X, scroll);
+        if (origin < CAPTION_MIN_X) {
+            origin = CAPTION_MIN_X;
         }
     }
 
-    if (frame == 2) {
-        MEM_W(0, alpha) = 255;
+    if (frame == CAPTION_START_FRAME) {
+        POINTEE_W(alpha) = CAPTION_OPAQUE;
         if (!AERO_IS_JP) {
-            gpr result = mode == 3 ? call_guest(draw, aero_find_safe_position, 0, 0, 0, 0, 0) : 0;
-            MEM_W(0, GUEST_ADDR(0x80082120u)) = (int32_t)result;
+            gpr result = mode == RACE_MODE_CHAMPIONSHIP ? call_guest(draw, aero_find_needed_place, 0, 0, 0, 0, 0) : 0;
+            GLOBAL_W(SAFE_POSITION) = (int32_t)result;
         }
     }
     if (AERO_IS_JP) {
         set_text_position(draw, origin);
     }
 
-    unsigned flags = MEM_HU(4, clock);
-    if (mode == 3) {
-        gpr transitions = INTRO_ADDR(0x8019E034u, 0x8019B034u);
-        if (frame == 150) {
-            MEM_B(1, transitions) = 30;
+    unsigned flags = MEM_HU(RACE_FLAGS, race);
+    if (mode == RACE_MODE_CHAMPIONSHIP) {
+        if (frame == FADE_OUT_FRAME) {
+            MEM_B(RENDER_FADE_OUT, RENDER_STATE) = FADE_FRAMES;
         }
-        if (frame == 180 && !(flags & 0x4000)) {
-            MEM_B(0, transitions) = 30;
+        if (frame == FADE_IN_FRAME && !(flags & RACE_FLAG_SKIPPED)) {
+            MEM_B(RENDER_FADE_IN, RENDER_STATE) = FADE_FRAMES;
         }
     }
 
-    int32_t opacity = MEM_W(0, alpha);
+    int32_t opacity = POINTEE_W(alpha);
     if (AERO_IS_JP) {
-        if (mode == 4) {
-            if ((uint32_t)frame >= 150) {
-                opacity = SUB32(opacity, 8);
+        if (mode == RACE_MODE_CHAMPIONSHIP_QUALIFYING) {
+            if ((uint32_t)frame >= CAPTION_FADE_FRAME_JAPAN) {
+                opacity = SUB32(opacity, CAPTION_FADE_STEP_JAPAN);
             }
-            MEM_W(0, alpha) = opacity > 0 ? opacity : 0;
+            POINTEE_W(alpha) = opacity > 0 ? opacity : 0;
         }
     } else {
-        bool championship_start = mode == 3 && !(flags & 0x4000);
-        if (championship_start ? (uint32_t)frame >= 171 : elapsed >= 96) {
-            opacity = SUB32(opacity, 25);
-            MEM_W(0, alpha) = opacity > 0 ? opacity : 0;
+        bool championship_start = mode == RACE_MODE_CHAMPIONSHIP && !(flags & RACE_FLAG_SKIPPED);
+        if (championship_start ? (uint32_t)frame >= CAPTION_FADE_FRAME_CHAMPIONSHIP : elapsed >= CAPTION_FADE_DELAY) {
+            opacity = SUB32(opacity, CAPTION_FADE_STEP);
+            POINTEE_W(alpha) = opacity > 0 ? opacity : 0;
         }
         set_text_position(draw, origin);
     }
@@ -284,40 +315,42 @@ static void draw_ticker(IntroDraw* draw) {
     if (dx > 0) {
         intro_open(draw, dx);
     }
-    set_text_color(draw, 206, 206, 206, MEM_BU(3, alpha));
+    set_text_color(draw, 206, 206, 206, MEM_BU(ALPHA_LOW_BYTE, alpha));
     if (AERO_IS_JP) {
         static const uint32_t captions[][2] = {
-            {0x80092f80, 0x80092fa0}, {0x80093018, 0x80093040},
-            {0x80093064, 0x80093090}, {0x80092fc0, 0x80092fec},
-            {0x800930bc, 0x800930e8},
+            [COURSE_CANYON_RUSH] = {(uint32_t)CANYON_RUSH_QUALIFY_CAPTION, (uint32_t)CANYON_RUSH_FINAL_CAPTION},
+            [COURSE_BIKINI_ISLAND] = {(uint32_t)BIKINI_ISLAND_QUALIFY_CAPTION, (uint32_t)BIKINI_ISLAND_FINAL_CAPTION},
+            [COURSE_CHINATOWN] = {(uint32_t)CHINATOWN_QUALIFY_CAPTION, (uint32_t)CHINATOWN_FINAL_CAPTION},
+            [COURSE_NEO_ARENA] = {(uint32_t)NEO_ARENA_QUALIFY_CAPTION, (uint32_t)NEO_ARENA_FINAL_CAPTION},
+            [COURSE_CHINATOWN_JAM] = {(uint32_t)CHINATOWN_JAM_QUALIFY_CAPTION, (uint32_t)CHINATOWN_JAM_FINAL_CAPTION},
         };
-        unsigned course = MEM_BU(11, race);
-        if ((uint32_t)frame < 181 && course < sizeof(captions) / sizeof(captions[0])) {
-            draw_banner(draw, MEM_W(0, alpha), dx);
-            if (course == 2 || course == 4) {
-                set_text_position(draw, origin - 30);
+        unsigned course = MEM_BU(SETUP_COURSE, setup);
+        if ((uint32_t)frame < CAPTION_HIDE_FRAME_JAPAN && course < sizeof(captions) / sizeof(captions[0])) {
+            draw_banner(draw, POINTEE_W(alpha), dx);
+            if (course == COURSE_CHINATOWN || course == COURSE_CHINATOWN_JAM) {
+                set_text_position(draw, origin - LONG_CAPTION_OFFSET);
             }
-            if (mode == 3 || mode == 4) {
-                draw_ticker_text(draw, (gpr)(int32_t)captions[course][mode == 3], extra, origin);
+            if (mode == RACE_MODE_CHAMPIONSHIP || mode == RACE_MODE_CHAMPIONSHIP_QUALIFYING) {
+                draw_ticker_text(draw, (gpr)(int32_t)captions[course][mode == RACE_MODE_CHAMPIONSHIP], extra, origin);
             }
         }
-    } else if (elapsed < 106) {
-        draw_banner(draw, MEM_W(0, alpha), dx);
-        if (mode == 3 || mode == 4) {
-            int course = MEM_B(11, race);
-            gpr delta = GUEST_ADDR(0x80082124u);
-            gpr text = GUEST_ADDR(0x8013F7E0u);
-            call_guest(draw, aero_format_text, text, GUEST_ADDR(0x80095538u), course + 1,
-                       MEM_W(course * 4, delta), GUEST_ADDR(0x80095500u) + (mode == 3 ? 8 : 0));
+    } else if (elapsed < CAPTION_HIDE_DELAY) {
+        draw_banner(draw, POINTEE_W(alpha), dx);
+        if (mode == RACE_MODE_CHAMPIONSHIP || mode == RACE_MODE_CHAMPIONSHIP_QUALIFYING) {
+            int course = MEM_B(SETUP_COURSE, setup);
+            gpr text = CAPTION_TEXT;
+            call_guest(draw, aero_format_text, text, COURSE_FORMAT, course + 1,
+                       ELEMENT_W(COURSE_TITLE_TEXTS, course),
+                       mode == RACE_MODE_CHAMPIONSHIP ? ROUND_FINAL : ROUND_QUALIFY);
             draw_ticker_text(draw, text, extra, origin);
         }
-        if (mode == 3) {
-            set_text_color(draw, 181, 96, 20, MEM_BU(3, alpha));
-            int result = MEM_W(0, GUEST_ADDR(0x80082120u));
-            gpr text = GUEST_ADDR(0x8013F830u);
-            gpr format = GUEST_ADDR(0x80095524u);
+        if (mode == RACE_MODE_CHAMPIONSHIP) {
+            set_text_color(draw, 181, 96, 20, MEM_BU(ALPHA_LOW_BYTE, alpha));
+            int result = GLOBAL_W(SAFE_POSITION);
+            gpr text = SAFE_POSITION_TEXT;
+            gpr format = NO_SAFE_POSITION;
             if (result > 0) {
-                format = GUEST_ADDR(0x80095510u);
+                format = SAFE_POSITION_FORMAT;
             }
             call_guest(draw, aero_format_text, text, format, (gpr)result, 0, 0);
             draw_ticker_text(draw, text, extra, origin);
@@ -330,19 +363,19 @@ static void draw_ticker(IntroDraw* draw) {
 
 static void draw_fade(IntroDraw* draw, unsigned alpha, int dx) {
     uint8_t* rdram = draw->rdram;
-    gpr rgb = INTRO_ADDR(0x80097110u, 0x800949F0u);
+    gpr rgb = SOLID_COLORS;
     if (dx > 0) {
         intro_open(draw, dx);
     }
-    emit(draw, 0xe7000000, 0);
-    emit(draw, 0xba001402, 0);
-    emit(draw, 0xb900031d, 0x00504340);
-    emit(draw, 0xba000402, 0x30);
-    emit(draw, 0xfcffffff, 0xfffdf6fb);
-    emit(draw, 0xfa000000, ((uint32_t)MEM_BU(0, rgb) << 24)
-         | ((uint32_t)MEM_BU(1, rgb) << 16) | ((uint32_t)MEM_BU(2, rgb) << 8) | alpha);
+    emit(draw, GFX_PIPE_SYNC, 0);
+    emit(draw, GFX_SET_CYCLE_TYPE, CYCLE_TYPE_ONE);
+    emit(draw, GFX_SET_RENDER_MODE, RENDER_CLOUD);
+    emit(draw, GFX_SET_ALPHA_DITHER, ALPHA_DITHER_OFF);
+    emit(draw, GFX_SET_COMBINE | COMBINE_WITHOUT_MULTIPLY, COMBINE_PRIMITIVE_COLOR);
+    emit(draw, GFX_SET_PRIMITIVE_COLOR, ((uint32_t)MEM_BU(COLOR_RED, rgb) << 24)
+         | ((uint32_t)MEM_BU(COLOR_GREEN, rgb) << 16) | ((uint32_t)MEM_BU(COLOR_BLUE, rgb) << 8) | alpha);
     if (dx > 0) {
-        draw_strip(draw, dx, 0, 0, 0, 240 * 4);
+        draw_strip(draw, dx, 0, 0, 0, INTRO_HEIGHT_QP);
         intro_close(draw);
     } else {
         draw_strip(draw, 0, 0, 8 * 4, 319 * 4, 231 * 4);
@@ -351,62 +384,61 @@ static void draw_fade(IntroDraw* draw, unsigned alpha, int dx) {
 
 static void draw_intro_overlays(IntroDraw* draw, gpr state) {
     uint8_t* rdram = draw->rdram;
-    gpr scene = INTRO_ADDR(0x8013FF80u, 0x8013D000u);
-    gpr race = INTRO_ADDR(0x8013FF90u, 0x8013D010u);
-    int mode = MEM_B(0, race);
-    int phase = MEM_W(8, scene);
-    emit(draw, 0xed040020, 0x004bc39c);
-    if ((mode == 3 || mode == 4) && (phase == 2 || (!AERO_IS_JP && phase == 0))) {
+    int mode = MEM_B(SETUP_MODE, RACE_SETUP);
+    int phase = GLOBAL_W(SCENE_PHASE);
+    emit(draw, GFX_SET_SCISSOR | aero_rectangle_corner(16, 8), aero_rectangle_corner(303, 231));
+    if ((mode == RACE_MODE_CHAMPIONSHIP || mode == RACE_MODE_CHAMPIONSHIP_QUALIFYING) &&
+        (phase == PHASE_COUNTDOWN || (!AERO_IS_JP && phase == PHASE_NONE))) {
         draw_ticker(draw);
     }
 
-    unsigned flags = MEM_HU(0, INTRO_ADDR(0x8013FC8Cu, 0x8013CD0Cu));
-    if (flags & 0x1000) {
-        mode = MEM_B(0, race);
-        if (mode == 9 || mode == 10) {
+    unsigned flags = MEM_HU(RACE_FLAGS, RACE_STATE);
+    if (flags & RACE_FLAG_DEMO) {
+        mode = MEM_B(SETUP_MODE, RACE_SETUP);
+        if (mode == RACE_MODE_NORMAL_ENDING || mode == RACE_MODE_PERFECT_ENDING) {
             draw_guest(draw, aero_draw_championship_results, 0, 0);
-        } else if (mode == 7 && !call_guest(draw, aero_present_players, 0, 0, 0, 0, 0)) {
+        } else if (mode == RACE_MODE_ATTRACT_DEMO && !call_guest(draw, aero_present_players, 0, 0, 0, 0, 0)) {
             draw_guest(draw, aero_draw_no_controller, 0, 0);
         }
-    } else if (flags & 2) {
+    } else if (flags & RACE_FLAG_PAUSABLE) {
         draw_guest(draw, aero_draw_race_clock, 0, 0);
-        draw_guest(draw, aero_draw_course_markers, 0, 0);
+        draw_guest(draw, aero_draw_minimap, 0, 0);
     }
 
-    int fade_out = MEM_B(0x244, state);
-    if (fade_out >= 0) {
-        draw_fade(draw, (unsigned)(fade_out * 255.0f / 30.0f) & 0xff, intro_dx(intro_extra(rdram)));
-        MEM_B(0x244, state) = fade_out - 1;
-    }
-    int fade_in = MEM_B(0x245, state);
+    int fade_in = MEM_B(RENDER_FADE_IN, state);
     if (fade_in >= 0) {
-        float alpha = (1.0f - fade_in / 30.0f) * 255.0f;
+        draw_fade(draw, (unsigned)(fade_in * 255.0f / FADE_FRAMES) & 0xff, intro_dx(intro_extra(rdram)));
+        MEM_B(RENDER_FADE_IN, state) = fade_in - 1;
+    }
+    int fade_out = MEM_B(RENDER_FADE_OUT, state);
+    if (fade_out >= 0) {
+        float alpha = (1.0f - fade_out / (float)FADE_FRAMES) * 255.0f;
         draw_fade(draw, (alpha < 0 ? 255 : (unsigned)alpha) & 0xff, intro_dx(intro_extra(rdram)));
-        MEM_B(0x245, state) = fade_in - 1;
+        MEM_B(RENDER_FADE_OUT, state) = fade_out - 1;
     }
 
-    if (MEM_W(8, scene) == 6) {
+    if (GLOBAL_W(SCENE_PHASE) == PHASE_EXIT) {
         draw_guest(draw, aero_draw_race_outcome, 0, 0);
     }
 }
 
 void aero_intro_draw_ticker(uint8_t* rdram, recomp_context* ctx) {
     gpr holder = ctx->r4;
-    IntroDraw draw = {rdram, ctx, MEM_W(0, holder)};
+    IntroDraw draw = {rdram, ctx, POINTEE_W(holder)};
     draw_ticker(&draw);
-    MEM_W(0, holder) = (int32_t)draw.cursor;
+    POINTEE_W(holder) = (int32_t)draw.cursor;
 }
 
 void aero_intro_draw_banner(uint8_t* rdram, recomp_context* ctx) {
     gpr holder = ctx->r4;
-    IntroDraw draw = {rdram, ctx, MEM_W(0, holder)};
+    IntroDraw draw = {rdram, ctx, POINTEE_W(holder)};
     draw_banner(&draw, (unsigned)ctx->r5, 0);
-    MEM_W(0, holder) = (int32_t)draw.cursor;
+    POINTEE_W(holder) = (int32_t)draw.cursor;
 }
 
 void aero_intro_draw_overlays(uint8_t* rdram, recomp_context* ctx) {
     gpr holder = ctx->r4;
-    IntroDraw draw = {rdram, ctx, MEM_W(0, holder)};
+    IntroDraw draw = {rdram, ctx, POINTEE_W(holder)};
     draw_intro_overlays(&draw, ctx->r5);
-    MEM_W(0, holder) = (int32_t)draw.cursor;
+    POINTEE_W(holder) = (int32_t)draw.cursor;
 }

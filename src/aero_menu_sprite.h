@@ -2,37 +2,7 @@
 #define AERO_MENU_SPRITE_H
 
 #include "aero_display_list.h"
-
-#define MENU_FADE_COLOR      AERO_GUEST(0x8019EDDCu, 0x8019BDDCu)
-#define MENU_BLINK_COLOR     AERO_GUEST(0x8019EDE0u, 0x8019BDE0u)
-#define MENU_SCREEN_RECT     AERO_GUEST(0x8019EDE8u, 0x8019BDE8u)
-#define MENU_BLINK_RECT      AERO_GUEST(0x8019EDF0u, 0x8019BDF0u)
-#define MENU_LAST_DIRECTION  AERO_GUEST(0x8019EE00u, 0x8019BE00u)
-#define MENU_PRESSED         AERO_GUEST(0x8019EE02u, 0x8019BE02u)
-#define MENU_PRESSED_2       AERO_GUEST(0x8019EE04u, 0x8019BE04u)
-#define MENU_DIRECTION       AERO_GUEST(0x8008F640u, 0x8008D5A0u)
-#define MUSIC_VOLUME_LEVEL   AERO_GUEST(0x80109BDCu, 0x80106CCCu)
-#define SOUND_VOICES         AERO_GUEST(0x80109C28u, 0x80106D18u)
-
-#define START_MUSIC          AERO_ADDR(0x800005C0u, 0x800005C0u)
-#define STOP_MUSIC           AERO_ADDR(0x80000610u, 0x8000060Cu)
-#define PLAY_SOUND           AERO_ADDR(0x800013C0u, 0x800014A0u)
-#define FADE_MUSIC           AERO_ADDR(0x800048B0u, 0x80004ACCu)
-#define SELECT_SEQUENCE      AERO_ADDR(0x8000CDF8u, 0x8000D500u)
-#define FADE_COLOR           AERO_ADDR(0x80052E60u, 0x80054190u)
-#define FLASH_COLOR          AERO_ADDR(0x80052F84u, 0x800542C8u)
-#define BLINK_RECT           AERO_ADDR(0x80053318u, 0x800546B4u)
-#define DRAW_BACKGROUND      AERO_ADDR(0x80053394u, 0x80054730u)
-#define DRAW_SPRITE          AERO_ADDR(0x80053E7Cu, 0x800552B4u)
-#define DRAW_BLENDED_SPRITE  AERO_ADDR(0x80054290u, 0x800556FCu)
-#define DRAW_TILE            AERO_ADDR(0x80054AB8u, 0x80055B44u)
-#define DRAW_BLENDED_TILE    AERO_ADDR(0x80054DC8u, 0x800556FCu)
-#define BEGIN_PALETTE_TILE   AERO_ADDR(0x800555B4u, 0x800560E0u)
-#define FILL_RECT            AERO_ADDR(0x80055A04u, 0x80056470u)
-#define IS_ANY_BUTTON        AERO_ADDR(0x80055B14u, 0x80056580u)
-#define BEGIN_INTENSITY_TILE AERO_ADDR(0x80057844u, 0x80057A10u)
-#define READ_MENU_PADS       AERO_ADDR(0x80057930u, 0x80057B00u)
-#define KEEP_MENU_DIRECTION  AERO_ADDR(0x80057AA0u, 0x80057C70u)
+#include "aero_sprite_layout.h"
 
 enum {
     MENU_BUTTON_A = 0x8000,
@@ -41,14 +11,14 @@ enum {
     MENU_BUTTON_START = 0x1000,
 
     DIRECTION_UP = -2,
-    DIRECTION_LEFT = -1,
-    DIRECTION_RIGHT = 1,
+    DIRECTION_RIGHT = -1,
+    DIRECTION_LEFT = 1,
     DIRECTION_DOWN = 2,
 
     MENU_VOICE = 4,
     SOUND_MOVE = 0x28,
+    SOUND_CANCEL = 0x26,
     SOUND_ACCEPT = 0x2A,
-    MUSIC_FULL_VOLUME = 0x6E14,
     MUSIC_LOGOS = 0x14,
     MUSIC_STANDINGS = 0x10,
 
@@ -56,26 +26,39 @@ enum {
     VOICE_VOLUME = 0x0C,
     VOICE_PITCH = 0x14,
 
-    SPRITE_SIZE = 0x14,
-    SPRITE_WIDTH = 0x00,
-    SPRITE_HEIGHT = 0x02,
-    SPRITE_TILE_WIDTH = 0x04,
-    SPRITE_TILE_HEIGHT = 0x06,
-    SPRITE_X = 0x08,
-    SPRITE_Y = 0x0A,
-    SPRITE_PIXELS = 0x0C,
-    SPRITE_PALETTE = 0x10,
+    RECT_SIZE = 0x08,
+    RECT_LEFT = 0x00,
+    RECT_TOP = 0x02,
+    RECT_RIGHT = 0x04,
+    RECT_BOTTOM = 0x06,
 
-    SCENE_SEQUENCE = 2,
-    SCENE_TITLE = 3,
-    SCENE_MAIN_MENU = 4,
-    SCENE_RACE = 5,
-    SCENE_PAK_MENU = 7,
-    SCENE_SETUP_WORD = 8,
-    SCENE_SAVE = 9,
+    MENU_COLOR_SIZE = 4,
+    MENU_COLOR_RED = 0,
+    MENU_COLOR_GREEN = 1,
+    MENU_COLOR_BLUE = 2,
+    MENU_COLOR_ALPHA = 3,
 
     LIST_FRAME_ARGUMENTS = 0x2C,
+    SECONDS_FIFTH = 0x3E4CCCCD,
+    SECONDS_ONE = 0x3F800000,
+
+    LIST_HOLDER = -4,
+    LIST_HOLDER_SIZE = 4,
+
+    PAK_STATE_IDLE = 0,
+    PAK_STATE_OPEN = 1,
+    PAK_STATE_READ_HEADERS = 2,
+    PAK_STATE_CREATE_NOTE = 3,
+    PAK_STATE_SAVE_GHOST = 4,
+    PAK_STATE_LOAD_GHOST = 5,
+    PAK_STATE_DELETE_NOTE = 6,
+    PAK_STATE_NOTE_CREATED = 8,
+    PAK_STATE_NO_ROOM = 9,
 };
+
+#define GFX_TINT_COLOR                      0xFC11FE23u
+#define GFX_KEEP_TEXTURE_ALPHA              0xFFFFF3F9u
+#define GFX_USE_TINT_ALPHA                  0xFFFFF7FBu
 
 typedef struct { uint32_t us, jp; } AeroRegional;
 
@@ -96,13 +79,31 @@ typedef struct {
     int32_t image_width, left, top, right, bottom;
 } AeroTexture;
 
-#define TEXTURE_CLAMPED 0x00080200u
+#define TEXTURE_CLAMPED          0x00080200u
+#define TEXTURE_REPEATED_ACROSS  0x00080040u
+#define TEXTURE_REPEATED_DOWN_16 0x00010200u
+#define TEXTURE_REPEATED_DOWN_8  0x0000C200u
+
+enum {
+    ONE_TEXEL_STEP = 0x04000400,
+    MIRRORED_TEXEL_STEP = (int32_t)0xFC000400u,
+    MIRRORED_DOWN_TEXEL_STEP = 0x0400FC00,
+
+    SMALL_PALETTE_COLORS = 16,
+    LARGE_PALETTE_COLORS = 256,
+
+    PERSPECTIVE_NEAR = STACK_ARGUMENT(4),
+    PERSPECTIVE_FAR = STACK_ARGUMENT(5),
+    PERSPECTIVE_SCALE = STACK_ARGUMENT(6),
+};
 
 typedef struct { gpr caller_stack, target, holder; } AeroListFrame;
 
 static inline gpr aero_regional(AeroRegional address) {
     return (gpr)(int32_t)AERO_ADDR(address.us, address.jp);
 }
+
+#define AERO_ASSET_ADDRESS(asset) ((uint32_t)aero_regional((AeroRegional)asset))
 
 static inline void aero_menu_call(uint8_t* rdram, recomp_context* ctx, uint32_t function, gpr a0, gpr a1, gpr a2) {
     aero_guest_call(rdram, ctx, function, a0, a1, a2, ctx->r7);
@@ -114,17 +115,17 @@ static inline gpr aero_menu_query(uint8_t* rdram, recomp_context* ctx, uint32_t 
 
 static inline AeroListFrame aero_open_sized_list(uint8_t* rdram, recomp_context* ctx, gpr target, int32_t frame) {
     const gpr caller_stack = aero_guest_enter(ctx, frame);
-    const gpr holder = ADD32(caller_stack, -4);
-    MEM_W(0, holder) = MEM_W(0, target);
+    const gpr holder = ADD32(caller_stack, LIST_HOLDER);
+    POINTEE_W(holder) = POINTEE_W(target);
     return (AeroListFrame){caller_stack, target, holder};
 }
 
 static inline AeroListFrame aero_open_list(uint8_t* rdram, recomp_context* ctx, gpr target, int32_t locals) {
-    return aero_open_sized_list(rdram, ctx, target, LIST_FRAME_ARGUMENTS + 4 + locals);
+    return aero_open_sized_list(rdram, ctx, target, LIST_FRAME_ARGUMENTS + LIST_HOLDER_SIZE + locals);
 }
 
 static inline void aero_close_list(uint8_t* rdram, recomp_context* ctx, AeroListFrame frame) {
-    MEM_W(0, frame.target) = MEM_W(0, frame.holder);
+    POINTEE_W(frame.target) = POINTEE_W(frame.holder);
     ctx->r29 = frame.caller_stack;
 }
 
@@ -150,41 +151,67 @@ static inline void aero_draw_sprite(uint8_t* rdram, recomp_context* ctx, uint32_
 }
 
 static inline void aero_store_rect(uint8_t* rdram, gpr record, AeroRect rect) {
-    MEM_H(0, record) = rect.left;
-    MEM_H(2, record) = rect.top;
-    MEM_H(4, record) = rect.right;
-    MEM_H(6, record) = rect.bottom;
+    MEM_H(RECT_LEFT, record) = rect.left;
+    MEM_H(RECT_TOP, record) = rect.top;
+    MEM_H(RECT_RIGHT, record) = rect.right;
+    MEM_H(RECT_BOTTOM, record) = rect.bottom;
 }
 
 static inline void aero_store_color(uint8_t* rdram, gpr record, uint32_t rgba) {
-    for (int i = 0; i < 4; ++i) MEM_B(i, record) = (int8_t)(rgba >> (24 - i * 8));
+    for (int i = 0; i < MENU_COLOR_SIZE; ++i) MEM_B(i, record) = (int8_t)(rgba >> (24 - i * 8));
 }
 
 static inline void aero_play_menu_sound(uint8_t* rdram, recomp_context* ctx, uint32_t sound) {
-    aero_menu_call(rdram, ctx, PLAY_SOUND, sound, MENU_VOICE, 0);
+    aero_menu_call(rdram, ctx, AERO_ENTRY(aero_play_effect), sound, MENU_VOICE, 0);
 }
 
 static inline int aero_menu_fade(uint8_t* rdram, recomp_context* ctx, int32_t seconds, int fade_in) {
-    return (uint8_t)aero_menu_query(rdram, ctx, FADE_COLOR, MENU_FADE_COLOR, seconds, fade_in);
+    return (uint8_t)aero_menu_query(rdram, ctx, AERO_ENTRY(aero_fade_color), MENU_FADE_COLOR, seconds, fade_in);
 }
 
 static inline void aero_fill_menu_screen(uint8_t* rdram, recomp_context* ctx, gpr holder) {
-    aero_menu_call(rdram, ctx, FILL_RECT, holder, MENU_FADE_COLOR, MENU_SCREEN_RECT);
+    aero_menu_call(rdram, ctx, AERO_ENTRY(aero_fill_rect), holder, MENU_FADE_COLOR, MENU_SCREEN_RECT);
 }
 
 static inline int aero_fade_music_out(uint8_t* rdram, recomp_context* ctx, float seconds) {
     ctx->f12.fl = seconds;
-    return (uint8_t)aero_guest_result(rdram, ctx, FADE_MUSIC, ctx->r4, 0, 0, MUSIC_FULL_VOLUME);
+    return (uint8_t)aero_guest_result(rdram, ctx, AERO_ENTRY(aero_fade_sequence), ctx->r4, 0, 0, MUSIC_FULL_VOLUME);
+}
+
+static inline void aero_gfx_scissor(AeroDisplayList* list, AeroRect area) {
+    aero_gfx(list, GFX_SET_SCISSOR | aero_rectangle_corner(area.left, area.top),
+             aero_rectangle_corner(area.right, area.bottom));
+}
+
+static inline void aero_gfx_full_scissor(AeroDisplayList* list) {
+    aero_gfx_scissor(list, (AeroRect){0, 8, 319, 231});
+}
+
+static inline void aero_gfx_load_colors(AeroDisplayList* list, uint32_t palette, uint32_t colors) {
+    aero_gfx(list, GFX_SET_PALETTE_IMAGE, palette);
+    aero_gfx(list, GFX_TILE_SYNC, 0);
+    aero_gfx(list, GFX_SET_PALETTE_TILE, GFX_LOADING_TILE);
+    aero_gfx(list, GFX_LOAD_SYNC, 0);
+    aero_gfx(list, GFX_LOAD_PALETTE, GFX_LOADING_TILE | (colors - 1) << 14);
+    aero_gfx_pipe_sync(list);
 }
 
 static inline void aero_gfx_palette(AeroDisplayList* list, uint32_t palette) {
-    aero_gfx(list, 0xFD100000u, palette);
-    aero_gfx(list, 0xE8000000u, 0);
-    aero_gfx(list, 0xF5000100u, 0x07000000u);
-    aero_gfx(list, 0xE6000000u, 0);
-    aero_gfx(list, 0xF0000000u, 0x0703C000u);
+    aero_gfx(list, GFX_SET_PALETTE_IMAGE, palette);
+    aero_gfx(list, GFX_TILE_SYNC, 0);
+    aero_gfx(list, GFX_SET_PALETTE_TILE, GFX_LOADING_TILE);
+    aero_gfx(list, GFX_LOAD_SYNC, 0);
+    aero_gfx(list, GFX_LOAD_PALETTE, GFX_LOADING_TILE | (SMALL_PALETTE_COLORS - 1) << 14);
     aero_gfx_pipe_sync(list);
-    aero_gfx(list, 0xBA000E02u, 0x8000u);
+    aero_gfx(list, GFX_SET_TEXTURE_PALETTE_MODE, PALETTE_MODE_RGBA16);
+}
+
+static inline void aero_gfx_blend_mode(AeroDisplayList* list, uint32_t render_mode, uint32_t combine_first,
+                                       uint32_t combine_second) {
+    aero_gfx_pipe_sync(list);
+    aero_gfx(list, GFX_SET_CYCLE_TYPE, CYCLE_TYPE_ONE);
+    aero_gfx(list, GFX_SET_RENDER_MODE, render_mode);
+    aero_gfx(list, combine_first, combine_second);
 }
 
 static inline void aero_gfx_texture(AeroDisplayList* list, const AeroTexture* texture) {
@@ -195,15 +222,15 @@ static inline void aero_gfx_texture(AeroDisplayList* list, const AeroTexture* te
     const uint32_t line = ((uint32_t)(row_bytes + 7) >> 3 & 0x1FF) << 9;
     const uint32_t load_left = ((uint32_t)texture->left << (packed ? 1 : 2) & 0xFFF) << 12;
     const uint32_t load_right = ((uint32_t)texture->right << (packed ? 1 : 2) & 0xFFF) << 12;
-    aero_gfx(list, 0xFD000000u | format | bytes | (((uint32_t)(texture->image_width >> packed) - 1) & 0xFFF),
+    aero_gfx(list, GFX_SET_TEXTURE_IMAGE | format | bytes | (((uint32_t)(texture->image_width >> packed) - 1) & 0xFFF),
              texture->pixels);
-    aero_gfx(list, 0xF5000000u | format | bytes | line, 0x07000000u | texture->modes);
-    aero_gfx(list, 0xE6000000u, 0);
-    aero_gfx(list, 0xF4000000u | load_left | aero_rectangle_corner(0, texture->top),
-             0x07000000u | load_right | aero_rectangle_corner(0, texture->bottom));
+    aero_gfx(list, GFX_SET_TILE | format | bytes | line, GFX_LOADING_TILE | texture->modes);
+    aero_gfx(list, GFX_LOAD_SYNC, 0);
+    aero_gfx(list, GFX_LOAD_TILE | load_left | aero_rectangle_corner(0, texture->top),
+             GFX_LOADING_TILE | load_right | aero_rectangle_corner(0, texture->bottom));
     aero_gfx_pipe_sync(list);
-    aero_gfx(list, 0xF5000000u | format | (packed ? 0 : bytes) | line, texture->modes);
-    aero_gfx(list, 0xF2000000u | aero_rectangle_corner(texture->left, texture->top),
+    aero_gfx(list, GFX_SET_TILE | format | (packed ? 0 : bytes) | line, texture->modes);
+    aero_gfx(list, GFX_SET_TILE_SIZE | aero_rectangle_corner(texture->left, texture->top),
              aero_rectangle_corner(texture->right, texture->bottom));
 }
 

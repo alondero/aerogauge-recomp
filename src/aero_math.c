@@ -1,9 +1,5 @@
 #include "aero_guest_math.h"
 
-#define SINE_TABLE         AERO_GUEST(0x80092E70u, 0x80090DC0u)
-#define RADIANS_GLOBAL     AERO_GUEST(0x801AAC20u, 0x801A7C40u)
-#define RANDOM_STATE       AERO_GUEST(0x8019E040u, 0x8019B040u)
-
 enum {
     TINY_EXPONENT = 0xE6,
     SMALL_EXPONENT = 0xFF,
@@ -12,6 +8,8 @@ enum {
     TABLE_INDEX_MASK = 0x3FF,
     TABLE_DESCENDING = 0x400,
     TABLE_NEGATIVE = 0x800,
+
+    QUARTER_TURN = 0x4000,
 
     RANDOM_MULTIPLIER = 0x41C64E6D,
     RANDOM_INCREMENT = 12345,
@@ -122,13 +120,13 @@ void aero_sins(uint8_t* rdram, recomp_context* ctx) {
     const uint32_t step = ((uint32_t)ctx->r4 & 0xFFFF) >> 4;
     const uint32_t index = step & TABLE_INDEX_MASK;
     const uint32_t entry = (step & TABLE_DESCENDING) != 0 ? TABLE_INDEX_MASK - index : index;
-    const int32_t value = MEM_H(entry * 2, SINE_TABLE);
+    const int32_t value = ELEMENT_H(SINE_TABLE, entry);
     ctx->r2 = (gpr)(int64_t)(int16_t)((step & TABLE_NEGATIVE) != 0 ? -value : value);
 }
 
 uint32_t aero_random(uint8_t* rdram) {
-    const uint32_t state = (uint32_t)MEM_W(0, RANDOM_STATE) * RANDOM_MULTIPLIER + RANDOM_INCREMENT;
-    MEM_W(0, RANDOM_STATE) = (int32_t)state;
+    const uint32_t state = (uint32_t)GLOBAL_W(RANDOM_STATE) * RANDOM_MULTIPLIER + RANDOM_INCREMENT;
+    GLOBAL_W(RANDOM_STATE) = (int32_t)state;
     return state >> 16 & RANDOM_MASK;
 }
 
@@ -137,7 +135,7 @@ void aero_rand(uint8_t* rdram, recomp_context* ctx) {
 }
 
 void aero_srand(uint8_t* rdram, recomp_context* ctx) {
-    MEM_W(0, RANDOM_STATE) = (int32_t)ctx->r4;
+    GLOBAL_W(RANDOM_STATE) = (int32_t)ctx->r4;
 }
 
 AeroMatrix aero_identity_matrix(void) {
@@ -225,8 +223,8 @@ static AeroMatrix axis_rotation(float angle, AeroVector axis) {
 static void store_fixed_pair(uint8_t* rdram, gpr base, int index, float first, float second) {
     const uint32_t left = (uint32_t)(int32_t)(first * 65536.0f);
     const uint32_t right = (uint32_t)(int32_t)(second * 65536.0f);
-    MEM_W(index * 4, base) = (int32_t)((left & 0xFFFF0000u) | right >> 16);
-    MEM_W(index * 4 + 0x20, base) = (int32_t)(left << 16 | (right & 0xFFFF));
+    ELEMENT_W(base, index) = (int32_t)((left & 0xFFFF0000u) | right >> 16);
+    MEM_W(index * WORD_SIZE + FIXED_MATRIX_FRACTIONS, base) = (int32_t)(left << 16 | (right & 0xFFFF));
 }
 
 void aero_store_fixed_matrix(uint8_t* rdram, gpr base, const AeroMatrix* value) {
@@ -295,19 +293,19 @@ void aero_matrix_concatenate(uint8_t* rdram, recomp_context* ctx) {
 
 void aero_matrix_to_fixed(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < 8; ++i) {
-        store_fixed_pair(rdram, ctx->r5, i, aero_guest_load_f32(rdram, ctx->r4, i * 8),
-                         aero_guest_load_f32(rdram, ctx->r4, i * 8 + 4));
+        store_fixed_pair(rdram, ctx->r5, i, ELEMENT_F32(ctx->r4, i * 2),
+                         ELEMENT_F32(ctx->r4, i * 2 + 1));
     }
 }
 
 void aero_matrix_from_fixed(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < 8; ++i) {
-        const uint32_t whole = (uint32_t)MEM_W(i * 4, ctx->r5);
-        const uint32_t fraction = (uint32_t)MEM_W(i * 4 + 0x20, ctx->r5);
+        const uint32_t whole = (uint32_t)ELEMENT_W(ctx->r5, i);
+        const uint32_t fraction = (uint32_t)MEM_W(i * WORD_SIZE + FIXED_MATRIX_FRACTIONS, ctx->r5);
         const int32_t first = (int32_t)((whole & 0xFFFF0000u) | fraction >> 16);
         const int32_t second = (int32_t)(whole << 16 | (fraction & 0xFFFF));
-        aero_guest_store_f32(rdram, ctx->r4, i * 8, (float)first * (1.0f / 65536.0f));
-        aero_guest_store_f32(rdram, ctx->r4, i * 8 + 4, (float)second * (1.0f / 65536.0f));
+        STORE_ELEMENT_F32(ctx->r4, i * 2, (float)first * (1.0f / 65536.0f));
+        STORE_ELEMENT_F32(ctx->r4, i * 2 + 1, (float)second * (1.0f / 65536.0f));
     }
 }
 
@@ -315,11 +313,11 @@ void aero_matrix_transform(uint8_t* rdram, recomp_context* ctx) {
     const gpr matrix = ctx->r4;
     const AeroVector in = vector_arguments(ctx);
     for (int column = 0; column < 3; ++column) {
-        const float value = aero_guest_load_f32(rdram, matrix, 0x30 + column * 4) +
-            (aero_guest_load_f32(rdram, matrix, column * 4) * in.x +
-             aero_guest_load_f32(rdram, matrix, 0x10 + column * 4) * in.y +
-             aero_guest_load_f32(rdram, matrix, 0x20 + column * 4) * in.z);
-        aero_guest_store_f32(rdram, (gpr)(int64_t)MEM_W(0x10 + column * 4, ctx->r29), 0, value);
+        const float value = aero_guest_load_f32(rdram, matrix, MATRIX_ELEMENT(3, column)) +
+            (aero_guest_load_f32(rdram, matrix, MATRIX_ELEMENT(0, column)) * in.x +
+             aero_guest_load_f32(rdram, matrix, MATRIX_ELEMENT(1, column)) * in.y +
+             aero_guest_load_f32(rdram, matrix, MATRIX_ELEMENT(2, column)) * in.z);
+        STORE_POINTEE_F32((gpr)(int64_t)MEM_W(STACK_ARGUMENT(4 + column), ctx->r29), value);
     }
 }
 
@@ -345,8 +343,8 @@ static AeroVector resized(AeroVector value, double length) {
 
 static AeroMatrix rotation_about(uint8_t* rdram, recomp_context* ctx) {
     AeroVector axis = {aero_word_to_float(ctx->r6), aero_word_to_float(ctx->r7),
-                       aero_guest_load_f32(rdram, ctx->r29, 0x10)};
-    aero_guest_store_f32(rdram, RADIANS_GLOBAL, 0, AERO_RADIANS_PER_DEGREE);
+                       aero_guest_load_f32(rdram, ctx->r29, STACK_ARGUMENT(4))};
+    STORE_GLOBAL_F32(RADIANS_PER_DEGREE, AERO_RADIANS_PER_DEGREE);
     axis = scaled(axis, 1.0f / vector_length(axis));
     return axis_rotation(aero_word_to_float(ctx->r5) * AERO_RADIANS_PER_DEGREE, axis);
 }
@@ -363,7 +361,7 @@ void aero_matrix_rotate_fixed(uint8_t* rdram, recomp_context* ctx) {
 
 static AeroMatrix unit_axis_rotation(uint8_t* rdram, const recomp_context* ctx) {
     const AeroVector axis = {aero_word_to_float(ctx->r6), aero_word_to_float(ctx->r7),
-                             aero_guest_load_f32(rdram, ctx->r29, 0x10)};
+                             aero_guest_load_f32(rdram, ctx->r29, STACK_ARGUMENT(4))};
     return axis_rotation(aero_word_to_float(ctx->r5) * AERO_RADIANS_PER_DEGREE, axis);
 }
 
@@ -386,8 +384,8 @@ AeroMatrix aero_look_at_matrix(AeroVector eye, AeroVector target, AeroVector gui
 }
 
 static AeroMatrix look_at(uint8_t* rdram, const recomp_context* ctx) {
-    return aero_look_at_matrix(vector_arguments(ctx), aero_guest_load_vector(rdram, ctx->r29, 0x10),
-                               aero_guest_load_vector(rdram, ctx->r29, 0x1C));
+    return aero_look_at_matrix(vector_arguments(ctx), aero_guest_load_vector(rdram, ctx->r29, STACK_ARGUMENT(4)),
+                               aero_guest_load_vector(rdram, ctx->r29, STACK_ARGUMENT(7)));
 }
 
 void aero_matrix_look_at(uint8_t* rdram, recomp_context* ctx) {
@@ -405,10 +403,10 @@ void aero_matrix_perspective_fixed(uint8_t* rdram, recomp_context* ctx) {
     const gpr out = ctx->r4;
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     const gpr matrix = ADD32(ctx->r29, MATRIX);
-    for (int offset = 0x10; offset < 0x1C; offset += 4) {
+    for (int offset = STACK_ARGUMENT(4); offset <= STACK_ARGUMENT(6); offset += WORD_SIZE) {
         MEM_W(offset, ctx->r29) = MEM_W(offset, caller_stack);
     }
-    aero_guest_call(rdram, ctx, AERO_PERSPECTIVE_F, matrix, ctx->r5, ctx->r6, ctx->r7);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(guPerspectiveF), matrix, ctx->r5, ctx->r6, ctx->r7);
     const AeroMatrix value = aero_guest_load_matrix(rdram, matrix);
     aero_store_fixed_matrix(rdram, out, &value);
     ctx->r29 = caller_stack;
@@ -416,11 +414,12 @@ void aero_matrix_perspective_fixed(uint8_t* rdram, recomp_context* ctx) {
 
 void aero_normalize_components(uint8_t* rdram, recomp_context* ctx) {
     const gpr components[] = {ctx->r4, ctx->r5, ctx->r6};
-    const AeroVector value = {aero_guest_load_f32(rdram, components[0], 0), aero_guest_load_f32(rdram, components[1], 0),
-                              aero_guest_load_f32(rdram, components[2], 0)};
+    const AeroVector value = {POINTEE_F32(components[0]),
+                              POINTEE_F32(components[1]),
+                              POINTEE_F32(components[2])};
     const float scale = 1.0f / vector_length(value);
     for (int i = 0; i < 3; ++i) {
-        aero_guest_store_f32(rdram, components[i], 0, aero_guest_load_f32(rdram, components[i], 0) * scale);
+        STORE_POINTEE_F32(components[i], POINTEE_F32(components[i]) * scale);
     }
 }
 
@@ -461,7 +460,7 @@ AeroMatrix aero_node_matrix(const AeroVector* position, const AeroVector* rotati
 }
 
 void aero_compose_node_matrix(uint8_t* rdram, recomp_context* ctx) {
-    const uint32_t order = (uint32_t)MEM_W(0x10, ctx->r29);
+    const uint32_t order = (uint32_t)MEM_W(STACK_ARGUMENT(4), ctx->r29);
     const gpr sources[] = {ctx->r5, ctx->r6, ctx->r7};
     AeroVector vectors[3];
     const AeroVector* present[3];
@@ -469,56 +468,56 @@ void aero_compose_node_matrix(uint8_t* rdram, recomp_context* ctx) {
         present[i] = sources[i] != 0 ? &vectors[i] : NULL;
         vectors[i] = (AeroVector){0};
         if (sources[i] == 0 || (i == 1 && order >= AERO_ROTATE_ORDERS)) continue;
-        vectors[i] = aero_guest_load_vector(rdram, sources[i], 0);
+        vectors[i] = aero_load_vector(rdram, sources[i]);
     }
     const AeroMatrix out = aero_node_matrix(present[0], present[1], present[2], order);
     aero_guest_store_matrix(rdram, ctx->r4, &out);
 }
 
 void aero_copy_matrix(uint8_t* rdram, recomp_context* ctx) {
-    for (int offset = 0; offset < 0x40; offset += 4) MEM_W(offset, ctx->r5) = MEM_W(offset, ctx->r4);
+    for (int offset = 0; offset < MATRIX_SIZE; offset += WORD_SIZE) MEM_W(offset, ctx->r5) = MEM_W(offset, ctx->r4);
 }
 
 void aero_midpoint_direction(uint8_t* rdram, recomp_context* ctx) {
     const AeroVector first = vector_arguments(ctx);
-    const AeroVector second = aero_guest_load_vector(rdram, ctx->r29, 0x10);
+    const AeroVector second = aero_guest_load_vector(rdram, ctx->r29, STACK_ARGUMENT(4));
     AeroVector middle = {(float)((double)(first.x + second.x) * 0.5), (float)((double)(first.y + second.y) * 0.5),
                          (float)((double)(first.z + second.z) * 0.5)};
     const float inverse = 1.0f / vector_length(middle);
     middle.x = middle.x * inverse * inverse * inverse;
-    aero_guest_store_vector(rdram, ctx->r4, 0, middle);
+    aero_store_vector(rdram, ctx->r4, middle);
     ctx->r2 = ctx->r4;
 }
 
 void aero_normalize_vector(uint8_t* rdram, recomp_context* ctx) {
-    const AeroVector value = aero_guest_load_vector(rdram, ctx->r4, 0);
+    const AeroVector value = aero_load_vector(rdram, ctx->r4);
     const float length = vector_length(value);
-    if (length != 0.0f) aero_guest_store_vector(rdram, ctx->r4, 0, scaled(value, 1.0f / length));
+    if (length != 0.0f) aero_store_vector(rdram, ctx->r4, scaled(value, 1.0f / length));
     ctx->f0.fl = length;
 }
 
 void aero_plane_distance(uint8_t* rdram, recomp_context* ctx) {
-    const AeroVector normal = aero_guest_load_vector(rdram, ctx->r4, 0);
-    const AeroVector point = aero_guest_load_vector(rdram, ctx->r5, 0);
-    ctx->f0.fl = aero_guest_load_f32(rdram, ctx->r4, 0xC) + normal.x * point.x + normal.y * point.y +
+    const AeroVector normal = aero_load_vector(rdram, ctx->r4);
+    const AeroVector point = aero_load_vector(rdram, ctx->r5);
+    ctx->f0.fl = aero_guest_load_f32(rdram, ctx->r4, PLANE_DISTANCE) + normal.x * point.x + normal.y * point.y +
                  normal.z * point.z;
 }
 
 void aero_point_distance(uint8_t* rdram, recomp_context* ctx) {
-    const AeroVector from = aero_guest_load_vector(rdram, ctx->r4, 0);
-    const AeroVector to = aero_guest_load_vector(rdram, ctx->r5, 0);
+    const AeroVector from = aero_load_vector(rdram, ctx->r4);
+    const AeroVector to = aero_load_vector(rdram, ctx->r5);
     ctx->f0.fl = vector_length((AeroVector){to.x - from.x, to.y - from.y, to.z - from.z});
 }
 
 void aero_swap_words(uint8_t* rdram, recomp_context* ctx) {
-    const gpr first = ADD32(ctx->r4, (uint32_t)ctx->r5 * 4);
-    const gpr second = ADD32(ctx->r4, (uint32_t)ctx->r6 * 4);
-    const int32_t held = MEM_W(0, first);
-    MEM_W(0, first) = MEM_W(0, second);
-    MEM_W(0, second) = held;
+    const gpr first = ADD32(ctx->r4, (uint32_t)ctx->r5 * WORD_SIZE);
+    const gpr second = ADD32(ctx->r4, (uint32_t)ctx->r6 * WORD_SIZE);
+    const int32_t held = POINTEE_W(first);
+    POINTEE_W(first) = POINTEE_W(second);
+    POINTEE_W(second) = held;
 }
 
 void aero_coss(uint8_t* rdram, recomp_context* ctx) {
-    ctx->r4 = (uint16_t)(ctx->r4 + 0x4000);
+    ctx->r4 = (uint16_t)(ctx->r4 + QUARTER_TURN);
     aero_sins(rdram, ctx);
 }

@@ -29,10 +29,10 @@ int aero_japan = 1;
     X(refresh, ROM_FUNCTION(8006D5C0, 8006BF90), aero_refresh_pak_id)
 
 #define DEPENDENCIES(X) \
-    X(SDK_OS_CREATE_MESG_QUEUE, osCreateMesgQueue_recomp) \
-    X(SDK_OS_RECV_MESG, osRecvMesg_recomp) \
-    X(SDK_OS_SEND_MESG, osSendMesg_recomp) \
-    X(SDK_OS_GET_COUNT, osGetCount_recomp) \
+    X(AERO_ENTRY(osCreateMesgQueue), osCreateMesgQueue_recomp) \
+    X(AERO_ENTRY(osRecvMesg), osRecvMesg_recomp) \
+    X(AERO_ENTRY(osSendMesg), osSendMesg_recomp) \
+    X(AERO_ENTRY(osGetCount), osGetCount_recomp) \
     X(ROM_ADDRESS(800742F0, 8006C234), aero_pak_status) \
     X(ROM_ADDRESS(80075290, 80075260), aero_pak_read) \
     X(ROM_ADDRESS(80077260, 80077FE0), aero_pak_write) \

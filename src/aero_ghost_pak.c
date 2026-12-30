@@ -1,59 +1,18 @@
+#include "aero_ghost_layout.h"
+#include "aero_menu_sprite.h"
 #include "aero_pak_access.h"
 #include "aero_race.h"
 
-#define PAK_STATE           AERO_GUEST(0x8008F090u, 0x8008CFF0u)
-#define PAK_ERROR           AERO_GUEST(0x8008F098u, 0x8008CFF8u)
-#define PAK_HEADERS_READ    AERO_GUEST(0x80092DB0u, 0x80090D10u)
-#define KNOWN_CHECKSUMS     AERO_GUEST(0x80092DB8u, 0x80090D18u)
-#define SAVE_NOTE           AERO_GUEST(0x8008FAE0u, 0x8008DA40u)
-#define PAK_GHOST_HEADER    AERO_GUEST(0x8019FFF0u, 0x8019CFF0u)
-#define DEFAULT_HEADER      AERO_GUEST(0x80098840u, 0x800960B0u)
-#define HEADER_END_TEXT     AERO_GUEST(0x80098884u, 0x800960F4u)
-#define SAVED_GHOST         AERO_GUEST(0x8008B4A4u, 0x8008B054u)
-#define GHOST_BUFFERS       AERO_GUEST(0x801AFE70u, 0x801ACE10u)
-#define OPEN_MESSAGE        AERO_GUEST(0x801A0058u, 0x8019D058u)
-#define LOAD_MESSAGE        AERO_GUEST(0x801A0064u, 0x8019D064u)
-
-#define COPY_STRING         AERO_ADDR(0x80025920u, 0x80026600u)
-
 enum {
-    HEADER_BYTES = 0x60,
-    HEADER_TITLE_LENGTH = 32,
-    HEADER_CHECKSUMS = 0x20,
-    HEADER_CRAFT = 0x30,
-    HEADER_PAINT = 0x32,
-    HEADER_COURSE = 0x34,
-    HEADER_TIME = 0x38,
-    HEADER_PRESENT = 0x40,
-    HEADER_COURSE_GROUP = 0x42,
-    HEADER_END = 0x44,
-
-    SAVE_NOTE_BYTES = 0x00,
-    SAVE_NOTE_GAME_CODE = 0x04,
-    SAVE_NOTE_COMPANY_CODE = 0x08,
-    SAVE_NOTE_SUFFIX = 0x0A,
-    SAVE_NOTE_NAME = 0x0E,
     SAVE_NOTE_PAGES = 0x5D,
     PAGE_BYTES = 0x100,
 
     GHOST_COUNT = 2,
     GHOST_BYTES = 0x2DE0,
-    GHOST_SAMPLES = 0x16F0 / 2,
-    GHOST_SAMPLE_BYTES = 4,
+    GHOST_SAMPLE_PAIR_BYTES = 4,
+    GHOST_SAMPLE_PAIRS = GHOST_BYTES / GHOST_SAMPLE_PAIR_BYTES,
     FIRST_GHOST_OFFSET = 0x100,
     SECOND_GHOST_OFFSET = 0x2F00,
-
-    ERROR_NO_PAGES = 0x15,
-    ERROR_READ = 0x16,
-    ERROR_WRITE = 0x17,
-    ERROR_OTHER_CONTENTS = 0x18,
-    ERROR_NO_NOTES_USA = 0x1B,
-
-    STATE_IDLE = 0,
-    STATE_OPEN = 1,
-    STATE_READ_HEADER = 2,
-    STATE_CREATE_NOTE = 3,
-    STATE_NOTE_CREATED = 8,
 
     STEP_CONTINUES = 0,
     STEP_FAILED = 1,
@@ -64,26 +23,28 @@ typedef struct { int32_t offset; uint8_t index; } GhostSlot;
 
 static uint8_t open_save_pak(uint8_t* rdram, recomp_context* ctx, uint8_t channel) {
     const gpr caller_stack = aero_guest_enter(ctx, 0x28);
-    const gpr error = ADD32(SAVE_PAK, PAK_ERROR_CODE);
-    MEM_H(0, error) = (int16_t)aero_open_pak_channel(rdram, ctx, SERIAL_QUEUE, SAVE_PAK, channel, OPEN_MESSAGE);
-    if (MEM_HU(0, error) == PAK_CHANGED) {
-        MEM_H(0, error) = (int16_t)aero_open_pak_channel(rdram, ctx, SERIAL_QUEUE, SAVE_PAK, channel, OPEN_MESSAGE);
-    } else if (MEM_HU(0, error) != PAK_OK) {
-        MEM_H(0, SAVE_PAK_READY) = 0;
+    const gpr error = ADD32(PAK_MENU_STATE, PAK_ERROR_CODE);
+    POINTEE_H(error) = (int16_t)aero_open_pak_channel(rdram, ctx, PAK_ACCESS_SERIAL_QUEUE, PAK_MENU_STATE, channel,
+                                                     GHOST_PAK_OPEN_MESSAGE);
+    if (POINTEE_HU(error) == PAK_CHANGED) {
+        POINTEE_H(error) = (int16_t)aero_open_pak_channel(rdram, ctx, PAK_ACCESS_SERIAL_QUEUE, PAK_MENU_STATE, channel,
+                                                         GHOST_PAK_OPEN_MESSAGE);
+    } else if (POINTEE_HU(error) != PAK_OK) {
+        GLOBAL_H(SAVE_PAK_READY) = 0;
     }
     ctx->r29 = caller_stack;
-    return (uint8_t)MEM_HU(0, error);
+    return (uint8_t)POINTEE_HU(error);
 }
 
 static int32_t find_save_note(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x18, SUFFIX = 0x10, NUMBER = 0x14 };
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
-    MEM_W(SUFFIX, ctx->r29) = (int32_t)ADD32(SAVE_NOTE, SAVE_NOTE_SUFFIX);
-    MEM_W(NUMBER, ctx->r29) = (int32_t)ADD32(SAVE_PAK, PAK_NOTE_NUMBER);
-    const int32_t error = (int32_t)aero_guest_result(rdram, ctx, FIND_PAK_NOTE, SAVE_PAK,
-                                                     MEM_HU(SAVE_NOTE_COMPANY_CODE, SAVE_NOTE),
-                                                     MEM_W(SAVE_NOTE_GAME_CODE, SAVE_NOTE),
-                                                     ADD32(SAVE_NOTE, SAVE_NOTE_NAME));
+    MEM_W(SUFFIX, ctx->r29) = (int32_t)ADD32(CONTROLLER_SAVE_NOTE, NOTE_SUFFIX);
+    MEM_W(NUMBER, ctx->r29) = (int32_t)ADD32(PAK_MENU_STATE, PAK_NOTE_NUMBER);
+    const int32_t error = (int32_t)aero_guest_result(rdram, ctx, AERO_ENTRY(aero_find_pak_note), PAK_MENU_STATE,
+                                                     MEM_HU(NOTE_COMPANY_CODE, CONTROLLER_SAVE_NOTE),
+                                                     MEM_W(NOTE_GAME_CODE, CONTROLLER_SAVE_NOTE),
+                                                     ADD32(CONTROLLER_SAVE_NOTE, NOTE_NAME));
     ctx->r29 = caller_stack;
     return error;
 }
@@ -91,13 +52,13 @@ static int32_t find_save_note(uint8_t* rdram, recomp_context* ctx) {
 static int32_t create_save_note(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x20, SUFFIX = 0x10, BYTES = 0x14, NUMBER = 0x18 };
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
-    MEM_W(SUFFIX, ctx->r29) = (int32_t)ADD32(SAVE_NOTE, SAVE_NOTE_SUFFIX);
-    MEM_W(BYTES, ctx->r29) = MEM_W(SAVE_NOTE_BYTES, SAVE_NOTE);
-    MEM_W(NUMBER, ctx->r29) = (int32_t)ADD32(SAVE_PAK, PAK_NOTE_NUMBER);
-    const int32_t error = (int32_t)aero_guest_result(rdram, ctx, CREATE_PAK_NOTE, SAVE_PAK,
-                                                     MEM_HU(SAVE_NOTE_COMPANY_CODE, SAVE_NOTE),
-                                                     MEM_W(SAVE_NOTE_GAME_CODE, SAVE_NOTE),
-                                                     ADD32(SAVE_NOTE, SAVE_NOTE_NAME));
+    MEM_W(SUFFIX, ctx->r29) = (int32_t)ADD32(CONTROLLER_SAVE_NOTE, NOTE_SUFFIX);
+    MEM_W(BYTES, ctx->r29) = MEM_W(NOTE_BYTES, CONTROLLER_SAVE_NOTE);
+    MEM_W(NUMBER, ctx->r29) = (int32_t)ADD32(PAK_MENU_STATE, PAK_NOTE_NUMBER);
+    const int32_t error = (int32_t)aero_guest_result(rdram, ctx, AERO_ENTRY(aero_create_pak_note), PAK_MENU_STATE,
+                                                     MEM_HU(NOTE_COMPANY_CODE, CONTROLLER_SAVE_NOTE),
+                                                     MEM_W(NOTE_GAME_CODE, CONTROLLER_SAVE_NOTE),
+                                                     ADD32(CONTROLLER_SAVE_NOTE, NOTE_NAME));
     ctx->r29 = caller_stack;
     return error;
 }
@@ -108,16 +69,16 @@ static int32_t transfer_save_note(uint8_t* rdram, recomp_context* ctx, NoteDirec
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     MEM_W(BYTES, ctx->r29) = bytes;
     MEM_W(BUFFER, ctx->r29) = (int32_t)buffer;
-    const int32_t error = (int32_t)aero_guest_result(rdram, ctx, TRANSFER_PAK_NOTE, SAVE_PAK,
-                                                     MEM_W(PAK_NOTE_NUMBER, SAVE_PAK), direction, offset);
+    const int32_t error = (int32_t)aero_guest_result(rdram, ctx, AERO_ENTRY(aero_transfer_pak_note), PAK_MENU_STATE,
+                                                     MEM_W(PAK_NOTE_NUMBER, PAK_MENU_STATE), direction, offset);
     ctx->r29 = caller_stack;
     return error;
 }
 
 static void describe_notes(uint8_t* rdram, recomp_context* ctx) {
     for (int i = 0; i < PAK_NOTE_COUNT; ++i) {
-        MEM_W(PAK_NOTE_ERRORS + i * 4, SAVE_PAK) =
-            (int32_t)aero_guest_result(rdram, ctx, DESCRIBE_PAK_NOTE, SAVE_PAK, i, aero_pak_note(SAVE_PAK, i), 0);
+        MEM_W(PAK_NOTE_ERRORS + i * PAK_NOTE_ERROR_SIZE, PAK_MENU_STATE) = (int32_t)aero_guest_result(
+            rdram, ctx, AERO_ENTRY(aero_describe_pak_note), PAK_MENU_STATE, i, aero_pak_note(PAK_MENU_STATE, i), 0);
     }
 }
 
@@ -129,7 +90,7 @@ static int is_save_header(uint8_t* rdram) {
 }
 
 static void copy_words(uint8_t* rdram, gpr destination, gpr source, int count) {
-    for (int i = 0; i < count; ++i) MEM_W(i * 4, destination) = MEM_W(i * 4, source);
+    for (int i = 0; i < count; ++i) ELEMENT_W(destination, i) = ELEMENT_W(source, i);
 }
 
 static uint8_t read_save_header(uint8_t* rdram, recomp_context* ctx) {
@@ -152,20 +113,21 @@ static uint8_t find_ghosts(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static void copy_text(uint8_t* rdram, recomp_context* ctx, gpr destination, gpr source) {
-    aero_guest_call(rdram, ctx, COPY_STRING, destination, source, 0, 0);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_copy_string), destination, source, 0, 0);
 }
 
 static void reset_ghost_headers(uint8_t* rdram, recomp_context* ctx) {
-    static const uint8_t k_fields[] = {HEADER_CRAFT, HEADER_PAINT, HEADER_COURSE, HEADER_PRESENT, HEADER_COURSE_GROUP};
+    static const uint8_t k_fields[] = {HEADER_CRAFT, HEADER_PAINT, HEADER_COURSE, HEADER_PRESENT, HEADER_DIFFICULTY};
     const gpr caller_stack = aero_guest_enter(ctx, 0x20);
     copy_text(rdram, ctx, PAK_GHOST_HEADER, DEFAULT_HEADER);
     for (int i = 0; i < GHOST_COUNT; ++i) {
-        const int32_t checksum = HEADER_CHECKSUMS + i * 8;
+        const int32_t checksum = HEADER_CHECKSUMS + i * HEADER_CHECKSUM_SIZE;
         copy_words(rdram, ADD32(PAK_GHOST_HEADER, checksum), ADD32(DEFAULT_HEADER, checksum), 2);
         for (unsigned field = 0; field < sizeof(k_fields); ++field) {
             MEM_B(k_fields[field] + i, PAK_GHOST_HEADER) = MEM_B(k_fields[field] + i, DEFAULT_HEADER);
         }
-        MEM_W(HEADER_TIME + i * 4, PAK_GHOST_HEADER) = MEM_W(HEADER_TIME + i * 4, DEFAULT_HEADER);
+        const int32_t time = HEADER_TIME + i * HEADER_TIME_SIZE;
+        MEM_W(time, PAK_GHOST_HEADER) = MEM_W(time, DEFAULT_HEADER);
     }
     copy_text(rdram, ctx, ADD32(PAK_GHOST_HEADER, HEADER_END), HEADER_END_TEXT);
     ctx->r29 = caller_stack;
@@ -196,18 +158,18 @@ static uint8_t create_ghosts(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     const gpr stack = ctx->r29;
     uint8_t error = MEM_BU(UNSET_RESULT, stack);
-    if (aero_guest_result(rdram, ctx, COUNT_PAK_NOTES, SAVE_PAK, ADD32(stack, CAPACITY), ADD32(stack, USED), 0) ==
-        PAK_OK) {
+    if (aero_guest_result(rdram, ctx, AERO_ENTRY(aero_count_pak_notes), PAK_MENU_STATE, ADD32(stack, CAPACITY),
+                          ADD32(stack, USED), 0) == PAK_OK) {
         const int32_t capacity = MEM_W(CAPACITY, stack);
         const int32_t used = MEM_W(USED, stack);
-        MEM_W(PAK_NOTES_USED, SAVE_PAK) = used;
-        MEM_W(PAK_NOTE_CAPACITY, SAVE_PAK) = capacity;
+        MEM_W(PAK_NOTES_USED, PAK_MENU_STATE) = used;
+        MEM_W(PAK_NOTE_CAPACITY, PAK_MENU_STATE) = capacity;
         if ((int32_t)((uint32_t)capacity - (uint32_t)used) <= 0) {
             error = no_notes_error();
-        } else if (aero_guest_result(rdram, ctx, COUNT_FREE_BYTES, SAVE_PAK, ADD32(stack, FREE_BYTES), 0, 0) ==
-                   PAK_OK) {
+        } else if (aero_guest_result(rdram, ctx, AERO_ENTRY(aero_count_free_pak_bytes), PAK_MENU_STATE,
+                                     ADD32(stack, FREE_BYTES), 0, 0) == PAK_OK) {
             const int32_t free_bytes = MEM_W(FREE_BYTES, stack);
-            MEM_W(PAK_FREE_BYTES, SAVE_PAK) = free_bytes;
+            MEM_W(PAK_FREE_BYTES, PAK_MENU_STATE) = free_bytes;
             error = free_bytes / PAGE_BYTES < SAVE_NOTE_PAGES ? ERROR_NO_PAGES : create_empty_note(rdram, ctx);
         }
     }
@@ -216,43 +178,43 @@ static uint8_t create_ghosts(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static uint8_t finish_open(uint8_t* rdram, uint8_t error, gpr failed) {
-    MEM_H(0, PAK_ERROR) = error;
-    MEM_B(0, PAK_STATE) = error == PAK_OK ? STATE_READ_HEADER : STATE_IDLE;
-    MEM_B(0, failed) = error == PAK_OK ? STEP_CONTINUES : STEP_FAILED;
+    GLOBAL_H(GHOST_PAK_ERROR) = error;
+    GLOBAL_B(GHOST_PAK_STATE) = error == PAK_OK ? PAK_STATE_READ_HEADERS : PAK_STATE_IDLE;
+    POINTEE_B(failed) = error == PAK_OK ? STEP_CONTINUES : STEP_FAILED;
     return error == PAK_OK ? STEP_CONTINUES : STEP_FAILED;
 }
 
 static uint8_t finish_reading(uint8_t* rdram, uint8_t error, gpr failed) {
-    MEM_H(0, PAK_ERROR) = error;
+    GLOBAL_H(GHOST_PAK_ERROR) = error;
     if (error != PAK_OK && error != PAK_NOTE_NOT_FOUND) {
-        MEM_B(0, PAK_STATE) = STATE_IDLE;
+        GLOBAL_B(GHOST_PAK_STATE) = PAK_STATE_IDLE;
         return STEP_FAILED;
     }
     if (error == PAK_OK) {
-        MEM_H(0, SAVE_PAK_READY) = 1;
-        MEM_B(0, PAK_HEADERS_READ) = 1;
-        MEM_B(0, PAK_STATE) = STATE_IDLE;
+        GLOBAL_H(SAVE_PAK_READY) = 1;
+        GLOBAL_B(PAK_HEADERS_READ) = 1;
+        GLOBAL_B(GHOST_PAK_STATE) = PAK_STATE_IDLE;
     } else {
-        MEM_H(0, PAK_ERROR) = PAK_OK;
-        MEM_B(0, PAK_STATE) = STATE_CREATE_NOTE;
+        GLOBAL_H(GHOST_PAK_ERROR) = PAK_OK;
+        GLOBAL_B(GHOST_PAK_STATE) = PAK_STATE_CREATE_NOTE;
     }
-    MEM_B(0, failed) = STEP_CONTINUES;
+    POINTEE_B(failed) = STEP_CONTINUES;
     return STEP_CONTINUES;
 }
 
 static uint8_t finish_creating(uint8_t* rdram, uint8_t error, gpr failed) {
-    MEM_H(0, PAK_ERROR) = error;
-    MEM_H(0, SAVE_PAK_READY) = error == PAK_OK;
-    if (aero_japan && error == PAK_OK) MEM_B(0, PAK_HEADERS_READ) = 1;
-    MEM_B(0, PAK_STATE) = !aero_japan && error == PAK_OK ? STATE_NOTE_CREATED : STATE_IDLE;
-    MEM_B(0, failed) = STEP_CONTINUES;
+    GLOBAL_H(GHOST_PAK_ERROR) = error;
+    GLOBAL_H(SAVE_PAK_READY) = error == PAK_OK;
+    if (aero_japan && error == PAK_OK) GLOBAL_B(PAK_HEADERS_READ) = 1;
+    GLOBAL_B(GHOST_PAK_STATE) = !aero_japan && error == PAK_OK ? PAK_STATE_NOTE_CREATED : PAK_STATE_IDLE;
+    POINTEE_B(failed) = STEP_CONTINUES;
     return STEP_CONTINUES;
 }
 
 static uint8_t finish_created(uint8_t* rdram, gpr failed) {
-    MEM_B(0, PAK_STATE) = STATE_IDLE;
-    MEM_B(0, PAK_HEADERS_READ) = 1;
-    MEM_B(0, failed) = STEP_CONTINUES;
+    GLOBAL_B(GHOST_PAK_STATE) = PAK_STATE_IDLE;
+    GLOBAL_B(PAK_HEADERS_READ) = 1;
+    POINTEE_B(failed) = STEP_CONTINUES;
     return STEP_CONTINUES;
 }
 
@@ -263,18 +225,18 @@ void aero_step_ghost_pak(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     const gpr result = ADD32(ctx->r29, RESULT);
     aero_begin_menu_pak_access(rdram, ctx);
-    const uint8_t state = MEM_BU(0, PAK_STATE);
-    if (state == STATE_OPEN) {
-        MEM_B(0, result) = finish_open(rdram, open_save_pak(rdram, ctx, channel), failed);
-    } else if (state == STATE_READ_HEADER) {
-        MEM_B(0, result) = finish_reading(rdram, find_ghosts(rdram, ctx), failed);
-    } else if (state == STATE_CREATE_NOTE) {
-        MEM_B(0, result) = finish_creating(rdram, create_ghosts(rdram, ctx), failed);
-    } else if (state == STATE_NOTE_CREATED && !aero_japan) {
-        MEM_B(0, result) = finish_created(rdram, failed);
+    const uint8_t state = GLOBAL_BU(GHOST_PAK_STATE);
+    if (state == PAK_STATE_OPEN) {
+        POINTEE_B(result) = finish_open(rdram, open_save_pak(rdram, ctx, channel), failed);
+    } else if (state == PAK_STATE_READ_HEADERS) {
+        POINTEE_B(result) = finish_reading(rdram, find_ghosts(rdram, ctx), failed);
+    } else if (state == PAK_STATE_CREATE_NOTE) {
+        POINTEE_B(result) = finish_creating(rdram, create_ghosts(rdram, ctx), failed);
+    } else if (state == PAK_STATE_NOTE_CREATED && !aero_japan) {
+        POINTEE_B(result) = finish_created(rdram, failed);
     }
     aero_end_menu_pak_access(rdram, ctx);
-    ctx->r2 = MEM_BU(0, result);
+    ctx->r2 = POINTEE_BU(result);
     ctx->r29 = caller_stack;
 }
 
@@ -300,14 +262,14 @@ static uint32_t sum_sample_fields(uint16_t sample) {
 }
 
 static gpr saved_ghost(uint8_t* rdram) {
-    return ADD32(GHOST_BUFFERS, (uint32_t)MEM_W(0, SAVED_GHOST) * GHOST_BYTES);
+    return ADD32(GHOST_BUFFERS, (uint32_t)GLOBAL_W(SAVED_GHOST_SLOT) * GHOST_BYTES);
 }
 
 static uint32_t sum_ghost(uint8_t* rdram, gpr ghost) {
     uint32_t sum = 0;
-    for (int i = 0; i < GHOST_SAMPLES; ++i) {
-        const gpr sample = ADD32(ghost, i * GHOST_SAMPLE_BYTES);
-        sum += sum_sample_fields(MEM_HU(0, sample)) + sum_sample_fields(MEM_HU(2, sample));
+    for (int i = 0; i < GHOST_SAMPLE_PAIRS; ++i) {
+        const gpr samples = ADD32(ghost, i * GHOST_SAMPLE_PAIR_BYTES);
+        sum += sum_sample_fields(ELEMENT_HU(samples, 0)) + sum_sample_fields(ELEMENT_HU(samples, 1));
     }
     return sum;
 }
@@ -315,18 +277,18 @@ static uint32_t sum_ghost(uint8_t* rdram, gpr ghost) {
 static void describe_ghost(uint8_t* rdram, recomp_context* ctx, uint8_t index) {
     const gpr caller_stack = aero_guest_enter(ctx, 0x40);
     const gpr header = ADD32(PAK_GHOST_HEADER, index);
-    const gpr checksum = ADD32(PAK_GHOST_HEADER, HEADER_CHECKSUMS + index * 8);
+    const gpr checksum = ADD32(PAK_GHOST_HEADER, HEADER_CHECKSUMS + index * HEADER_CHECKSUM_SIZE);
     copy_text(rdram, ctx, PAK_GHOST_HEADER, DEFAULT_HEADER);
-    MEM_W(4, checksum) = (int32_t)sum_ghost(rdram, saved_ghost(rdram));
-    MEM_W(0, checksum) = 0;
+    MEM_W(U64_LOW, checksum) = (int32_t)sum_ghost(rdram, saved_ghost(rdram));
+    POINTEE_W(checksum) = 0;
     MEM_B(HEADER_CRAFT, header) = MEM_B(SETUP_CRAFT, RACE_SETUP);
     MEM_B(HEADER_PAINT, header) = MEM_B(SETUP_PAINT, RACE_SETUP);
-    MEM_B(HEADER_COURSE, header) = MEM_B(SETUP_TRACK, RACE_SETUP);
-    MEM_W(HEADER_TIME + index * 4, PAK_GHOST_HEADER) = MEM_W(RESULT_TOTAL_TIME, RACE_RESULT);
+    MEM_B(HEADER_COURSE, header) = MEM_B(SETUP_COURSE, RACE_SETUP);
+    MEM_W(HEADER_TIME + index * HEADER_TIME_SIZE, PAK_GHOST_HEADER) = MEM_W(RESULT_TOTAL_TIME, RACE_RESULT);
     MEM_B(HEADER_PRESENT, header) = 1;
-    MEM_B(HEADER_COURSE_GROUP, header) = MEM_B(SETUP_COURSE_GROUP, RACE_SETUP);
+    MEM_B(HEADER_DIFFICULTY, header) = MEM_B(SETUP_DIFFICULTY, RACE_SETUP);
     copy_text(rdram, ctx, ADD32(PAK_GHOST_HEADER, HEADER_END), HEADER_END_TEXT);
-    copy_words(rdram, ADD32(KNOWN_CHECKSUMS, index * 8), checksum, 2);
+    copy_words(rdram, ADD32(KNOWN_CHECKSUMS, index * HEADER_CHECKSUM_SIZE), checksum, 2);
     ctx->r29 = caller_stack;
 }
 
@@ -368,9 +330,9 @@ void aero_save_ghost(uint8_t* rdram, recomp_context* ctx) {
 }
 
 static int is_checksum_known(uint8_t* rdram, uint8_t index) {
-    const gpr stored = ADD32(PAK_GHOST_HEADER, HEADER_CHECKSUMS + index * 8);
-    const gpr known = ADD32(KNOWN_CHECKSUMS, index * 8);
-    return MEM_W(0, stored) == MEM_W(0, known) && MEM_W(4, stored) == MEM_W(4, known);
+    const gpr stored = ADD32(PAK_GHOST_HEADER, HEADER_CHECKSUMS + index * HEADER_CHECKSUM_SIZE);
+    const gpr known = ADD32(KNOWN_CHECKSUMS, index * HEADER_CHECKSUM_SIZE);
+    return POINTEE_W(stored) == POINTEE_W(known) && MEM_W(U64_LOW, stored) == MEM_W(U64_LOW, known);
 }
 
 static uint8_t load_ghost(uint8_t* rdram, recomp_context* ctx, GhostSlot slot, gpr destination) {
@@ -392,11 +354,12 @@ void aero_load_ghost(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     const GhostSlot unset = {MEM_W(UNSET_OFFSET, ctx->r29), MEM_BU(UNSET_INDEX, ctx->r29)};
     aero_begin_menu_pak_access(rdram, ctx);
-    uint8_t error = (uint8_t)aero_open_pak_channel(rdram, ctx, SERIAL_QUEUE, SAVE_PAK, channel, LOAD_MESSAGE);
+    uint8_t error =
+        (uint8_t)aero_open_pak_channel(rdram, ctx, PAK_ACCESS_SERIAL_QUEUE, PAK_MENU_STATE, channel, LOAD_MESSAGE);
     const int is_open = error == PAK_OK;
     if (is_open) error = load_ghost(rdram, ctx, choose_slot(choice, FIRST_CHOICE, unset), destination);
     aero_end_menu_pak_access(rdram, ctx);
-    if (!is_open) MEM_B(0, PAK_HEADERS_READ) = 0;
+    if (!is_open) GLOBAL_B(PAK_HEADERS_READ) = 0;
     ctx->r2 = error;
     ctx->r29 = caller_stack;
 }

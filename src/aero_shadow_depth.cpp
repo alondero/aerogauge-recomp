@@ -1,6 +1,7 @@
 #include "aero_shadow_depth.h"
 
 #include "recomp.h"
+#include "aero_guest_globals.h"
 
 namespace {
 
@@ -22,13 +23,11 @@ constexpr uint32_t kShadowDepthCompare = kZModeDecal | kZCompare;
 constexpr uint32_t kEndDisplayListOpcode = 0xB8u;
 
 uint32_t read_word(const uint8_t* rdram, uint32_t offset) {
-    const gpr guest_address = 0xFFFFFFFF80000000ull + offset;
-    return static_cast<uint32_t>(MEM_W(0, guest_address));
+    return static_cast<uint32_t>(MEM_W(offset, RDRAM_SEGMENT));
 }
 
 void write_word(uint8_t* rdram, uint32_t offset, uint32_t value) {
-    const gpr guest_address = 0xFFFFFFFF80000000ull + offset;
-    MEM_W(0, guest_address) = static_cast<int32_t>(value);
+    MEM_W(offset, RDRAM_SEGMENT) = static_cast<int32_t>(value);
 }
 
 }

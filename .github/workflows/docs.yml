@@ -37,6 +37,12 @@ jobs:
         run: python3 -B tests/test_comment_ratchet.py
       - name: Check comment ratchet
         run: python3 -B scripts/check_comments.py
+      - name: Check readability checker
+        run: python3 -B tests/test_readability.py
+      - name: Check generated guest function names
+        run: python3 -B scripts/gen_guest_functions.py --check
+      - name: Check names of functions, addresses, and offsets
+        run: python3 -B scripts/check_readability.py
       - name: Check Android build regressions
         run: python3 -B tests/test_android_build.py
       - name: Check launcher manifest
