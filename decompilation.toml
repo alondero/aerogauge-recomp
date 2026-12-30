@@ -333,8 +333,8 @@ verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent
 notes = "USA entry: 0x8005CED4; Japan Rev A entry: 0x8005D520"
 
 [[replacement]]
-symbol = "aero_control_respawn"
-label = "Respawn control mode"
+symbol = "aero_control_finished"
+label = "Finished control mode"
 unit = "vehicle-controls"
 status = "behavioral"
 source = "src/aero_vehicle_controls.c"
@@ -343,8 +343,8 @@ verification = "CTest rom_equivalence_us / rom_equivalence_jp compare persistent
 notes = "USA entry: 0x8005D04C; Japan Rev A entry: 0x8005D6A8"
 
 [[replacement]]
-symbol = "aero_control_idle"
-label = "Idle control mode"
+symbol = "aero_control_wrecked"
+label = "Wrecked control mode"
 unit = "vehicle-controls"
 status = "behavioral"
 source = "src/aero_vehicle_controls.c"
@@ -1893,8 +1893,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80067B7C; Japan Rev A entry: 0x8006860C"
 
 [[replacement]]
-symbol = "aero_configure_player_voices"
-label = "Configure player voices"
+symbol = "aero_delete_sequence_player"
+label = "Delete sequence player"
 unit = "synthesizer"
 status = "behavioral"
 source = "src/aero_synthesizer.c"
@@ -1903,8 +1903,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80067E50; Japan Rev A entry: 0x800688E0"
 
 [[replacement]]
-symbol = "aero_configure_voices"
-label = "Configure voices"
+symbol = "aero_delete_sound_player"
+label = "Delete sound player"
 unit = "synthesizer"
 status = "behavioral"
 source = "src/aero_synthesizer.c"
@@ -3993,8 +3993,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8002D350; Japan Rev A entry: 0x8002DD28"
 
 [[replacement]]
-symbol = "aero_draw_course_badge"
-label = "Draw course badge"
+symbol = "aero_draw_results_table_panel"
+label = "Draw results table panel"
 unit = "results-panels"
 status = "behavioral"
 source = "src/aero_results_panels.c"
@@ -4003,8 +4003,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80028710; Japan Rev A entry: 0x80028F90"
 
 [[replacement]]
-symbol = "aero_draw_race_heading"
-label = "Draw race heading"
+symbol = "aero_draw_best_lap_heading"
+label = "Draw best lap heading"
 unit = "results-panels"
 status = "behavioral"
 source = "src/aero_results_panels.c"
@@ -4083,8 +4083,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80029514; Japan Rev A entry: 0x80029DA4"
 
 [[replacement]]
-symbol = "aero_draw_player_time"
-label = "Draw player time"
+symbol = "aero_draw_winner_time"
+label = "Draw winner time"
 unit = "results-panels"
 status = "behavioral"
 source = "src/aero_results_panels.c"
@@ -4103,8 +4103,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80029A94; Japan Rev A entry: 0x8002A37C"
 
 [[replacement]]
-symbol = "aero_draw_winner_banner"
-label = "Draw winner banner"
+symbol = "aero_draw_winner_glow"
+label = "Draw winner glow"
 unit = "results-panels"
 status = "behavioral"
 source = "src/aero_results_panels.c"
@@ -4143,8 +4143,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8002A0D0; Japan Rev A entry: 0x8002A9D8"
 
 [[replacement]]
-symbol = "aero_draw_course_panel"
-label = "Draw course panel"
+symbol = "aero_draw_round_number"
+label = "Draw round number"
 unit = "results-panels"
 status = "behavioral"
 source = "src/aero_results_panels.c"
@@ -4183,8 +4183,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8002C080; Japan Rev A entry: 0x8002CA3C"
 
 [[replacement]]
-symbol = "aero_blink_player_row"
-label = "Blink player row"
+symbol = "aero_blink_lose_banner"
+label = "Blink lose banner"
 unit = "results-panels"
 status = "behavioral"
 source = "src/aero_results_panels.c"
@@ -4343,8 +4343,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80009EE0; Japan Rev A entry: 0x8000A508"
 
 [[replacement]]
-symbol = "aero_scroll_square_overlay"
-label = "Scroll square overlay"
+symbol = "aero_scroll_course_water"
+label = "Scroll course water"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4623,8 +4623,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000BCB0; Japan Rev A entry: 0x8000C36C"
 
 [[replacement]]
-symbol = "aero_scroll_wide_overlay"
-label = "Scroll wide overlay"
+symbol = "aero_scroll_course_lava"
+label = "Scroll course lava"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4633,8 +4633,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000BEDC; Japan Rev A entry: 0x8000C5C8"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c000"
-label = "Pose course object c000"
+symbol = "aero_unused_course_pose_1"
+label = "Unused course pose 1"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4643,8 +4643,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C000; Japan Rev A entry: 0x8000C6E8"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c020"
-label = "Pose course object c020"
+symbol = "aero_unused_course_pose_2"
+label = "Unused course pose 2"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4653,8 +4653,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C020; Japan Rev A entry: 0x8000C708"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c040"
-label = "Pose course object c040"
+symbol = "aero_unused_course_pose_3"
+label = "Unused course pose 3"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4663,8 +4663,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C040; Japan Rev A entry: 0x8000C728"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c060"
-label = "Pose course object c060"
+symbol = "aero_unused_course_pose_4"
+label = "Unused course pose 4"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4673,8 +4673,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C060; Japan Rev A entry: 0x8000C748"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c080"
-label = "Pose course object c080"
+symbol = "aero_unused_course_pose_5"
+label = "Unused course pose 5"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4683,8 +4683,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C080; Japan Rev A entry: 0x8000C768"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c0a0"
-label = "Pose course object c0a0"
+symbol = "aero_unused_course_pose_6"
+label = "Unused course pose 6"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4693,8 +4693,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C0A0; Japan Rev A entry: 0x8000C788"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c0c0"
-label = "Pose course object c0c0"
+symbol = "aero_unused_course_pose_7"
+label = "Unused course pose 7"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4703,8 +4703,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C0C0; Japan Rev A entry: 0x8000C7A8"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c0e0"
-label = "Pose course object c0e0"
+symbol = "aero_unused_course_pose_8"
+label = "Unused course pose 8"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4713,8 +4713,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C0E0; Japan Rev A entry: 0x8000C7C8"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c100"
-label = "Pose course object c100"
+symbol = "aero_unused_course_pose_9"
+label = "Unused course pose 9"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4803,8 +4803,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C6B4; Japan Rev A entry: 0x8000CDD0"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c938"
-label = "Pose course object c938"
+symbol = "aero_unused_course_pose_10"
+label = "Unused course pose 10"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4813,8 +4813,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C938; Japan Rev A entry: 0x8000D054"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c958"
-label = "Pose course object c958"
+symbol = "aero_unused_course_pose_11"
+label = "Unused course pose 11"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4833,8 +4833,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C978; Japan Rev A entry: 0x8000D094"
 
 [[replacement]]
-symbol = "aero_pose_course_object_c99c"
-label = "Pose course object c99c"
+symbol = "aero_unused_course_pose_12"
+label = "Unused course pose 12"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4863,8 +4863,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000C9DC; Japan Rev A entry: 0x8000D0FC"
 
 [[replacement]]
-symbol = "aero_pose_course_object_cbb4"
-label = "Pose course object cbb4"
+symbol = "aero_unused_course_pose_13"
+label = "Unused course pose 13"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4873,8 +4873,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000CBB4; Japan Rev A entry: 0x8000D2C4"
 
 [[replacement]]
-symbol = "aero_pose_course_object_cbd4"
-label = "Pose course object cbd4"
+symbol = "aero_unused_course_pose_14"
+label = "Unused course pose 14"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -4883,8 +4883,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000CBD4; Japan Rev A entry: 0x8000D2E4"
 
 [[replacement]]
-symbol = "aero_pose_course_object_cbf4"
-label = "Pose course object cbf4"
+symbol = "aero_unused_course_pose_15"
+label = "Unused course pose 15"
 unit = "course-animation"
 status = "behavioral"
 source = "src/aero_course_animation.c"
@@ -5183,8 +5183,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000F5F4; Japan Rev A entry: 0x8000FAAC"
 
 [[replacement]]
-symbol = "aero_run_title_demo"
-label = "Run title demo"
+symbol = "aero_run_no_controller_demo"
+label = "Run no controller demo"
 unit = "attract"
 status = "behavioral"
 source = "src/aero_attract.c"
@@ -5203,8 +5203,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000F990; Japan Rev A entry: 0x8000FE60"
 
 [[replacement]]
-symbol = "aero_run_ending_race_a"
-label = "Run ending race a"
+symbol = "aero_run_normal_ending_race"
+label = "Run normal ending race"
 unit = "attract"
 status = "behavioral"
 source = "src/aero_attract.c"
@@ -5213,8 +5213,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000FA40; Japan Rev A entry: 0x8000FF10"
 
 [[replacement]]
-symbol = "aero_draw_ending_race_a"
-label = "Draw ending race a"
+symbol = "aero_draw_normal_ending_race"
+label = "Draw normal ending race"
 unit = "attract"
 status = "behavioral"
 source = "src/aero_attract.c"
@@ -5243,8 +5243,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000FB90; Japan Rev A entry: 0x80010080"
 
 [[replacement]]
-symbol = "aero_run_ending_race_b"
-label = "Run ending race b"
+symbol = "aero_run_perfect_ending_race"
+label = "Run perfect ending race"
 unit = "attract"
 status = "behavioral"
 source = "src/aero_attract.c"
@@ -5253,8 +5253,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000FC10; Japan Rev A entry: 0x80010120"
 
 [[replacement]]
-symbol = "aero_draw_ending_race_b"
-label = "Draw ending race b"
+symbol = "aero_draw_perfect_ending_race"
+label = "Draw perfect ending race"
 unit = "attract"
 status = "behavioral"
 source = "src/aero_attract.c"
@@ -5313,8 +5313,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010548; Japan Rev A entry: 0x80010AA4"
 
 [[replacement]]
-symbol = "aero_init_result_panel"
-label = "Init result panel"
+symbol = "aero_init_race_clock"
+label = "Init race clock"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5343,8 +5343,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010870; Japan Rev A entry: 0x80010DF0"
 
 [[replacement]]
-symbol = "aero_init_hud_speed"
-label = "Init hud speed"
+symbol = "aero_init_hud_damage"
+label = "Init hud damage"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5353,8 +5353,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010A68; Japan Rev A entry: 0x80010FF0"
 
 [[replacement]]
-symbol = "aero_init_hud_dial"
-label = "Init hud dial"
+symbol = "aero_init_hud_speedometer"
+label = "Init hud speedometer"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5373,8 +5373,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010BBC; Japan Rev A entry: 0x80011140"
 
 [[replacement]]
-symbol = "aero_init_hud_lights"
-label = "Init hud lights"
+symbol = "aero_init_hud_start_message"
+label = "Init hud start message"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5383,8 +5383,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010C14; Japan Rev A entry: 0x80011198"
 
 [[replacement]]
-symbol = "aero_init_hud_slider"
-label = "Init hud slider"
+symbol = "aero_init_hud_wrong_way"
+label = "Init hud wrong way"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5393,8 +5393,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010C4C; Japan Rev A entry: 0x800111D0"
 
 [[replacement]]
-symbol = "aero_init_hud_position"
-label = "Init hud position"
+symbol = "aero_init_hud_lap_times"
+label = "Init hud lap times"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5403,8 +5403,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010C88; Japan Rev A entry: 0x8001120C"
 
 [[replacement]]
-symbol = "aero_init_hud_times"
-label = "Init hud times"
+symbol = "aero_init_hud_rank"
+label = "Init hud rank"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5413,8 +5413,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010D08; Japan Rev A entry: 0x8001128C"
 
 [[replacement]]
-symbol = "aero_init_hud_map"
-label = "Init hud map"
+symbol = "aero_init_hud_view_selector"
+label = "Init hud view selector"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5423,8 +5423,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010D88; Japan Rev A entry: 0x8001130C"
 
 [[replacement]]
-symbol = "aero_init_hud_gauge"
-label = "Init hud gauge"
+symbol = "aero_init_hud_temperature"
+label = "Init hud temperature"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5443,8 +5443,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010E40; Japan Rev A entry: 0x800113C8"
 
 [[replacement]]
-symbol = "aero_update_hud_speed"
-label = "Update hud speed"
+symbol = "aero_update_hud_damage"
+label = "Update hud damage"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5453,8 +5453,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80010F78; Japan Rev A entry: 0x800114FC"
 
 [[replacement]]
-symbol = "aero_update_hud_lights"
-label = "Update hud lights"
+symbol = "aero_update_hud_start_message"
+label = "Update hud start message"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5463,8 +5463,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80011214; Japan Rev A entry: 0x800117A8"
 
 [[replacement]]
-symbol = "aero_update_hud_slider"
-label = "Update hud slider"
+symbol = "aero_update_hud_wrong_way"
+label = "Update hud wrong way"
 unit = "race-hud"
 status = "behavioral"
 source = "src/aero_race_hud.c"
@@ -5553,8 +5553,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x800114C0; Japan Rev A entry: 0x80011A5C"
 
 [[replacement]]
-symbol = "aero_tune_height"
-label = "Tune height"
+symbol = "aero_tune_depth"
+label = "Tune depth"
 unit = "tuning"
 status = "behavioral"
 source = "src/aero_tuning.c"
@@ -6123,8 +6123,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x800156E4; Japan Rev A entry: 0x80016040"
 
 [[replacement]]
-symbol = "aero_cpu_respawn_at_start"
-label = "Cpu respawn at start"
+symbol = "aero_cpu_control_finished"
+label = "Cpu control finished"
 unit = "cpu-driver"
 status = "behavioral"
 source = "src/aero_cpu_driver.c"
@@ -6133,8 +6133,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8001573C; Japan Rev A entry: 0x8001609C"
 
 [[replacement]]
-symbol = "aero_cpu_vanish"
-label = "Cpu vanish"
+symbol = "aero_cpu_control_wrecked"
+label = "Cpu control wrecked"
 unit = "cpu-driver"
 status = "behavioral"
 source = "src/aero_cpu_driver.c"
@@ -6463,8 +6463,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8001728C; Japan Rev A entry: 0x80017C58"
 
 [[replacement]]
-symbol = "aero_select_course_song"
-label = "Select course song"
+symbol = "aero_reset_championship_rounds"
+label = "Reset championship rounds"
 unit = "race-setup"
 status = "behavioral"
 source = "src/aero_race_setup.c"
@@ -6713,8 +6713,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x800199A0; Japan Rev A entry: 0x8001A3D8"
 
 [[replacement]]
-symbol = "aero_draw_course_markers"
-label = "Draw course markers"
+symbol = "aero_draw_minimap"
+label = "Draw minimap"
 unit = "hud-panels"
 status = "behavioral"
 source = "src/aero_hud_panels.c"
@@ -6743,8 +6743,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8001A750; Japan Rev A entry: 0x8001B1BC"
 
 [[replacement]]
-symbol = "aero_draw_speed_gauge"
-label = "Draw speed gauge"
+symbol = "aero_draw_damage_gauge"
+label = "Draw damage gauge"
 unit = "hud-panels"
 status = "behavioral"
 source = "src/aero_hud_panels.c"
@@ -6783,8 +6783,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8001B004; Japan Rev A entry: 0x8001BAAC"
 
 [[replacement]]
-symbol = "aero_draw_energy_gauge"
-label = "Draw energy gauge"
+symbol = "aero_draw_temperature_gauge"
+label = "Draw temperature gauge"
 unit = "hud-panels"
 status = "behavioral"
 source = "src/aero_hud_panels.c"
@@ -7043,8 +7043,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80065AD0; absent from Japan Rev A"
 
 [[replacement]]
-symbol = "aero_find_safe_position"
-label = "Find safe position"
+symbol = "aero_find_place_needed"
+label = "Find place needed"
 unit = "usa-captions"
 status = "behavioral"
 source = "src/aero_usa_captions.c"
@@ -7073,8 +7073,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8000DE54; absent from Japan Rev A"
 
 [[replacement]]
-symbol = "aero_reset_demo_position"
-label = "Reset demo position"
+symbol = "aero_reset_final_position"
+label = "Reset final position"
 unit = "usa-captions"
 status = "behavioral"
 source = "src/aero_usa_captions.c"
@@ -7083,8 +7083,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8001BAD4; absent from Japan Rev A"
 
 [[replacement]]
-symbol = "aero_draw_demo_position"
-label = "Draw demo position"
+symbol = "aero_draw_final_position"
+label = "Draw final position"
 unit = "usa-captions"
 status = "behavioral"
 source = "src/aero_usa_captions.c"
@@ -7633,8 +7633,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8003F98C; Japan Rev A entry: 0x80040848"
 
 [[replacement]]
-symbol = "aero_draw_craft_nameplate"
-label = "Draw craft nameplate"
+symbol = "aero_draw_craft_ring"
+label = "Draw craft ring"
 unit = "craft-page"
 status = "behavioral"
 source = "src/aero_craft_page.c"
@@ -7643,8 +7643,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8003FC40; Japan Rev A entry: 0x80040B0C"
 
 [[replacement]]
-symbol = "aero_draw_craft_maker_logo"
-label = "Draw craft maker logo"
+symbol = "aero_draw_craft_chart"
+label = "Draw craft chart"
 unit = "craft-page"
 status = "behavioral"
 source = "src/aero_craft_page.c"
@@ -7673,8 +7673,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80040698; Japan Rev A entry: 0x80041588"
 
 [[replacement]]
-symbol = "aero_draw_craft_description"
-label = "Draw craft description"
+symbol = "aero_draw_selected_craft_name"
+label = "Draw selected craft name"
 unit = "craft-page"
 status = "behavioral"
 source = "src/aero_craft_page.c"
@@ -8563,8 +8563,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8007BA30; absent from Japan Rev A"
 
 [[replacement]]
-symbol = "aero_draw_craft_select_title"
-label = "Draw craft select title"
+symbol = "aero_draw_craft_panel_shade"
+label = "Draw craft panel shade"
 unit = "craft-select"
 status = "behavioral"
 source = "src/aero_craft_select.c"
@@ -8583,8 +8583,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8004149C; Japan Rev A entry: 0x800423BC"
 
 [[replacement]]
-symbol = "aero_draw_craft_select_side"
-label = "Draw craft select side"
+symbol = "aero_draw_craft_ring_shade"
+label = "Draw craft ring shade"
 unit = "craft-select"
 status = "behavioral"
 source = "src/aero_craft_select.c"
@@ -8673,8 +8673,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80042E88; Japan Rev A entry: 0x80043E1C"
 
 [[replacement]]
-symbol = "aero_draw_versus_emblem"
-label = "Draw versus emblem"
+symbol = "aero_draw_versus_ring"
+label = "Draw versus ring"
 unit = "versus-select"
 status = "behavioral"
 source = "src/aero_versus_select.c"
@@ -8693,8 +8693,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80043AC8; Japan Rev A entry: 0x80044A74"
 
 [[replacement]]
-symbol = "aero_draw_versus_labels"
-label = "Draw versus labels"
+symbol = "aero_draw_versus_charts"
+label = "Draw versus charts"
 unit = "versus-select"
 status = "behavioral"
 source = "src/aero_versus_select.c"
@@ -8743,8 +8743,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80044E4C; Japan Rev A entry: 0x80045E34"
 
 [[replacement]]
-symbol = "aero_draw_versus_captions"
-label = "Draw versus captions"
+symbol = "aero_draw_versus_names"
+label = "Draw versus names"
 unit = "versus-select"
 status = "behavioral"
 source = "src/aero_versus_select.c"
@@ -8763,8 +8763,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80045114; Japan Rev A entry: 0x8004610C"
 
 [[replacement]]
-symbol = "aero_draw_versus_column"
-label = "Draw versus column"
+symbol = "aero_draw_versus_shade"
+label = "Draw versus shade"
 unit = "versus-select"
 status = "behavioral"
 source = "src/aero_versus_select.c"
@@ -8823,8 +8823,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x800464E0; Japan Rev A entry: 0x80047560"
 
 [[replacement]]
-symbol = "aero_draw_course_emblem"
-label = "Draw course emblem"
+symbol = "aero_draw_course_ring"
+label = "Draw course ring"
 unit = "course-select"
 status = "behavioral"
 source = "src/aero_course_select.c"
@@ -8853,8 +8853,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80047A78; Japan Rev A entry: 0x80048AA8"
 
 [[replacement]]
-symbol = "aero_draw_record_choice"
-label = "Draw record choice"
+symbol = "aero_draw_lap_choice"
+label = "Draw lap choice"
 unit = "course-select"
 status = "behavioral"
 source = "src/aero_course_select.c"
@@ -8863,8 +8863,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80047C54; Japan Rev A entry: 0x80048C90"
 
 [[replacement]]
-symbol = "aero_draw_course_level"
-label = "Draw course level"
+symbol = "aero_draw_course_laps"
+label = "Draw course laps"
 unit = "course-select"
 status = "behavioral"
 source = "src/aero_course_select.c"
@@ -8883,8 +8883,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80048014; Japan Rev A entry: 0x8004905C"
 
 [[replacement]]
-symbol = "aero_draw_course_columns"
-label = "Draw course columns"
+symbol = "aero_draw_course_view_shade"
+label = "Draw course view shade"
 unit = "course-select"
 status = "behavioral"
 source = "src/aero_course_select.c"
@@ -8913,8 +8913,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8004882C; Japan Rev A entry: 0x80049890"
 
 [[replacement]]
-symbol = "aero_read_record_choice_input"
-label = "Read record choice input"
+symbol = "aero_read_lap_choice_input"
+label = "Read lap choice input"
 unit = "course-select"
 status = "behavioral"
 source = "src/aero_course_select.c"
@@ -8963,8 +8963,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80049BA0; Japan Rev A entry: 0x8004AC40"
 
 [[replacement]]
-symbol = "aero_draw_footer_button"
-label = "Draw footer button"
+symbol = "aero_draw_footer_panel"
+label = "Draw footer panel"
 unit = "menu-footer"
 status = "behavioral"
 source = "src/aero_menu_footer.c"
@@ -8983,8 +8983,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x8004A0E8; Japan Rev A entry: 0x8004B188"
 
 [[replacement]]
-symbol = "aero_draw_menu_borders"
-label = "Draw menu borders"
+symbol = "aero_draw_mode_heading"
+label = "Draw mode heading"
 unit = "menu-borders"
 status = "behavioral"
 source = "src/aero_menu_borders.c"
@@ -9633,8 +9633,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80055B14; Japan Rev A entry: 0x80056580"
 
 [[replacement]]
-symbol = "aero_draw_reset_notice"
-label = "Draw reset notice"
+symbol = "aero_draw_save_error"
+label = "Draw save error"
 unit = "aero-menu-setup"
 status = "behavioral"
 source = "src/aero_menu_setup.c"
@@ -9673,8 +9673,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x800569BC; absent from Japan Rev A"
 
 [[replacement]]
-symbol = "aero_set_up_menu_footer"
-label = "Set up menu footer"
+symbol = "aero_set_up_menu_logo"
+label = "Set up menu logo"
 unit = "aero-menu-setup"
 status = "behavioral"
 source = "src/aero_menu_setup.c"
@@ -9683,8 +9683,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80057200; Japan Rev A entry: 0x800573C0"
 
 [[replacement]]
-symbol = "aero_set_up_menu_border"
-label = "Set up menu border"
+symbol = "aero_set_up_mode_heading"
+label = "Set up mode heading"
 unit = "aero-menu-setup"
 status = "behavioral"
 source = "src/aero_menu_setup.c"
@@ -10613,8 +10613,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80064D40; Japan Rev A entry: 0x800656C0"
 
 [[replacement]]
-symbol = "aero_handle_signal_done"
-label = "Handle signal done"
+symbol = "aero_handle_rsp_done"
+label = "Handle rsp done"
 unit = "scheduler"
 status = "behavioral"
 source = "src/aero_scheduler.c"
@@ -10623,8 +10623,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80064E60; Japan Rev A entry: 0x800657F0"
 
 [[replacement]]
-symbol = "aero_handle_display_done"
-label = "Handle display done"
+symbol = "aero_handle_rdp_done"
+label = "Handle rdp done"
 unit = "scheduler"
 status = "behavioral"
 source = "src/aero_scheduler.c"
@@ -10973,8 +10973,8 @@ verification = "CTest rom_differential_us_* / rom_differential_jp_* compare touc
 notes = "USA entry: 0x80033E9C; Japan Rev A entry: 0x800349E4"
 
 [[replacement]]
-symbol = "aero_draw_ghost_button_help"
-label = "Draw ghost button help"
+symbol = "aero_draw_ghost_footer_note"
+label = "Draw ghost footer note"
 unit = "ghost-select-drawing"
 status = "behavioral"
 source = "src/aero_ghost_select_drawing.c"

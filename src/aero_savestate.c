@@ -9,22 +9,17 @@
 #include "aero_region.h"
 #include "aero_log.h"
 #include "aero_port_seams.h"
+#include "aero_guest.h"
 
 extern void ultramodern_relink_thread_contexts(uint8_t* rdram);
 
 extern uint64_t osGetTime(void);
 
-#define SCENE_CUR   AERO_ADDR(0x8013FF80u, 0x8013D000u)
-#define SCENE_REQ   AERO_ADDR(0x8013FF84u, 0x8013D004u)
-#define SCENE_PHASE AERO_ADDR(0x8013FF88u, 0x8013D008u)
 #define RDRAM_SNAP_SIZE 0x800000u
-
-static const uint32_t k_ostime_anchors[] = {
-    0x8016C4F0u,
-};
 
 #define STATE_MAGIC "AEROSTAT"
 #define STATE_VERSION 2u
+#define SETTLED_TICKS 30
 typedef struct {
     char     magic[8];
     uint32_t version;
@@ -62,7 +57,7 @@ static void do_save(uint8_t* rdram, const char* path) {
     h.version    = STATE_VERSION;
     h.region     = AERO_BRANCH(0u, 1u);
     h.rdram_size = RDRAM_SNAP_SIZE;
-    h.scene      = (uint32_t)MEM_W(0, (gpr)(int32_t)SCENE_CUR);
+    h.scene      = (uint32_t)GLOBAL_W(SCENE_CURRENT);
     h.os_time    = osGetTime();
     int ok = (fwrite(&h, 1, sizeof(h), f) == sizeof(h)) &&
              (fwrite(rdram, 1, RDRAM_SNAP_SIZE, f) == RDRAM_SNAP_SIZE);
@@ -123,14 +118,11 @@ static void do_load(uint8_t* rdram, const char* path) {
     ultramodern_relink_thread_contexts(rdram);
     {
         uint64_t delta = osGetTime() - h.os_time;
-        for (size_t i = 0; i < sizeof(k_ostime_anchors) / sizeof(k_ostime_anchors[0]); i++) {
-            uint32_t hi_addr = AERO_ADDR(k_ostime_anchors[i], 0x801694F0u);
-            uint64_t t = ((uint64_t)(uint32_t)MEM_W(0, (gpr)(int32_t)hi_addr) << 32) |
-                          (uint64_t)(uint32_t)MEM_W(4, (gpr)(int32_t)hi_addr);
-            t += delta;
-            MEM_W(0, (gpr)(int32_t)hi_addr) = (int32_t)(uint32_t)(t >> 32);
-            MEM_W(4, (gpr)(int32_t)hi_addr) = (int32_t)(uint32_t)t;
-        }
+        uint64_t t = ((uint64_t)(uint32_t)GLOBAL_W(TIME_ANCHOR) << 32) |
+                      (uint64_t)(uint32_t)MEM_W(U64_LOW, TIME_ANCHOR);
+        t += delta;
+        GLOBAL_W(TIME_ANCHOR) = (int32_t)(uint32_t)(t >> 32);
+        MEM_W(U64_LOW, TIME_ANCHOR) = (int32_t)(uint32_t)t;
     }
     AERO_LOG_INFO("savestate", "loaded %u bytes from %s (scene=%u)\n",
             RDRAM_SNAP_SIZE, path, h.scene);
@@ -162,21 +154,21 @@ void aero_savestate_tick(uint8_t* rdram) {
         const char* l = getenv("AERO_STATE_LOAD");
         env_load = (l != NULL && l[0] != '\0') ? l : NULL;
         const char* lm = getenv("AERO_STATE_LOAD_SCENE");
-        load_at_scene = (lm != NULL) ? atoi(lm) : 3;
+        load_at_scene = (lm != NULL) ? atoi(lm) : SCENE_TITLE;
         const char* ld = getenv("AERO_STATE_LOAD_DELAY");
         load_delay = (ld != NULL) ? atoi(ld) : 0;
         const char* s = getenv("AERO_STATE_SAVE");
         env_save = (s != NULL && s[0] != '\0') ? s : NULL;
         const char* st = getenv("AERO_STATE_SAVE_SCENE");
-        save_target_scene = (st != NULL) ? atoi(st) : 5;
+        save_target_scene = (st != NULL) ? atoi(st) : SCENE_RACE;
         const char* d = getenv("AERO_STATE_SAVE_DELAY");
         save_delay = (d != NULL) ? atoi(d) : 0;
     }
 
-    int scene = (int32_t)MEM_W(0, (gpr)(int32_t)SCENE_CUR);
+    int scene = (int32_t)GLOBAL_W(SCENE_CURRENT);
 
-    uint32_t req_scene = (uint32_t)MEM_W(0, (gpr)(int32_t)SCENE_REQ);
-    uint32_t phase     = (uint32_t)MEM_W(0, (gpr)(int32_t)SCENE_PHASE);
+    uint32_t req_scene = (uint32_t)GLOBAL_W(SCENE_REQUESTED);
+    uint32_t phase     = (uint32_t)GLOBAL_W(SCENE_PHASE);
     static uint32_t stable_scene = ~0u;
     static int stable_ticks;
     if ((uint32_t)scene != stable_scene || (uint32_t)scene != req_scene) {
@@ -184,8 +176,8 @@ void aero_savestate_tick(uint8_t* rdram) {
         stable_ticks = 0;
     }
     stable_ticks++;
-    int settled = ((uint32_t)scene == req_scene) && stable_ticks >= 30 &&
-                  (scene != 5 || phase == 3);
+    int settled = ((uint32_t)scene == req_scene) && stable_ticks >= SETTLED_TICKS &&
+                  (scene != SCENE_RACE || phase == PHASE_RACING);
 
     if (env_load != NULL && scene == load_at_scene && settled) {
         if (load_ticks++ >= load_delay) {
@@ -205,7 +197,7 @@ void aero_savestate_tick(uint8_t* rdram) {
         }
     }
 
-    if (scene < 2 || !settled) {
+    if (scene < SCENE_SEQUENCE || !settled) {
         static int held_logged;
         uint32_t pending = atomic_load_explicit(&g_req, memory_order_relaxed);
         if (pending != 0 && !held_logged) {

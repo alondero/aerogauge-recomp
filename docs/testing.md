@@ -57,6 +57,9 @@ python -B tests/test_generated_files.py
 python -B tests/test_host_checks.py
 python -B tests/test_comment_ratchet.py
 python -B scripts/check_comments.py
+python -B tests/test_readability.py
+python -B scripts/gen_guest_functions.py --check
+python -B scripts/check_readability.py
 python -B -m unittest tests.test_game_scenario tests.test_automation_harness
 python -B tests/test_android_build.py
 python -B -m unittest tests.test_required_unittests tests.test_cold_configure_contracts
@@ -67,7 +70,10 @@ A full build registers the scenario-runner and integration-contract pair as the
 silently. The automation test compiles the input, retrace and exit callbacks from
 `src/main.cpp` with the real replay runtime and result writer, and lets the real
 scenario runner launch that program, so the C++ writer and the Python reader must
-agree. It needs g++, but no ROM, SDL or GPU. The patch tests cover repeated application, already-applied prefixes,
+agree. It needs g++, but no ROM, SDL or GPU. `check_readability.py` rejects unnamed
+functions, addresses, and offsets in `src/`; see
+[Names, addresses, and offsets](decompilation.md#names-addresses-and-offsets).
+The patch tests cover repeated application, already-applied prefixes,
 and local edit preservation. The generated-file tests exercise both regional
 outputs and both path separator styles. They also verify missing required
 inputs fail and that generation mismatches restore the developer's original

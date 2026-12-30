@@ -177,11 +177,21 @@ The race parameter block at 0x8013FF90 has these fields used by the port:
 
 | Offset | Meaning |
 | --- | --- |
-| +0x00 | Race mode: 4 for a menu-launched race, 7 for an attract demo |
-| +0x04 | Course group used by the game's record and music tables |
+| +0x00 | Race mode, `RACE_MODE_*` |
+| +0x02 (s16) | Length of a demo in seconds |
+| +0x04 | Difficulty: novice, intermediate, or expert |
 | +0x05 / +0x06 | Player 1 and Player 2 craft numbers |
+| +0x07 / +0x08 | Player 1 and Player 2 paint |
+| +0x09 | Start position |
+| +0x0A | Unknown: set to 8, with no reader found in the USA ROM |
 | +0x0B | Track index, 0 through 5 |
-| +0x1A | Initialization flag set by the scene manager |
+| +0x0C | Place needed to qualify; written but never read |
+| +0x10 / +0x14 | Player 1 and Player 2 control assignments |
+| +0x18 | Endless laps |
+| +0x19 | Ghost source |
+| +0x1A | Handicap |
+
+`src/aero_race_layout.h` names these fields as `SETUP_*` and their values.
 
 The scene driver copies the requested scene into the current scene before it
 runs the scene handler. Race setup must therefore publish the race parameters
@@ -340,8 +350,8 @@ configuration contains no instruction hooks; see
 | 0x8005CC48 | 0x8005D228 | Pitch stick step | aero_vehicle_controls.c |
 | 0x8005CD40 | 0x8005D36C | Countdown control mode | aero_vehicle_controls.c |
 | 0x8005CED4 | 0x8005D520 | Race control mode | aero_vehicle_controls.c |
-| 0x8005D04C | 0x8005D6A8 | Respawn control mode | aero_vehicle_controls.c |
-| 0x8005D14C | 0x8005D7BC | Idle control mode | aero_vehicle_controls.c |
+| 0x8005D04C | 0x8005D6A8 | Finished control mode | aero_vehicle_controls.c |
+| 0x8005D14C | 0x8005D7BC | Wrecked control mode | aero_vehicle_controls.c |
 | 0x80065240 | 0x80065BE8 | libultra `__scSchedule` | aero_rcp_schedule.c |
 | 0x8006BA60 | 0x8006C820 | guPerspectiveF, called by the projection sites | Draw-distance replacement |
 | 0x800742F0 | 0x8006C234 | Controller Pak status query | aero_pak.cpp |
@@ -386,7 +396,7 @@ own pad block so the drift action is never consumed.
 
 [aero_vehicle_controls.c](../../src/aero_vehicle_controls.c) owns the mapper that
 writes the semantic controls and the four control modes that read them. The mode
-byte at car+0x02 selects countdown, race, respawn, or idle through the input
+byte at car+0x02 selects countdown, race, finished, or wrecked through the input
 callbacks.
 
 | Field | Meaning |
@@ -405,12 +415,6 @@ does not write the air-brake bit. A stick value is divided by 2.5 and limited to
 20; the stored value moves toward it by 2.5 per frame, truncated toward zero.
 Releasing the stick or crossing the center stores zero immediately.
 
-The car update still calls these translated helpers by address. They are the
-remaining scope of that system, listed as USA entries: 0x80009620, 0x800118B4,
-0x80025320, 0x800254F0, 0x80058CDC, 0x80059250, 0x80059878, 0x80059CA0,
-0x80059DB0, 0x8005A6FC, 0x8005A878, 0x8005A92C, 0x8005A980, 0x8005ABE4,
-0x8005D260, 0x8005E820, 0x8005EAF0, 0x8005FAE0, and 0x80060790.
-
 ## Course and display-list facts
 
 The current course reference derives course rows from
@@ -425,7 +429,9 @@ zones for each current zone, an object-list table, and section display-list
 groups. Section groups use 8-byte entries containing a display-list address and
 two render flags. Object entries use a 0x28-byte stride and may include a
 one-shot node initializer. The original registrars use those callbacks and
-the 47 usable slots in each 48-slot node arena.
+the node lists of the camera's view. Each list has 60 initialized nodes; the
+full-course path hands the original registrar only the first 48 and links its own
+nodes after them.
 
 ### Retail registration contract
 
@@ -477,7 +483,7 @@ their matrices and then walks them to append commands.
 | +0x08 (u8) | Billboard: 1 faces the camera, 4 turns only around the vertical axis |
 | +0x09 / +0x0A (s8) | Fog and light indices; negative means unchanged |
 | +0x34 | Primitive color, four bytes |
-| +0x38 / +0x44 / +0x50 | Translation, unnamed vector reset to zero, and scale |
+| +0x38 / +0x44 / +0x50 | Translation, rotation, and scale |
 | +0x5C / +0x9C | Local matrix and the published matrix pointer |
 | +0xA0 / +0xA4 / +0xA8 | Child, next sibling, and next root |
 | +0xAC / +0xB0 / +0xB4 | Up to three display lists |

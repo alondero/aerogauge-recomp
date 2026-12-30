@@ -1,85 +1,63 @@
-#include "aero_guest.h"
 #include "aero_port_seams.h"
-
-enum {
-    SC_AUDIO_HEAD = 0x264,
-    SC_GRAPHICS_HEAD = 0x268,
-    SC_AUDIO_TAIL = 0x26C,
-    SC_GRAPHICS_TAIL = 0x270,
-    SC_DO_AUDIO = 0x280,
-
-    TASK_NEXT = 0x00,
-    TASK_STATE = 0x04,
-    TASK_FLAGS = 0x08,
-
-    RCP_DP = 1,
-    RCP_SP = 2,
-
-    STATE_NEEDS_DP = 1,
-    STATE_NEEDS_SP = 2,
-    STATE_YIELDED = 0x20,
-
-    FLAGS_TYPE_MASK = 7,
-    FLAGS_PARALLEL = 0x10,
-};
+#include "sdk/sdk_kernel.h"
 
 static void pop_task(uint8_t* rdram, gpr scheduler, int32_t head, int32_t tail) {
-    const int32_t next = MEM_W(TASK_NEXT, MEM_W(head, scheduler));
+    const int32_t next = MEM_W(RCP_TASK_NEXT, MEM_W(head, scheduler));
     MEM_W(head, scheduler) = next;
     if (next == 0) {
         MEM_W(tail, scheduler) = 0;
     }
 }
 
-static uint32_t assign_resources(uint8_t* rdram, gpr scheduler, gpr sp_task, gpr dp_task,
+static uint32_t assign_resources(uint8_t* rdram, gpr scheduler, gpr rsp_task, gpr rdp_task,
                                  uint32_t available) {
-    const int32_t do_audio = MEM_W(SC_DO_AUDIO, scheduler);
-    const gpr graphics = MEM_W(SC_GRAPHICS_HEAD, scheduler);
-    const int32_t audio = MEM_W(SC_AUDIO_HEAD, scheduler);
+    const int32_t do_audio = MEM_W(SCHEDULER_AUDIO_WAITING, scheduler);
+    const gpr graphics = MEM_W(SCHEDULER_GRAPHICS_HEAD, scheduler);
+    const int32_t audio = MEM_W(SCHEDULER_AUDIO_HEAD, scheduler);
 
-    if (do_audio != 0 && (available & RCP_SP) != 0) {
-        if (graphics != 0 && (MEM_W(TASK_FLAGS, graphics) & FLAGS_PARALLEL) != 0) {
-            MEM_W(0, sp_task) = (int32_t)graphics;
+    if (do_audio != 0 && (available & RSP_FREE) != 0) {
+        if (graphics != 0 && (MEM_W(RCP_TASK_FLAGS, graphics) & RCP_FLAG_PARALLEL) != 0) {
+            POINTEE_W(rsp_task) = (int32_t)graphics;
         } else {
-            MEM_W(0, sp_task) = audio;
-            MEM_W(SC_DO_AUDIO, scheduler) = 0;
-            pop_task(rdram, scheduler, SC_AUDIO_HEAD, SC_AUDIO_TAIL);
+            POINTEE_W(rsp_task) = audio;
+            MEM_W(SCHEDULER_AUDIO_WAITING, scheduler) = 0;
+            pop_task(rdram, scheduler, SCHEDULER_AUDIO_HEAD, SCHEDULER_AUDIO_TAIL);
         }
-        return available & ~(uint32_t)RCP_SP;
+        return available & ~(uint32_t)RSP_FREE;
     }
     if (graphics == 0) return available;
 
-    const uint32_t state = (uint32_t)MEM_W(TASK_STATE, graphics);
-    switch (MEM_W(TASK_FLAGS, graphics) & FLAGS_TYPE_MASK) {
-        case 3:
-            if ((state & STATE_YIELDED) != 0) {
-                if ((available & RCP_SP) == 0) return available;
-                MEM_W(0, sp_task) = (int32_t)graphics;
-                available &= ~(uint32_t)RCP_SP;
-                if ((MEM_W(TASK_STATE, graphics) & STATE_NEEDS_DP) != 0) {
-                    MEM_W(0, dp_task) = (int32_t)graphics;
-                    available &= ~(uint32_t)RCP_DP;
+    const uint32_t state = (uint32_t)MEM_W(RCP_TASK_STATE, graphics);
+    switch (MEM_W(RCP_TASK_FLAGS, graphics) & RCP_TYPE_MASK) {
+        case RCP_NEEDS_BOTH:
+            if ((state & RCP_STATE_YIELDED) != 0) {
+                if ((available & RSP_FREE) == 0) return available;
+                POINTEE_W(rsp_task) = (int32_t)graphics;
+                available &= ~(uint32_t)RSP_FREE;
+                if ((MEM_W(RCP_TASK_STATE, graphics) & RCP_NEEDS_RDP) != 0) {
+                    POINTEE_W(rdp_task) = (int32_t)graphics;
+                    available &= ~(uint32_t)RDP_FREE;
                 }
             } else {
-                if (available != (RCP_SP | RCP_DP)) return available;
-                MEM_W(0, dp_task) = (int32_t)graphics;
-                MEM_W(0, sp_task) = (int32_t)graphics;
+                if (available != (RSP_FREE | RDP_FREE)) return available;
+                POINTEE_W(rdp_task) = (int32_t)graphics;
+                POINTEE_W(rsp_task) = (int32_t)graphics;
                 available = 0;
             }
-            pop_task(rdram, scheduler, SC_GRAPHICS_HEAD, SC_GRAPHICS_TAIL);
+            pop_task(rdram, scheduler, SCHEDULER_GRAPHICS_HEAD, SCHEDULER_GRAPHICS_TAIL);
             return available;
-        case 2:
-        case 6:
-        case 7:
-            if ((state & STATE_NEEDS_SP) != 0) {
-                if ((available & RCP_SP) == 0) return available;
-                MEM_W(0, sp_task) = (int32_t)graphics;
-                return available & ~(uint32_t)RCP_SP;
+        case RCP_NEEDS_RSP:
+        case RCP_NEEDS_RSP | RCP_FLAG_LIST_IN_RDRAM:
+        case RCP_NEEDS_BOTH | RCP_FLAG_LIST_IN_RDRAM:
+            if ((state & RCP_NEEDS_RSP) != 0) {
+                if ((available & RSP_FREE) == 0) return available;
+                POINTEE_W(rsp_task) = (int32_t)graphics;
+                return available & ~(uint32_t)RSP_FREE;
             }
-            if ((state & STATE_NEEDS_DP) == 0 || (available & RCP_DP) == 0) return available;
-            MEM_W(0, dp_task) = (int32_t)graphics;
-            pop_task(rdram, scheduler, SC_GRAPHICS_HEAD, SC_GRAPHICS_TAIL);
-            return available & ~(uint32_t)RCP_DP;
+            if ((state & RCP_NEEDS_RDP) == 0 || (available & RDP_FREE) == 0) return available;
+            POINTEE_W(rdp_task) = (int32_t)graphics;
+            pop_task(rdram, scheduler, SCHEDULER_GRAPHICS_HEAD, SCHEDULER_GRAPHICS_TAIL);
+            return available & ~(uint32_t)RDP_FREE;
         default:
             return available;
     }
@@ -87,13 +65,13 @@ static uint32_t assign_resources(uint8_t* rdram, gpr scheduler, gpr sp_task, gpr
 
 void aero_schedule_rcp_tasks(uint8_t* rdram, recomp_context* ctx) {
     const gpr scheduler = ctx->r4;
-    const gpr sp_task = ctx->r5;
-    const gpr dp_task = ctx->r6;
+    const gpr rsp_task = ctx->r5;
+    const gpr rdp_task = ctx->r6;
     uint32_t available = (uint32_t)ctx->r7;
     aero_audio_sched_schedule(rdram, scheduler);
     for (;;) {
         const uint32_t remaining =
-            assign_resources(rdram, scheduler, sp_task, dp_task, available);
+            assign_resources(rdram, scheduler, rsp_task, rdp_task, available);
         if (remaining == available) break;
         available = remaining;
     }

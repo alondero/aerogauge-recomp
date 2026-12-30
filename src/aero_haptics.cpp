@@ -3,6 +3,7 @@
 #include "aero_region.h"
 #include "aero_player.h"
 #include "aero_port_seams.h"
+#include "aero_guest.h"
 #include <array>
 #include <algorithm>
 
@@ -24,9 +25,9 @@ uint64_t now_ms() {
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 bool racing(uint8_t* rdram) {
-    return MEM_W(0, (gpr)(int32_t)AERO_ADDR(0x8013FF80, 0x8013D000u)) == 5 &&
-           MEM_W(0, (gpr)(int32_t)AERO_ADDR(0x8013FF88, 0x8013D008u)) == 3 &&
-           MEM_BU(0, (gpr)(int32_t)AERO_ADDR(0x8013FF90, 0x8013D010u)) != 7;
+    return GLOBAL_W(SCENE_CURRENT) == SCENE_RACE &&
+           GLOBAL_W(SCENE_PHASE) == PHASE_RACING &&
+           MEM_BU(SETUP_MODE, RACE_SETUP) != RACE_MODE_ATTRACT_DEMO;
 }
 }
 
@@ -77,15 +78,15 @@ extern "C" void aero_haptics_frame(uint8_t* rdram) {
 extern "C" void aero_haptics_race_tick(uint8_t* rdram, gpr car) {
     if (!enabled.load(std::memory_order_relaxed) || !racing(rdram)) return;
     const auto address = static_cast<uint32_t>(car);
-    if (address < 0x80000000u || address > 0x807FFF80u || (address & 3u) != 0) return;
+    if (!aero_is_guest_word_record(address, CAR_SPEED + 4)) return;
     car = static_cast<int32_t>(address);
     const int player = aero_car_player(rdram, car);
     if (player < 0) return;
     auto& state = feedback[player];
     const auto now = now_ms();
-    const float damage = std::bit_cast<float>(static_cast<uint32_t>(MEM_W(0x24, car)));
+    const float damage = std::bit_cast<float>(static_cast<uint32_t>(MEM_W(CAR_COLLISION_DAMAGE, car)));
     if (std::isfinite(damage) && damage > 0.0f)
         state.impact_until.store(now + 120, std::memory_order_relaxed);
-    state.turbo_until.store(turbo_enabled.load(std::memory_order_relaxed) && MEM_BU(0x55, car) != 0 ? now + 150 : 0,
-                      std::memory_order_relaxed);
+    const bool turbo = turbo_enabled.load(std::memory_order_relaxed) && MEM_BU(CAR_BOOST_TIMER, car) != 0;
+    state.turbo_until.store(turbo ? now + 150 : 0, std::memory_order_relaxed);
 }

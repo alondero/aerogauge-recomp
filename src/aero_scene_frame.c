@@ -1,9 +1,6 @@
 #include "aero_guest.h"
 #include "aero_port_seams.h"
 
-#define SCENE_CURRENT   AERO_GUEST(0x8013FF80u, 0x8013D000u)
-#define SCENE_REQUESTED AERO_GUEST(0x8013FF84u, 0x8013D004u)
-
 enum { SCENE_FRAME_SIZE = 0x18 };
 
 void aero_run_scene_frame(uint8_t* rdram, recomp_context* ctx) {
@@ -14,29 +11,29 @@ void aero_run_scene_frame(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = ctx->r29;
     ctx->r29 = ADD32(caller_stack, -SCENE_FRAME_SIZE);
 
-    const int32_t requested = MEM_W(0, SCENE_REQUESTED);
-    if (MEM_W(0, SCENE_CURRENT) != requested) {
-        MEM_W(0, SCENE_CURRENT) = requested;
+    const int32_t requested = GLOBAL_W(SCENE_REQUESTED);
+    if (GLOBAL_W(SCENE_CURRENT) != requested) {
+        GLOBAL_W(SCENE_CURRENT) = requested;
     }
-    AERO_CALL(0x80015F2Cu, 0x800168A0u);
+    AERO_CALL(aero_load_common_assets);
 
-    switch (MEM_W(0, SCENE_CURRENT)) {
-        case 2:
-            AERO_CALL(0x8000CCF0u, 0x8000D400u);
+    switch (GLOBAL_W(SCENE_CURRENT)) {
+        case SCENE_SEQUENCE:
+            AERO_CALL(aero_update_sequence);
             break;
-        case 3:
-        case 4:
-        case 6:
-        case 7:
-            AERO_CALL(0x80015D70u, 0x800166E4u);
+        case SCENE_TITLE:
+        case SCENE_MAIN_MENU:
+        case SCENE_AFTER_RACE:
+        case SCENE_PAK_MENU:
+            AERO_CALL(aero_load_scene_overlay);
             break;
-        case 5:
-            AERO_CALL(0x80015FD0u, 0x80016940u);
+        case SCENE_RACE:
+            AERO_CALL(aero_run_race_scene);
             break;
-        case 8:
-            AERO_CALL(0x80015D70u, 0x800166E4u);
+        case SCENE_TRIAL_MENU:
+            AERO_CALL(aero_load_scene_overlay);
             if (ctx->r2 != 0) {
-                AERO_CALL(0x8001E4A4u, 0x8001ED1Cu);
+                AERO_CALL(aero_play_song_16);
             }
             break;
         default:

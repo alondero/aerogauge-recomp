@@ -67,6 +67,9 @@
 #if defined(__ANDROID__)
 #include "android/aero_android.h"
 #endif
+#include "aero_guest_functions.h"
+#include "aero_guest_globals.h"
+#include "aero_race_layout.h"
 extern "C" void osViSwapBuffer(uint8_t* rdram, int32_t frameBufPtr);
 extern "C" void osViSetMode(uint8_t* rdram, int32_t mode_);
 
@@ -142,7 +145,8 @@ static uint8_t* g_aero_rdram = nullptr;
 
 static void on_init_cb(uint8_t* rdram, recomp_context*) {
     g_aero_rdram = rdram;
-    AERO_LOG_INFO("probe", "init complete; entering aero_start_program @ 0x80000400\n");
+    AERO_LOG_INFO("probe", "init complete; entering aero_start_program @ 0x%08x\n",
+                  AERO_ENTRY(aero_start_program));
 }
 
 static void thread_create_cb(uint8_t*, recomp_context*) {
@@ -247,13 +251,13 @@ static void state_probe() {
     uint8_t* rdram = g_aero_rdram;
     if (rdram == nullptr) return;
     auto w32 = [&](uint32_t a) -> uint32_t {
-        return *(uint32_t*)(rdram + ((a & ~3u) - 0x80000000u));
+        return *(uint32_t*)(rdram + ((a & ~3u) - (uint32_t)RDRAM_SEGMENT));
     };
     auto b8 = [&](uint32_t a) -> uint32_t {
         return (w32(a & ~3u) >> (24 - 8 * (a & 3u))) & 0xFF;
     };
-    uint32_t scene = w32(AERO_ADDR(0x8013FF80, 0x8013D000)), req = w32(AERO_ADDR(0x8013FF84, 0x8013D004));
-    uint32_t phase = w32(AERO_ADDR(0x8013FF88, 0x8013D008)), mode = b8(AERO_ADDR(0x8013FF90, 0x8013D010));
+    uint32_t scene = w32(SCENE_CURRENT), req = w32(SCENE_REQUESTED);
+    uint32_t phase = w32(SCENE_PHASE), mode = b8(RACE_SETUP + SETUP_MODE);
     static uint32_t last[4] = { ~0u, ~0u, ~0u, ~0u };
     if (scene != last[0] || req != last[1] || phase != last[2] || mode != last[3]) {
         AERO_LOG_INFO("state", "vi=%d  scene=%u req=%u phase=%u race_mode=%u\n",
@@ -261,9 +265,9 @@ static void state_probe() {
         last[0] = scene; last[1] = req; last[2] = phase; last[3] = mode;
     }
     if ((int)scene > g_max_state.load() && scene < 64) g_max_state.store((int)scene);
-    if (scene == 5) {
-        const uint32_t track = b8(AERO_ADDR(0x8013FF9Bu, 0x8013D01Bu));
-        if (track < 6) g_loaded_track.store((int)track + 1);
+    if (scene == SCENE_RACE) {
+        const uint32_t track = b8(RACE_SETUP + SETUP_COURSE);
+        if (track < COURSE_COUNT) g_loaded_track.store((int)track + 1);
     }
 }
 
@@ -700,7 +704,8 @@ static void refresh_menu_toggle_bindings() {
         }
         if (legacy) g_fallback_controller_toggle_buttons = controller_buttons;
         else if (auto* pad = recompinput::players::get_player(player).controller)
-            g_custom_controller_toggle_buttons[SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))] = controller_buttons;
+            g_custom_controller_toggle_buttons[SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))] =
+                controller_buttons;
     }
     g_custom_keyboard_toggle_scancodes = keyboard;
 }
@@ -927,7 +932,7 @@ static int application_main(int argc, char** argv) {
         std::thread([](const char* reason){
             std::this_thread::sleep_for(std::chrono::seconds(2));
             aero::crash::record_recent(0x80001CD0u, 0x800024F8u);
-            aero::crash::record_recent(0x80000450u, 0);
+            aero::crash::record_recent(AERO_ENTRY(aero_init_audio), 0);
             aero::crash::crash_dump_and_die(reason);
         }, ct).detach();
     }
@@ -951,7 +956,7 @@ static int application_main(int argc, char** argv) {
     game.mod_game_id       = aero::mods::game_id;
     game.is_enabled        = true;
     game.save_type         = recomp::SaveType::Eep4k;
-    game.entrypoint_address = (gpr)(int32_t)0x80000400u;
+    game.entrypoint_address = PROGRAM_START;
     game.entrypoint        = aero_start_program;
     game.on_init_callback  = on_init_cb;
     game.thread_create_callback = thread_create_cb;

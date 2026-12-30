@@ -1,25 +1,16 @@
+#include "aero_championship_layout.h"
 #include "aero_race.h"
 
-#define SAVED_GHOST      AERO_GUEST(0x8008B4A4u, 0x8008B054u)
-#define GHOST_RECORD     AERO_GUEST(0x8008ED2Cu, 0x8008CC8Cu)
-
 enum {
-    ROW_COUNT = 5,
-    ROW_SIZE = 0x2C,
-    ROW_BEST_LAP = 0x00,
-    ROW_FIELD_04 = 0x04,
-    ROW_LAP_TIMES = 0x08,
-    ROW_TOTAL_TIME = 0x24,
-    ROW_RANK = 0x28,
-    ROWS_FIELD_DC = 0xDC,
-    ROWS_FIELD_DD = 0xDD,
+    CHAMPIONSHIP_FIELD_DC = 0xDC,
+    CHAMPIONSHIP_FIELD_DD = 0xDD,
     UNFINISHED_RANK = 8,
 
-    GHOST_TRACK = 0x00,
+    GHOST_COURSE = 0x00,
     GHOST_CRAFT = 0x01,
     GHOST_PAINT = 0x02,
     GHOST_TIME = 0x04,
-    GHOST_COURSE_GROUP = 0x08,
+    GHOST_DIFFICULTY = 0x08,
 
     ENDLESS_RESULT_LAPS = 5,
     ENDLESS_LAST_LAP = 6,
@@ -36,7 +27,7 @@ void aero_clear_race_result(uint8_t* rdram, recomp_context* ctx) {
     MEM_B(RESULT_LAP, result) = 0;
     MEM_B(RESULT_RIVAL_LAP, result) = 0;
     MEM_B(RESULT_RANK, result) = 0;
-    for (int32_t offset = RESULT_LAP_TIMES; offset <= RESULT_RIVAL_TOTAL_DISTANCE; offset += 4) {
+    for (int32_t offset = RESULT_LAP_TIMES; offset <= RESULT_RIVAL_TOTAL_DISTANCE; offset += LAP_TIME_SIZE) {
         MEM_W(offset, result) = 0;
     }
 }
@@ -45,14 +36,14 @@ void aero_clear_championship_rows(uint8_t* rdram, recomp_context* ctx) {
     (void)ctx;
     for (int32_t i = 0; i < ROW_COUNT; ++i) {
         const gpr row = ADD32(CHAMPIONSHIP_ROWS, i * ROW_SIZE);
-        MEM_W(ROW_BEST_LAP, row) = 0;
-        MEM_B(ROW_FIELD_04, row) = 0;
+        MEM_W(ROW_QUALIFYING_TIME, row) = 0;
+        MEM_B(ROW_GRID_POSITION, row) = 0;
         MEM_W(ROW_TOTAL_TIME, row) = 0;
         MEM_B(ROW_RANK, row) = 0;
-        for (int32_t lap = 0; lap < LAP_TIME_COUNT; ++lap) MEM_W(ROW_LAP_TIMES + lap * 4, row) = 0;
+        for (int32_t lap = 0; lap < LAP_TIME_COUNT; ++lap) MEM_W(FIELD_ELEMENT_W(ROW_LAP_TIMES, lap), row) = 0;
     }
-    MEM_B(ROWS_FIELD_DC, CHAMPIONSHIP_ROWS) = 0;
-    MEM_B(ROWS_FIELD_DD, CHAMPIONSHIP_ROWS) = 0;
+    MEM_B(CHAMPIONSHIP_FIELD_DC, CHAMPIONSHIP_ROWS) = 0;
+    MEM_B(CHAMPIONSHIP_FIELD_DD, CHAMPIONSHIP_ROWS) = 0;
 }
 
 static void publish_ranked_rival(uint8_t* rdram, int32_t rank, int use_total_time) {
@@ -62,8 +53,10 @@ static void publish_ranked_rival(uint8_t* rdram, int32_t rank, int use_total_tim
         if (MEM_BU(RACER_RANK, racer) != rank) continue;
         MEM_B(RESULT_RIVAL_LAP, result) = MEM_B(RACER_LAP, racer);
         for (int32_t lap = 0; lap < LAP_TIME_COUNT; ++lap) {
-            copy_word(rdram, result, RESULT_RIVAL_LAP_TIMES + lap * 4, racer, RACER_LAP_TIMES + lap * 4);
-            copy_word(rdram, result, RESULT_RIVAL_LAP_DISTANCES + lap * 4, racer, RACER_LAP_DISTANCES + lap * 4);
+            copy_word(rdram, result, FIELD_ELEMENT_W(RESULT_RIVAL_LAP_TIMES, lap), racer,
+                      FIELD_ELEMENT_W(RACER_LAP_TIMES, lap));
+            copy_word(rdram, result, FIELD_ELEMENT_W(RESULT_RIVAL_LAP_DISTANCES, lap), racer,
+                      FIELD_ELEMENT_W(RACER_LAP_DISTANCES, lap));
         }
         if (use_total_time) copy_word(rdram, result, RESULT_RIVAL_TOTAL_TIME, racer, RACER_TOTAL_TIME);
         else copy_word(rdram, result, RESULT_RIVAL_TOTAL_TIME, RACE_STATE, RACE_ELAPSED);
@@ -82,7 +75,8 @@ static void publish_versus_rival(uint8_t* rdram) {
     const int32_t laps = MEM_BU(RACER_LAP, racer);
     MEM_B(RESULT_RIVAL_LAP, result) = (int8_t)laps;
     for (int32_t lap = 0; lap < LAP_TIME_COUNT; ++lap) {
-        MEM_W(RESULT_RIVAL_LAP_TIMES + lap * 4, result) = lap < laps ? MEM_W(RACER_LAP_TIMES + lap * 4, racer) : 0;
+        MEM_W(FIELD_ELEMENT_W(RESULT_RIVAL_LAP_TIMES, lap),
+              result) = lap < laps ? MEM_W(FIELD_ELEMENT_W(RACER_LAP_TIMES, lap), racer) : 0;
     }
     copy_word(rdram, result, RESULT_RIVAL_TOTAL_TIME, racer, RACER_TOTAL_TIME);
 }
@@ -90,7 +84,7 @@ static void publish_versus_rival(uint8_t* rdram) {
 static void publish_race_rival(uint8_t* rdram) {
     const int32_t rank = MEM_BU(RACER_RANK, aero_racer(0));
     const int finished = aero_race_outcome(rdram, 0) == OUTCOME_FINISHED;
-    if (rank >= 2) publish_ranked_rival(rdram, 1, finished || MEM_B(RACE_LEADER, RACE_STATE) != -1);
+    if (rank >= 2) publish_ranked_rival(rdram, 1, finished || MEM_B(RACE_WINNER, RACE_STATE) != RACE_WINNER_NONE);
     else if (rank == 1 && !finished) publish_ranked_rival(rdram, 2, 0);
 }
 
@@ -99,8 +93,10 @@ static void publish_player_result(uint8_t* rdram) {
     const gpr result = RACE_RESULT;
     for (int32_t lap = 0; lap < LAP_TIME_COUNT; ++lap) {
         const int reached = lap < MEM_BU(RESULT_LAP, result);
-        MEM_W(RESULT_LAP_TIMES + lap * 4, result) = reached ? MEM_W(RACER_LAP_TIMES + lap * 4, racer) : 0;
-        MEM_W(RESULT_LAP_DISTANCES + lap * 4, result) = reached ? MEM_W(RACER_LAP_DISTANCES + lap * 4, racer) : 0;
+        MEM_W(FIELD_ELEMENT_W(RESULT_LAP_TIMES, lap), result) = reached ? MEM_W(FIELD_ELEMENT_W(RACER_LAP_TIMES, lap),
+                                                                                racer) : 0;
+        MEM_W(FIELD_ELEMENT_W(RESULT_LAP_DISTANCES, lap), result) = reached ? MEM_W(FIELD_ELEMENT_W(RACER_LAP_DISTANCES,
+                                                                                                    lap), racer) : 0;
     }
     copy_word(rdram, result, RESULT_TOTAL_TIME, racer, RACER_TOTAL_TIME);
     copy_word(rdram, result, RESULT_TOTAL_DISTANCE, racer, RACER_TOTAL_DISTANCE);
@@ -111,14 +107,14 @@ static void publish_result_header(uint8_t* rdram) {
     const gpr result = RACE_RESULT;
     const int32_t mode = aero_race_mode(rdram);
     const int32_t lap = MEM_BU(RACER_LAP, racer);
-    if (mode == MODE_TIME_TRIAL && MEM_BU(SETUP_ENDLESS_LAPS, RACE_SETUP) == 1) {
+    if (mode == RACE_MODE_TIME_ATTACK && MEM_BU(SETUP_ENDLESS_LAPS, RACE_SETUP) == 1) {
         MEM_B(RESULT_LAPS, result) = ENDLESS_RESULT_LAPS;
         MEM_B(RESULT_LAP, result) = (int8_t)(lap > ENDLESS_LAST_LAP ? ENDLESS_LAST_LAP : lap);
     } else {
         MEM_B(RESULT_LAPS, result) = MEM_B(RACE_LAPS, RACE_STATE);
         MEM_B(RESULT_LAP, result) = (int8_t)lap;
     }
-    const int ranked = mode != MODE_VERSUS || aero_race_outcome(rdram, 0) == OUTCOME_FINISHED ||
+    const int ranked = mode != RACE_MODE_VERSUS || aero_race_outcome(rdram, 0) == OUTCOME_FINISHED ||
                        aero_race_outcome(rdram, 1) == OUTCOME_FINISHED;
     MEM_B(RESULT_RANK, result) = ranked ? MEM_B(RACER_RANK, racer) : 0;
 }
@@ -126,19 +122,19 @@ static void publish_result_header(uint8_t* rdram) {
 static int keeps_saved_ghost(uint8_t* rdram) {
     const uint32_t saved_time = MEM_W(GHOST_TIME, GHOST_RECORD);
     if (saved_time == 0) return 0;
-    if (MEM_B(SETUP_TRACK, RACE_SETUP) != MEM_BU(GHOST_TRACK, GHOST_RECORD)) return 0;
-    if (MEM_B(SETUP_COURSE_GROUP, RACE_SETUP) != MEM_B(GHOST_COURSE_GROUP, GHOST_RECORD)) return 0;
+    if (MEM_B(SETUP_COURSE, RACE_SETUP) != MEM_BU(GHOST_COURSE, GHOST_RECORD)) return 0;
+    if (MEM_B(SETUP_DIFFICULTY, RACE_SETUP) != MEM_B(GHOST_DIFFICULTY, GHOST_RECORD)) return 0;
     return (uint32_t)MEM_W(RESULT_TOTAL_TIME, RACE_RESULT) >= saved_time;
 }
 
 static void save_ghost(uint8_t* rdram) {
     const gpr setup = RACE_SETUP;
     const gpr ghost = GHOST_RECORD;
-    copy_word(rdram, SAVED_GHOST, 0, RECORDED_GHOST, 0);
+    GLOBAL_W(SAVED_GHOST_SLOT) = GLOBAL_W(RECORDED_GHOST);
     if (keeps_saved_ghost(rdram)) return;
-    MEM_W(0, RECORDED_GHOST) ^= 1;
-    MEM_B(GHOST_COURSE_GROUP, ghost) = MEM_B(SETUP_COURSE_GROUP, setup);
-    MEM_B(GHOST_TRACK, ghost) = MEM_B(SETUP_TRACK, setup);
+    GLOBAL_W(RECORDED_GHOST) ^= 1;
+    MEM_B(GHOST_DIFFICULTY, ghost) = MEM_B(SETUP_DIFFICULTY, setup);
+    MEM_B(GHOST_COURSE, ghost) = MEM_B(SETUP_COURSE, setup);
     MEM_B(GHOST_CRAFT, ghost) = MEM_B(SETUP_CRAFT, setup);
     MEM_B(GHOST_PAINT, ghost) = MEM_B(SETUP_PAINT, setup);
     copy_word(rdram, ghost, GHOST_TIME, RACE_RESULT, RESULT_TOTAL_TIME);
@@ -148,7 +144,7 @@ static void save_race_row(uint8_t* rdram, gpr row) {
     const gpr result = RACE_RESULT;
     const int32_t reached = MEM_BU(RESULT_LAP, result);
     for (int32_t lap = 1; lap < reached; ++lap) {
-        copy_word(rdram, row, ROW_LAP_TIMES + lap * 4, result, RESULT_LAP_TIMES + lap * 4);
+        copy_word(rdram, row, FIELD_ELEMENT_W(ROW_LAP_TIMES, lap), result, FIELD_ELEMENT_W(RESULT_LAP_TIMES, lap));
     }
     if (MEM_BU(RESULT_LAPS, result) < reached) {
         MEM_B(ROW_RANK, row) = MEM_B(RESULT_RANK, result);
@@ -161,27 +157,27 @@ static void save_race_row(uint8_t* rdram, gpr row) {
 
 static void save_qualifying_row(uint8_t* rdram, gpr row) {
     const int32_t reached = MEM_BU(RESULT_LAP, RACE_RESULT);
-    const uint32_t first = MEM_W(RESULT_LAP_TIMES + 1 * 4, RACE_RESULT);
-    const uint32_t second = MEM_W(RESULT_LAP_TIMES + 2 * 4, RACE_RESULT);
-    if (reached < 2) MEM_W(ROW_BEST_LAP, row) = 0;
-    else if (reached == 2) MEM_W(ROW_BEST_LAP, row) = (int32_t)first;
-    else if (reached == 3) MEM_W(ROW_BEST_LAP, row) = (int32_t)(first < second ? first : second);
+    const uint32_t first = MEM_W(FIELD_ELEMENT_W(RESULT_LAP_TIMES, 1), RACE_RESULT);
+    const uint32_t second = MEM_W(FIELD_ELEMENT_W(RESULT_LAP_TIMES, 2), RACE_RESULT);
+    if (reached < 2) MEM_W(ROW_QUALIFYING_TIME, row) = 0;
+    else if (reached == 2) MEM_W(ROW_QUALIFYING_TIME, row) = (int32_t)first;
+    else if (reached == 3) MEM_W(ROW_QUALIFYING_TIME, row) = (int32_t)(first < second ? first : second);
 }
 
 void aero_save_championship_row(uint8_t* rdram, recomp_context* ctx) {
     (void)ctx;
-    const gpr row = ADD32(CHAMPIONSHIP_ROWS, MEM_B(SETUP_TRACK, RACE_SETUP) * ROW_SIZE);
+    const gpr row = ADD32(CHAMPIONSHIP_ROWS, MEM_B(SETUP_COURSE, RACE_SETUP) * ROW_SIZE);
     const int32_t mode = aero_race_mode(rdram);
-    if (mode == MODE_3) save_race_row(rdram, row);
-    else if (mode == MODE_4) save_qualifying_row(rdram, row);
+    if (mode == RACE_MODE_CHAMPIONSHIP) save_race_row(rdram, row);
+    else if (mode == RACE_MODE_CHAMPIONSHIP_QUALIFYING) save_qualifying_row(rdram, row);
 }
 
 void aero_publish_race_result(uint8_t* rdram, recomp_context* ctx) {
     const int32_t mode = aero_race_mode(rdram);
     publish_result_header(rdram);
-    if (mode == MODE_VERSUS) publish_versus_rival(rdram);
-    else if (mode == MODE_1 || mode == MODE_3) publish_race_rival(rdram);
+    if (mode == RACE_MODE_VERSUS) publish_versus_rival(rdram);
+    else if (mode == RACE_MODE_SINGLE_RACE || mode == RACE_MODE_CHAMPIONSHIP) publish_race_rival(rdram);
     publish_player_result(rdram);
-    if (mode == MODE_TIME_TRIAL && aero_race_outcome(rdram, 0) == OUTCOME_FINISHED) save_ghost(rdram);
+    if (mode == RACE_MODE_TIME_ATTACK && aero_race_outcome(rdram, 0) == OUTCOME_FINISHED) save_ghost(rdram);
     aero_save_championship_row(rdram, ctx);
 }

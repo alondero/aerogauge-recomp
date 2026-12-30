@@ -1,55 +1,7 @@
+#include "aero_car_layout.h"
 #include "aero_guest_math.h"
 
-#define RACE_COUNTDOWN  AERO_GUEST(0x8013FF38u, 0x8013CFB8u)
-#define RACE_TRACK      AERO_GUEST(0x8013FF9Bu, 0x8013D01Bu)
-#define PLAYER_CAMERAS  AERO_GUEST(0x8013FC80u, 0x8013CD00u)
-#define CARS            AERO_GUEST(0x8013FFB0u, 0x8013D030u)
-#define CAR_STRIDE      AERO_BRANCH(0x20A0, 0x2094)
-#define WAYPOINT_LINES  AERO_GUEST(0x8008B1C0u, 0x8008AD70u)
-#define RACING_LINES    AERO_GUEST(0x8008B1D8u, 0x8008AD88u)
-#define COURSE_STARTS   AERO_GUEST(0x8008FA08u, 0x8008D968u)
-#define CAR_BODY_FLAGS    AERO_BRANCH(0x49C, 0x490)
-#define CAR_BODY_MATERIAL AERO_BRANCH(0x49E, 0x492)
-#define CAR_BODY_COLOR    AERO_BRANCH(0x4CC, 0x4C0)
-
 enum {
-    CAR_COUNT = 8,
-
-    CAR_STATUS = 0x00,
-    CAR_ZONE_FLAGS = 0x01,
-    CAR_CONTROL_MODE = 0x02,
-    CAR_SLOT_BYTE = 0x08,
-    CAR_SETTINGS = 0x20,
-    CAR_WAYPOINT = 0x42,
-    CAR_LINE_TARGET = 0x4C,
-    CAR_TIMER = 0x50,
-    CAR_BOOST_TIMER = 0x55,
-    CAR_ACCELERATING = 0x57,
-    CAR_BRAKE_FRAMES = 0x58,
-    CAR_DRIFT_FRAMES = 0x59,
-    CAR_STEER = 0x5C,
-    CAR_PITCH = 0x60,
-    CAR_BOOST_RATE = 0x68,
-    CAR_SPEED = 0x7C,
-    CAR_POSITION = 0x98,
-    CAR_VELOCITY = 0xA4,
-    CAR_THRUST = 0xC8,
-    CAR_FIELD_D0 = 0xD0,
-    CAR_FIELD_D8 = 0xD8,
-    CAR_TILT_DC = 0xDC,
-    CAR_TILT_E0 = 0xE0,
-    CAR_HEADING_ERROR = 0x1DC,
-    CAR_LINE_OFFSET = 0x260,
-    CAR_LINE_HEIGHT = 0x264,
-
-    STATUS_RESPAWN = 0x80,
-    ZONE_APPLIES_LINE = 0x40,
-
-    CONTROL_COUNTDOWN = 0,
-    CONTROL_RACE = 1,
-    CONTROL_RESPAWN = 2,
-    CONTROL_VANISH = 3,
-
     LINE_SIZE = 6,
     LINE_FLAGS = 0,
     LINE_OFFSET = 1,
@@ -62,9 +14,6 @@ enum {
     LINE_BOOST = 0x02,
     LINE_TURN = 0x04,
     LINE_SCALE_STEER = 0x08,
-
-    NODE_DRAWN = 0x01,
-    NODE_CUSTOM_COLOR = 0x10,
 };
 
 typedef void DriveFunction(uint8_t* rdram, recomp_context* ctx, gpr car);
@@ -82,9 +31,9 @@ static float line_value(uint8_t* rdram, gpr line, int32_t field) {
 }
 
 static gpr racing_line(uint8_t* rdram, gpr car) {
-    const int32_t track = MEM_B(0, RACE_TRACK) * 4;
-    const uint32_t index = MEM_BU(MEM_HU(CAR_WAYPOINT, car), MEM_W(track, WAYPOINT_LINES));
-    return ADD32(MEM_W(track, RACING_LINES), index * LINE_SIZE);
+    const int32_t course = MEM_B(SETUP_COURSE, RACE_SETUP);
+    const uint32_t index = MEM_BU(MEM_HU(CAR_WAYPOINT, car), ELEMENT_W(WAYPOINT_LINES, course));
+    return ADD32(ELEMENT_W(RACING_LINES, course), index * LINE_SIZE);
 }
 
 static float clamp(float value, float limit) {
@@ -116,7 +65,7 @@ static float steer_to_line(float offset, float range, float heading_error, float
 
 void aero_steer_to_line(uint8_t* rdram, recomp_context* ctx) {
     ctx->f0.fl = steer_to_line(aero_word_to_float(ctx->r5), aero_word_to_float(ctx->r6), aero_word_to_float(ctx->r7),
-                               load(rdram, ctx->r29, 0x10));
+                               load(rdram, ctx->r29, STACK_ARGUMENT(4)));
 }
 
 static float correct_outside(float value, float center, float range, float minimum) {
@@ -129,8 +78,8 @@ static float correct_outside(float value, float center, float range, float minim
 static void apply_line_flags(uint8_t* rdram, gpr car, gpr line) {
     enum { DEFAULT_BOOST_FRAMES = 10 };
     if ((MEM_BU(LINE_FLAGS, line) & LINE_SLOW) != 0) {
-        store(rdram, car, CAR_FIELD_D0, 0.1f);
-        store(rdram, car, CAR_BOOST_RATE, 0.0f);
+        store(rdram, car, CAR_SIDE_DRAG, 0.1f);
+        store(rdram, car, CAR_YAW_CORRECTION, 0.0f);
     }
     if ((MEM_BU(LINE_FLAGS, line) & LINE_BOOST) != 0) {
         const int32_t frames = MEM_B(LINE_VALUE, line);
@@ -142,17 +91,17 @@ void aero_apply_racing_line_flags(uint8_t* rdram, recomp_context* ctx) {
     apply_line_flags(rdram, ctx->r4, ctx->r5);
 }
 
-static void apply_zone_line(uint8_t* rdram, gpr car, gpr line) {
-    if ((MEM_BU(CAR_ZONE_FLAGS, car) & ZONE_APPLIES_LINE) != 0) apply_line_flags(rdram, car, line);
+static void apply_new_line(uint8_t* rdram, gpr car, gpr line) {
+    if ((MEM_BU(CAR_UPDATE_FLAGS, car) & CAR_UPDATE_NEW_WAYPOINT) != 0) apply_line_flags(rdram, car, line);
 }
 
 static float avoid_car_ahead(uint8_t* rdram, gpr car, float target) {
     const float clearance = 5.0f;
-    for (int32_t i = 0; i < CAR_COUNT; ++i) {
+    for (int32_t i = 0; i < RACER_COUNT; ++i) {
         const gpr other = ADD32(CARS, i * CAR_STRIDE);
         if (MEM_HU(CAR_WAYPOINT, car) != MEM_HU(CAR_WAYPOINT, other)) continue;
-        if (MEM_BU(CAR_SLOT_BYTE, other) - MEM_BU(CAR_SLOT_BYTE, car) != -1) continue;
-        const int lower_offset = load(rdram, car, CAR_LINE_OFFSET) < load(rdram, other, CAR_LINE_OFFSET);
+        if (MEM_BU(CAR_RANK, other) - MEM_BU(CAR_RANK, car) != -1) continue;
+        const int lower_offset = load(rdram, car, CAR_ROUTE_OFFSET) < load(rdram, other, CAR_ROUTE_OFFSET);
         return lower_offset ? target - clearance : target + clearance;
     }
     return target;
@@ -162,11 +111,11 @@ static void drive_racing_line(uint8_t* rdram, gpr car) {
     const gpr line = racing_line(rdram, car);
     MEM_B(CAR_ACCELERATING, car) = 1;
     MEM_B(CAR_BRAKE_FRAMES, car) = 0;
-    store(rdram, car, CAR_BOOST_RATE, 0.0f);
+    store(rdram, car, CAR_YAW_CORRECTION, 0.0f);
 
     const float target = avoid_car_ahead(rdram, car, line_value(rdram, line, LINE_OFFSET));
-    const float offset = load(rdram, car, CAR_LINE_OFFSET) - target;
-    float heading_error = load(rdram, car, CAR_HEADING_ERROR);
+    const float offset = load(rdram, car, CAR_ROUTE_OFFSET) - target;
+    float heading_error = load(rdram, car, CAR_YAW_ANGLE);
     if ((MEM_BU(LINE_FLAGS, line) & LINE_TURN) != 0) heading_error += line_value(rdram, line, LINE_VALUE);
     float steer = steer_to_line(offset, line_value(rdram, line, LINE_OFFSET_RANGE), heading_error,
                                 load(rdram, car, CAR_SPEED));
@@ -175,11 +124,11 @@ static void drive_racing_line(uint8_t* rdram, gpr car) {
         steer = (float)((double)steer * (tenths == 0.0f ? 1.5 : (double)tenths / 10.0));
     }
     store(rdram, car, CAR_STEER, steer);
-    store(rdram, car, CAR_LINE_TARGET, offset);
+    store(rdram, car, CAR_LINE_ERROR, offset);
     store(rdram, car, CAR_PITCH,
-          correct_outside(load(rdram, car, CAR_LINE_HEIGHT), line_value(rdram, line, LINE_HEIGHT),
+          correct_outside(load(rdram, car, CAR_ROUTE_HEIGHT), line_value(rdram, line, LINE_HEIGHT),
                           line_value(rdram, line, LINE_HEIGHT_RANGE), 10.0f));
-    apply_zone_line(rdram, car, line);
+    apply_new_line(rdram, car, line);
 }
 
 void aero_drive_racing_line(uint8_t* rdram, recomp_context* ctx) {
@@ -190,14 +139,14 @@ static void drive_simple_line(uint8_t* rdram, gpr car) {
     const gpr line = racing_line(rdram, car);
     MEM_B(CAR_ACCELERATING, car) = 1;
     MEM_B(CAR_DRIFT_FRAMES, car) = 0;
-    store(rdram, car, CAR_BOOST_RATE, 0.5f);
+    store(rdram, car, CAR_YAW_CORRECTION, 0.5f);
     store(rdram, car, CAR_STEER,
-          correct_outside(load(rdram, car, CAR_LINE_OFFSET), line_value(rdram, line, LINE_OFFSET),
+          correct_outside(load(rdram, car, CAR_ROUTE_OFFSET), line_value(rdram, line, LINE_OFFSET),
                           line_value(rdram, line, LINE_OFFSET_RANGE), 5.0f));
     store(rdram, car, CAR_PITCH,
-          correct_outside(load(rdram, car, CAR_LINE_HEIGHT), line_value(rdram, line, LINE_HEIGHT),
+          correct_outside(load(rdram, car, CAR_ROUTE_HEIGHT), line_value(rdram, line, LINE_HEIGHT),
                           line_value(rdram, line, LINE_HEIGHT_RANGE), 10.0f));
-    apply_zone_line(rdram, car, line);
+    apply_new_line(rdram, car, line);
 }
 
 void aero_drive_simple_line(uint8_t* rdram, recomp_context* ctx) {
@@ -206,27 +155,27 @@ void aero_drive_simple_line(uint8_t* rdram, recomp_context* ctx) {
 
 static void wait_for_start(uint8_t* rdram, gpr car) {
     enum { FRAMES_PER_SLOT = 30, SLOTS_PER_STEP = 8 };
-    const float launch_tilt = 1.3f;
-    const float raised_tilt = 0.15f;
-    const int32_t countdown = MEM_W(0, RACE_COUNTDOWN);
-    if (countdown == 0) {
+    const float lifted_height = 1.3f;
+    const float running_damping = 0.15f;
+    const int32_t step = GLOBAL_W(RACE_COUNTDOWN_STEP);
+    if (step == COUNTDOWN_IDLE) {
         MEM_W(CAR_TIMER, car) = 0;
-        store(rdram, car, CAR_TILT_DC, 0.55f);
-    } else if (countdown == 1) {
-        if (load(rdram, car, CAR_TILT_DC) < launch_tilt) {
-            const int32_t delay = MEM_BU(CAR_SLOT_BYTE, car) * FRAMES_PER_SLOT / SLOTS_PER_STEP;
+        store(rdram, car, CAR_HOVER_HEIGHT, 0.55f);
+    } else if (step == COUNTDOWN_READY) {
+        if (load(rdram, car, CAR_HOVER_HEIGHT) < lifted_height) {
+            const int32_t delay = MEM_BU(CAR_RANK, car) * FRAMES_PER_SLOT / SLOTS_PER_STEP;
             const int32_t timer = MEM_W(CAR_TIMER, car);
             if (timer == delay) {
-                store(rdram, car, CAR_TILT_DC, launch_tilt);
+                store(rdram, car, CAR_HOVER_HEIGHT, lifted_height);
                 store(rdram, car, CAR_PITCH, -20.0f);
             }
             MEM_W(CAR_TIMER, car) = timer == delay ? 0 : (int32_t)((uint32_t)timer + 1);
         } else if (load(rdram, car, CAR_PITCH) != 0.0f) {
             store(rdram, car, CAR_PITCH, 0.0f);
         }
-        store(rdram, car, CAR_TILT_E0, 0.6f);
+        store(rdram, car, CAR_HOVER_DAMPING, 0.6f);
     } else {
-        store(rdram, car, CAR_TILT_E0, raised_tilt);
+        store(rdram, car, CAR_HOVER_DAMPING, running_damping);
         MEM_B(CAR_DRIFT_FRAMES, car) = 0;
         store(rdram, car, CAR_PITCH, 0.0f);
         store(rdram, car, CAR_STEER, 0.0f);
@@ -237,83 +186,85 @@ void aero_cpu_wait_for_start(uint8_t* rdram, recomp_context* ctx) {
     wait_for_start(rdram, ctx->r4);
 }
 
-static int take_respawn(uint8_t* rdram, gpr car) {
+static int take_mode_start(uint8_t* rdram, gpr car) {
     const uint8_t status = MEM_BU(CAR_STATUS, car);
-    if ((status & STATUS_RESPAWN) == 0) return 0;
-    MEM_B(CAR_STATUS, car) = status & ~STATUS_RESPAWN;
+    if ((status & CAR_STATUS_MODE_STARTING) == 0) return 0;
+    MEM_B(CAR_STATUS, car) = status & ~CAR_STATUS_MODE_STARTING;
     return 1;
 }
 
 static float settings_thrust(uint8_t* rdram, gpr car) {
-    enum { SETTINGS_THRUST = 8 };
     return load(rdram, MEM_W(CAR_SETTINGS, car), SETTINGS_THRUST);
 }
 
 static void race_racing_line(uint8_t* rdram, recomp_context* ctx, gpr car) {
     (void)ctx;
-    if (take_respawn(rdram, car)) store(rdram, car, CAR_THRUST, settings_thrust(rdram, car) * 5.0f);
+    if (take_mode_start(rdram, car)) store(rdram, car, CAR_THRUST, settings_thrust(rdram, car) * 5.0f);
     else drive_racing_line(rdram, car);
 }
 
 static void race_simple_line(uint8_t* rdram, recomp_context* ctx, gpr car) {
     (void)ctx;
-    if (take_respawn(rdram, car)) store(rdram, car, CAR_THRUST, settings_thrust(rdram, car) * 5.0f);
+    if (take_mode_start(rdram, car)) store(rdram, car, CAR_THRUST, settings_thrust(rdram, car) * 5.0f);
     else drive_simple_line(rdram, car);
 }
 
 void aero_cpu_race_racing_line(uint8_t* rdram, recomp_context* ctx) { race_racing_line(rdram, ctx, ctx->r4); }
 void aero_cpu_race_simple_line(uint8_t* rdram, recomp_context* ctx) { race_simple_line(rdram, ctx, ctx->r4); }
 
-static void respawn_at_start(uint8_t* rdram, recomp_context* ctx, gpr car) {
-    enum { FRAME = 0x28, START_POSITION = 0x0A };
-    if (!take_respawn(rdram, car)) {
+static void drive_after_finish(uint8_t* rdram, recomp_context* ctx, gpr car) {
+    enum { FRAME = 0x28 };
+    if (!take_mode_start(rdram, car)) {
         drive_racing_line(rdram, car);
         return;
     }
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
-    const gpr start = MEM_W(MEM_B(0, RACE_TRACK) * 4, COURSE_STARTS);
+    const gpr start = ELEMENT_W(COURSE_ROUTES, MEM_B(SETUP_COURSE, RACE_SETUP));
     float position[3];
     for (int axis = 0; axis < 3; ++axis) {
-        position[axis] = (float)((double)MEM_H(START_POSITION + axis * 2, start) * 0.1);
+        position[axis] = (float)((double)MEM_H(FIELD_ELEMENT_H(ROUTE_START_POSITION, axis), start) * 0.1);
     }
     aero_guest_store_vector(rdram, car, CAR_POSITION, (AeroVector){position[0], position[1], position[2]});
     aero_guest_store_vector(rdram, car, CAR_VELOCITY, (AeroVector){0.0f, 0.0f, -125.0f});
-    aero_guest_call(rdram, ctx, AERO_ADDR(0x80057F78u, 0x8005816Cu), car, 0, 0, 0);
-    aero_guest_call(rdram, ctx, AERO_ADDR(0x80057FF8u, 0x800581ECu), car, 0, 0, 0);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_reset_car_orientation), car, 0, 0, 0);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_reset_car_state), car, 0, 0, 0);
     store(rdram, car, CAR_THRUST, settings_thrust(rdram, car));
     ctx->r29 = caller_stack;
 }
 
-void aero_cpu_respawn_at_start(uint8_t* rdram, recomp_context* ctx) {
-    respawn_at_start(rdram, ctx, ctx->r4);
+void aero_cpu_control_finished(uint8_t* rdram, recomp_context* ctx) {
+    drive_after_finish(rdram, ctx, ctx->r4);
 }
 
-static void vanish(uint8_t* rdram, gpr car) {
+static void stop_wrecked_car(uint8_t* rdram, gpr car) {
     enum { MATERIAL = 0x1896 };
-    MEM_H(CAR_BODY_FLAGS, car) = (int16_t)(MEM_HU(CAR_BODY_FLAGS, car) | NODE_CUSTOM_COLOR | NODE_DRAWN);
-    MEM_H(CAR_BODY_MATERIAL, car) = MATERIAL;
-    for (int i = 0; i < 4; ++i) MEM_B(CAR_BODY_COLOR + i, car) = i < 3 ? 0xFF : 0;
+    MEM_H(CAR_NODES + NODE_FLAGS, car) =
+        (int16_t)(MEM_HU(CAR_NODES + NODE_FLAGS, car) | NODE_FLAG_CUSTOM_COLOR | NODE_FLAG_DRAWN);
+    MEM_H(CAR_NODES + NODE_MATERIAL, car) = MATERIAL;
+    for (int channel = COLOR_RED; channel < COLOR_SIZE; ++channel) {
+        MEM_B(CAR_NODES + NODE_COLOR + channel, car) = channel < COLOR_ALPHA ? 0xFF : 0;
+    }
     MEM_B(CAR_ACCELERATING, car) = 0;
     MEM_B(CAR_BRAKE_FRAMES, car) = 0;
     store(rdram, car, CAR_THRUST, 0.0f);
     store(rdram, car, CAR_PITCH, 0.0f);
     store(rdram, car, CAR_STEER, 0.0f);
-    store(rdram, car, CAR_FIELD_D0, 0.15625f);
-    store(rdram, car, CAR_FIELD_D8, 0.15625f);
+    store(rdram, car, CAR_SIDE_DRAG, 0.15625f);
+    store(rdram, car, CAR_FORWARD_DRAG, 0.15625f);
 }
 
-void aero_cpu_vanish(uint8_t* rdram, recomp_context* ctx) {
-    vanish(rdram, ctx->r4);
+void aero_cpu_control_wrecked(uint8_t* rdram, recomp_context* ctx) {
+    stop_wrecked_car(rdram, ctx->r4);
 }
 
 static void control_cpu_car(uint8_t* rdram, recomp_context* ctx, gpr car, DriveFunction* race) {
     enum { FRAME = 0x18 };
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     switch (MEM_BU(CAR_CONTROL_MODE, car)) {
-        case CONTROL_COUNTDOWN: wait_for_start(rdram, car); break;
-        case CONTROL_RACE: race(rdram, ctx, car); break;
-        case CONTROL_RESPAWN: respawn_at_start(rdram, ctx, car); break;
-        case CONTROL_VANISH: vanish(rdram, car); break;
+        case CONTROL_MODE_COUNTDOWN: wait_for_start(rdram, car); break;
+        case CONTROL_MODE_RACE: race(rdram, ctx, car); break;
+        case CONTROL_MODE_FINISHED: drive_after_finish(rdram, ctx, car); break;
+        case CONTROL_MODE_WRECKED: stop_wrecked_car(rdram, car); break;
         default: break;
     }
     ctx->r29 = caller_stack;
@@ -330,5 +281,5 @@ void aero_control_rival(uint8_t* rdram, recomp_context* ctx) {
 void aero_control_demo_car(uint8_t* rdram, recomp_context* ctx) {
     const gpr car = ctx->r4;
     control_cpu_car(rdram, ctx, car, race_racing_line);
-    aero_guest_call(rdram, ctx, AERO_ADDR(0x80010628u, 0x80010B8Cu), MEM_W(0, PLAYER_CAMERAS), car, 0, 0);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_publish_car_gauges), GLOBAL_W(PLAYER_PANELS), car, 0, 0);
 }

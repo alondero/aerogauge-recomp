@@ -5,6 +5,9 @@
 
 enum {
     LAP_ROWS = 5,
+    POINT_SIZE = 4,
+    POINT_X = 0,
+    POINT_Y = 2,
     TEN_MINUTES = 600000000,
 
     TIME_LOCALS = 0x2C,

@@ -1,57 +1,8 @@
 #include "aero_guest_math.h"
 
-#define SQUARE_IMAGE         AERO_GUEST(0x8009F268u, 0x8009CAD8u)
-#define SQUARE_IMAGE_OVERLAY AERO_GUEST(0x8009FA70u, 0x8009D2E0u)
-#define WIDE_IMAGE           0x80370E10u
-#define WIDE_IMAGE_OVERLAY   AERO_ADDR(0x80377D18u, 0x80377CD8u)
-#define PARAMETER_COLORS     AERO_GUEST(0x80081FE0u, 0x80081D70u)
-#define SHADOW_KEYFRAMES     AERO_GUEST(0x80081FECu, 0x80081D7Cu)
-
-#define TABLE_SINE    AERO_ADDR(0x8006B6E0u, 0x8006C520u)
-#define ROTATE_MATRIX AERO_ADDR(0x8006B7F0u, 0x8006C630u)
-
 #define RADIANS (AERO_PI / 180.0)
 
 enum {
-    NODE_FLAGS = 0x04,
-    NODE_MATERIAL = 0x06,
-    NODE_BILLBOARD = 0x08,
-    NODE_IMAGE = 0x0C,
-    NODE_IMAGE_FORMAT = 0x10,
-    NODE_IMAGE_WIDTH = 0x14,
-    NODE_IMAGE_HEIGHT = 0x16,
-    NODE_OVERLAY = 0x18,
-    NODE_OVERLAY_FORMAT = 0x1C,
-    NODE_IMAGE_WRAP = 0x20,
-    NODE_SCROLL_S = 0x24,
-    NODE_SCROLL_T = 0x26,
-    NODE_TILE_S = 0x28,
-    NODE_TILE_T = 0x2A,
-    NODE_OVERLAY_S = 0x2C,
-    NODE_OVERLAY_T = 0x2E,
-    NODE_TILE_WIDTH = 0x30,
-    NODE_TILE_HEIGHT = 0x32,
-    NODE_COLOR = 0x34,
-    NODE_TRANSLATION = 0x38,
-    NODE_SCALE = 0x50,
-    NODE_MATRIX = 0x5C,
-
-    NODE_HAS_MATRIX = 0x02,
-    NODE_CUSTOM_COLOR = 0x10,
-    NODE_GENERATED_TEXTURE = 0x20,
-    NODE_OVERLAY_TEXTURE = 0x40,
-    MATERIAL_OVERLAY = 0x8040,
-
-    BILLBOARD_FACING = 1,
-    BILLBOARD_UPRIGHT = 4,
-
-    OBJECT_POSITION = 0x08,
-    OBJECT_ROTATION = 0x14,
-    OBJECT_PARAMETER = 0x24,
-
-    RACE_LAPS = 0x10,
-    RACER_SIZE = 0x54,
-
     SHADOW_ALPHA = 120,
     OPAQUE = 255,
 };
@@ -69,22 +20,20 @@ typedef struct {
     AeroVector rotation;
 } Animation;
 
-typedef enum { CHANNEL_RED, CHANNEL_GREEN, CHANNEL_BLUE, CHANNEL_ALPHA } Channel;
-
 static const Color k_shadow = {0, 0, 0, SHADOW_ALPHA};
 static const Color k_white = {255, 255, 255, OPAQUE};
 
 static Animation begin(uint8_t* rdram, recomp_context* ctx) {
     return (Animation){
         rdram, ctx->r4, ctx->r5, ctx->r6,
-        aero_guest_load_vector(rdram, ctx->r5, OBJECT_POSITION),
-        aero_guest_load_vector(rdram, ctx->r5, OBJECT_ROTATION),
+        aero_guest_load_vector(rdram, ctx->r5, OBJECT_ENTRY_POSITION),
+        aero_guest_load_vector(rdram, ctx->r5, OBJECT_ENTRY_ROTATION),
     };
 }
 
 static int32_t frame(const Animation* animation) {
     uint8_t* rdram = animation->rdram;
-    return MEM_W(0, animation->race);
+    return MEM_W(RACE_CLOCK, animation->race);
 }
 
 static uint32_t phase(const Animation* animation, uint32_t period) {
@@ -93,7 +42,7 @@ static uint32_t phase(const Animation* animation, uint32_t period) {
 
 static int32_t parameter(const Animation* animation) {
     uint8_t* rdram = animation->rdram;
-    return MEM_H(OBJECT_PARAMETER, animation->object);
+    return MEM_H(OBJECT_ENTRY_PARAMETER, animation->object);
 }
 
 static void set_flags(const Animation* animation, uint16_t flags) {
@@ -103,15 +52,15 @@ static void set_flags(const Animation* animation, uint16_t flags) {
 
 static void set_color(const Animation* animation, Color color) {
     uint8_t* rdram = animation->rdram;
-    set_flags(animation, NODE_CUSTOM_COLOR);
-    MEM_B(NODE_COLOR, animation->node) = (int8_t)color.red;
-    MEM_B(NODE_COLOR + 1, animation->node) = (int8_t)color.green;
-    MEM_B(NODE_COLOR + 2, animation->node) = (int8_t)color.blue;
-    MEM_B(NODE_COLOR + 3, animation->node) = (int8_t)color.alpha;
+    set_flags(animation, NODE_FLAG_CUSTOM_COLOR);
+    MEM_B(NODE_COLOR + COLOR_RED, animation->node) = (int8_t)color.red;
+    MEM_B(NODE_COLOR + COLOR_GREEN, animation->node) = (int8_t)color.green;
+    MEM_B(NODE_COLOR + COLOR_BLUE, animation->node) = (int8_t)color.blue;
+    MEM_B(NODE_COLOR + COLOR_ALPHA, animation->node) = (int8_t)color.alpha;
 }
 
 static void set_matrix(const Animation* animation, const AeroMatrix* matrix) {
-    set_flags(animation, NODE_HAS_MATRIX);
+    set_flags(animation, NODE_FLAG_HAS_MATRIX);
     aero_guest_store_matrix(animation->rdram, ADD32(animation->node, NODE_MATRIX), matrix);
 }
 
@@ -144,21 +93,21 @@ void aero_pose_course_object(uint8_t* rdram, recomp_context* ctx) {
     pose(&animation);
 }
 
-void aero_pose_course_object_c000(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c020(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c040(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c060(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c080(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c0a0(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c0c0(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c0e0(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c100(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c938(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c958(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_c99c(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_cbb4(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_cbd4(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
-void aero_pose_course_object_cbf4(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_1(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_2(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_3(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_4(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_5(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_6(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_7(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_8(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_9(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_10(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_11(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_12(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_13(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_14(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
+void aero_unused_course_pose_15(uint8_t* rdram, recomp_context* ctx) { aero_pose_course_object(rdram, ctx); }
 
 void aero_pose_course_shadow(uint8_t* rdram, recomp_context* ctx) { pose_in_color(rdram, ctx, k_shadow); }
 void aero_pose_course_shadow_alternate(uint8_t* rdram, recomp_context* ctx) { pose_in_color(rdram, ctx, k_shadow); }
@@ -170,17 +119,18 @@ void aero_pose_course_glass(uint8_t* rdram, recomp_context* ctx) {
 void aero_pose_course_parameter_color(uint8_t* rdram, recomp_context* ctx) {
     const Animation animation = begin(rdram, ctx);
     pose(&animation);
-    set_flags(&animation, NODE_CUSTOM_COLOR);
-    for (int channel = 0; channel < 4; ++channel) {
-        MEM_B(NODE_COLOR + channel, animation.node) = MEM_B(parameter(&animation) * 4 + channel, PARAMETER_COLORS);
+    set_flags(&animation, NODE_FLAG_CUSTOM_COLOR);
+    for (int channel = 0; channel < COLOR_SIZE; ++channel) {
+        MEM_B(NODE_COLOR + channel, animation.node) = MEM_B(parameter(&animation) * COLOR_SIZE + channel,
+                                                            PARAMETER_COLORS);
     }
 }
 
 static void place_billboard(const Animation* animation, int8_t kind) {
     uint8_t* rdram = animation->rdram;
     MEM_B(NODE_BILLBOARD, animation->node) = kind;
-    set_flags(animation, NODE_HAS_MATRIX);
-    aero_guest_store_vector(rdram, animation->node, NODE_TRANSLATION, animation->position);
+    set_flags(animation, NODE_FLAG_HAS_MATRIX);
+    aero_guest_store_vector(rdram, animation->node, NODE_POSITION, animation->position);
 }
 
 void aero_place_upright_billboard(uint8_t* rdram, recomp_context* ctx) {
@@ -264,9 +214,9 @@ void aero_fade_course_primaries(uint8_t* rdram, recomp_context* ctx) {
     const uint8_t level = ramp(step % STAGE_FRAMES);
     uint8_t channels[3] = {0, 0, 0};
     channels[stage / 2] = stage % 2 == 0 ? level : 255 - level;
-    set_color(&animation, (Color){channels[CHANNEL_RED], channels[CHANNEL_GREEN], channels[CHANNEL_BLUE],
-                                  MEM_BU(NODE_COLOR + CHANNEL_ALPHA, animation.node)});
-    MEM_B(NODE_COLOR + CHANNEL_ALPHA, animation.node) = (int8_t)parameter(&animation);
+    set_color(&animation, (Color){channels[COLOR_RED], channels[COLOR_GREEN], channels[COLOR_BLUE],
+                                  MEM_BU(NODE_COLOR + COLOR_ALPHA, animation.node)});
+    MEM_B(NODE_COLOR + COLOR_ALPHA, animation.node) = (int8_t)parameter(&animation);
 }
 
 typedef struct {
@@ -375,52 +325,53 @@ void aero_fly_course_shadow(uint8_t* rdram, recomp_context* ctx) {
 }
 
 typedef struct {
-    uint32_t image, overlay;
+    uint32_t image, palette;
     int32_t format;
     int16_t width, height;
     int16_t tile_width, tile_height;
     uint8_t alpha;
 } ScrollingTexture;
 
-static void scroll_overlay(uint8_t* rdram, recomp_context* ctx, const ScrollingTexture* texture) {
+static void scroll_texture(uint8_t* rdram, recomp_context* ctx, const ScrollingTexture* texture) {
     const Animation animation = begin(rdram, ctx);
     const gpr node = animation.node;
     const int32_t scroll = (int32_t)(phase(&animation, 128) / 2);
     pose(&animation);
-    MEM_H(NODE_MATERIAL, node) = (int16_t)(MEM_HU(NODE_MATERIAL, node) | MATERIAL_OVERLAY);
-    set_flags(&animation, NODE_GENERATED_TEXTURE | NODE_OVERLAY_TEXTURE);
+    MEM_H(NODE_MATERIAL, node) = (int16_t)(MEM_HU(NODE_MATERIAL, node) | MATERIAL_TWO_CYCLES | MATERIAL_FOG);
+    set_flags(&animation, NODE_FLAG_TEXTURED | NODE_FLAG_SECOND_TILE);
     MEM_W(NODE_IMAGE, node) = (int32_t)texture->image;
     MEM_W(NODE_IMAGE_FORMAT, node) = texture->format;
     MEM_H(NODE_IMAGE_WIDTH, node) = texture->width;
     MEM_H(NODE_IMAGE_HEIGHT, node) = texture->height;
-    MEM_W(NODE_OVERLAY, node) = (int32_t)texture->overlay;
-    MEM_W(NODE_OVERLAY_FORMAT, node) = 1;
-    MEM_H(NODE_IMAGE_WRAP, node) = 0;
-    MEM_H(NODE_SCROLL_S, node) = 0;
-    MEM_H(NODE_SCROLL_T, node) = 0;
+    MEM_W(NODE_PALETTE, node) = (int32_t)texture->palette;
+    MEM_W(NODE_PALETTE_MODE, node) = NODE_PALETTE_RGBA16;
+    MEM_H(NODE_WRAP_S, node) = 0;
+    MEM_H(NODE_LOAD_S, node) = 0;
+    MEM_H(NODE_LOAD_T, node) = 0;
     MEM_H(NODE_TILE_S, node) = (int16_t)scroll;
     MEM_H(NODE_TILE_T, node) = 0;
-    MEM_H(NODE_OVERLAY_S, node) = 0;
-    MEM_H(NODE_OVERLAY_T, node) = (int16_t)((scroll + texture->tile_height / 2 - 1) % texture->tile_height);
+    MEM_H(NODE_SECOND_TILE_S, node) = 0;
+    MEM_H(NODE_SECOND_TILE_T, node) = (int16_t)((scroll + texture->tile_height / 2 - 1) % texture->tile_height);
     MEM_H(NODE_TILE_WIDTH, node) = texture->tile_width;
     MEM_H(NODE_TILE_HEIGHT, node) = texture->tile_height;
     set_color(&animation, (Color){255, 255, 255, texture->alpha});
 }
 
-void aero_scroll_square_overlay(uint8_t* rdram, recomp_context* ctx) {
-    const ScrollingTexture texture = {(uint32_t)SQUARE_IMAGE, (uint32_t)SQUARE_IMAGE_OVERLAY, 4,
+void aero_scroll_course_water(uint8_t* rdram, recomp_context* ctx) {
+    const ScrollingTexture texture = {(uint32_t)WATER_IMAGE, (uint32_t)WATER_PALETTE, IMAGE_FORMAT_CI4,
                                       64, 64, 64, 64, 136};
-    scroll_overlay(rdram, ctx, &texture);
+    scroll_texture(rdram, ctx, &texture);
 }
 
-void aero_scroll_wide_overlay(uint8_t* rdram, recomp_context* ctx) {
-    const ScrollingTexture texture = {WIDE_IMAGE, WIDE_IMAGE_OVERLAY, 3, 32, 64, 64, 32, OPAQUE};
-    scroll_overlay(rdram, ctx, &texture);
+void aero_scroll_course_lava(uint8_t* rdram, recomp_context* ctx) {
+    const ScrollingTexture texture = {(uint32_t)LAVA_IMAGE, (uint32_t)LAVA_PALETTE, IMAGE_FORMAT_CI8, 32, 64, 64, 32,
+                                      OPAQUE};
+    scroll_texture(rdram, ctx, &texture);
 }
 
 static uint32_t leading_lap(uint8_t* rdram, gpr race) {
-    const uint32_t first = MEM_BU(RACE_LAPS, race);
-    const uint32_t second = MEM_BU(RACE_LAPS + RACER_SIZE, race);
+    const uint32_t first = MEM_BU(RACE_RACERS + RACER_LAP, race);
+    const uint32_t second = MEM_BU(RACE_RACERS + RACER_LAP + RACER_SIZE, race);
     return first > second ? first : second;
 }
 
@@ -435,9 +386,9 @@ void aero_scroll_lap_board(uint8_t* rdram, recomp_context* ctx) {
     pose(&animation);
     set_color(&animation, k_shadow);
     const uint32_t scroll = leading_lap(rdram, animation.race) * LAP_WIDTH;
-    set_flags(&animation, NODE_GENERATED_TEXTURE);
-    MEM_H(NODE_SCROLL_S, node) = (int16_t)(scroll <= LAST_LAP_SCROLL ? scroll : LAST_LAP_SCROLL);
-    MEM_H(NODE_SCROLL_T, node) = 0;
+    set_flags(&animation, NODE_FLAG_TEXTURED);
+    MEM_H(NODE_LOAD_S, node) = (int16_t)(scroll <= LAST_LAP_SCROLL ? scroll : LAST_LAP_SCROLL);
+    MEM_H(NODE_LOAD_T, node) = 0;
     MEM_H(NODE_TILE_S, node) = (int16_t)phase(&animation, 64);
     MEM_H(NODE_TILE_T, node) = 0;
     MEM_H(NODE_TILE_WIDTH, node) = LAP_WIDTH;
@@ -506,14 +457,14 @@ void aero_spin_swaying_course_object(uint8_t* rdram, recomp_context* ctx) {
     const float angle = (float)((double)phase(&animation, 400) * 360.0 / 400.0);
     const float turn = (float)((double)phase(&animation, 300) / 300.0);
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
-    const int32_t sway = (int16_t)aero_guest_result(rdram, ctx, TABLE_SINE,
+    const int32_t sway = (int16_t)aero_guest_result(rdram, ctx, AERO_ENTRY(aero_sins),
                                                     aero_float_to_u32((float)FULL_TURN * turn) & FULL_TURN, 0, 0, 0);
     const float offset = (float)((double)sway * 250.0 / 32767.0);
     const AeroMatrix translated = aero_translation_matrix(animation.position.x, animation.position.y,
                                                           animation.position.z + offset);
     const gpr rotation = ADD32(ctx->r29, ROTATION);
-    aero_guest_store_f32(rdram, ctx->r29, 0x10, 1.0f);
-    aero_guest_call(rdram, ctx, ROTATE_MATRIX, rotation, aero_float_to_word(angle), 0, 0);
+    aero_guest_store_f32(rdram, ctx->r29, STACK_ARGUMENT(4), 1.0f);
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_matrix_rotate), rotation, aero_float_to_word(angle), 0, 0);
     const AeroMatrix rotated = aero_guest_load_matrix(rdram, rotation);
     ctx->r29 = caller_stack;
     const AeroMatrix matrix = aero_multiply_matrix(&rotated, &translated);

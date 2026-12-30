@@ -3,12 +3,15 @@
 #include <stdlib.h>
 
 #include "recomp.h"
+#include "aero_guest_globals.h"
 #include "aero_log.h"
 #include "aero_port_seams.h"
 
-#define SC_AUDIO_LIST_HEAD 0x264u
-#define SC_DO_AUDIO        0x280u
-#define SC_SIZE            0x284u
+#define SCHEDULER_AUDIO_LIST_HEAD 0x264u
+#define SCHEDULER_DO_AUDIO        0x280u
+#define SCHEDULER_SIZE            0x284u
+#define RDRAM_END                 0x80800000u
+#define WORD_ALIGNMENT_MASK       3u
 
 static int g_enabled = -1;
 static int g_drain_logged = 0;
@@ -28,11 +31,12 @@ static int drain_enabled(void) {
 
 void aero_audio_sched_schedule(uint8_t* rdram, gpr scheduler) {
     if (rdram == NULL || !drain_enabled()) return;
-    const gpr sc = (gpr)(int32_t)scheduler;
-    const uint32_t address = (uint32_t)sc;
-    if (address < 0x80000400u || address > 0x80800000u - SC_SIZE || (address & 3u) != 0) return;
-    if (MEM_W(SC_AUDIO_LIST_HEAD, sc) == 0 || MEM_W(SC_DO_AUDIO, sc) != 0) return;
-    MEM_W(SC_DO_AUDIO, sc) = 1;
+    const gpr sched = (gpr)(int32_t)scheduler;
+    const uint32_t address = (uint32_t)sched;
+    if (address < (uint32_t)PROGRAM_START || address > RDRAM_END - SCHEDULER_SIZE) return;
+    if ((address & WORD_ALIGNMENT_MASK) != 0) return;
+    if (MEM_W(SCHEDULER_AUDIO_LIST_HEAD, sched) == 0 || MEM_W(SCHEDULER_DO_AUDIO, sched) != 0) return;
+    MEM_W(SCHEDULER_DO_AUDIO, sched) = 1;
     if (!g_drain_logged) {
         g_drain_logged = 1;
         AERO_LOG_WARN("probe", "audio: scheduler audio backlog detected; starting queued task\n");

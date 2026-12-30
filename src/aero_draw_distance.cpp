@@ -2,9 +2,8 @@
 
 #include <cstring>
 
-#include "recomp.h"
-
 #include "aero_config.h"
+#include "aero_guest.h"
 
 namespace {
 
@@ -27,9 +26,9 @@ extern "C" void guPerspectiveF(uint8_t* rdram, recomp_context* ctx) {
     gpr persp_norm_addr = ctx->r5;
     float fovy_deg = bits_to_float((uint32_t)ctx->r6);
     float aspect = bits_to_float((uint32_t)ctx->r7);
-    float near_plane = bits_to_float((uint32_t)MEM_W(0x10, ctx->r29));
-    float far_plane = bits_to_float((uint32_t)MEM_W(0x14, ctx->r29));
-    float scale = bits_to_float((uint32_t)MEM_W(0x18, ctx->r29));
+    float near_plane = bits_to_float((uint32_t)MEM_W(STACK_ARGUMENT(4), ctx->r29));
+    float far_plane = bits_to_float((uint32_t)MEM_W(STACK_ARGUMENT(5), ctx->r29));
+    float scale = bits_to_float((uint32_t)MEM_W(STACK_ARGUMENT(6), ctx->r29));
 
     float mf[4][4];
     uint16_t persp_norm = 0;
@@ -38,10 +37,10 @@ extern "C" void guPerspectiveF(uint8_t* rdram, recomp_context* ctx) {
 
     for (int i = 0; i < 4; i++) {
         for (int j = 0; j < 4; j++) {
-            MEM_W(4 * (i * 4 + j), mf_addr) = (int32_t)float_to_bits(mf[i][j]);
+            ELEMENT_W(mf_addr, i * 4 + j) = (int32_t)float_to_bits(mf[i][j]);
         }
     }
     if (persp_norm_addr != 0) {
-        MEM_HU(0, persp_norm_addr) = persp_norm;
+        POINTEE_HU(persp_norm_addr) = persp_norm;
     }
 }

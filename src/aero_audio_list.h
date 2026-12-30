@@ -22,13 +22,13 @@ static inline void aero_list_insert_after(uint8_t* rdram, gpr node, gpr previous
 }
 
 enum {
-    QUEUE_FREE = 0x00,
-    QUEUE_PENDING = 0x08,
-    QUEUE_COUNT = 0x10,
+    EVENT_QUEUE_FREE_EVENTS = 0x00,
+    EVENT_QUEUE_PENDING_EVENTS = 0x08,
+    EVENT_QUEUE_COUNT = 0x10,
     QUEUED_DELTA = 0x08,
     QUEUED_TYPE = 0x0C,
-    QUEUED_TARGET = 0x10,
-    QUEUED_VALUE = 0x14,
+    QUEUED_EVENT = 0x0C,
+    QUEUED_EVENT_SIZE = 0x1C,
 };
 
 static inline void aero_queue_discard(uint8_t* rdram, gpr queue, gpr event) {

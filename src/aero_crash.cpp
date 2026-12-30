@@ -44,6 +44,7 @@
     #endif
     #include <unistd.h>
 #endif
+#include "aero_guest_globals.h"
 
 namespace aero::crash {
 namespace {
@@ -170,7 +171,8 @@ void find_and_load_symbol_table() {
     const char* env = std::getenv("AERO_CRASH_SYMBOLS");
     std::vector<std::filesystem::path> candidates;
     if (env && env[0] != '\0') candidates.emplace_back(env);
-    candidates.emplace_back(std::filesystem::current_path() / AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
+    candidates.emplace_back(std::filesystem::current_path() /
+                            AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
 #if defined(_WIN32)
     char exe_buf[MAX_PATH];
     DWORD n = GetModuleFileNameA(nullptr, exe_buf, MAX_PATH);
@@ -183,7 +185,8 @@ void find_and_load_symbol_table() {
     {
         std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe");
         candidates.emplace_back(self.parent_path() / AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
-        candidates.emplace_back(self.parent_path().parent_path() / AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
+        candidates.emplace_back(self.parent_path().parent_path() /
+                                AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
     }
 #endif
     for (const auto& p : candidates) {
@@ -264,11 +267,16 @@ void print_ring_impl(FILE* fp, const char* header) {
 }
 }
 
-constexpr uint32_t kRdramMask = 0x1FFFFFFFu;
+constexpr uint32_t kSegmentMask = 0xE0000000u;
+constexpr uint32_t kRdramMask = ~kSegmentMask;
+
+static bool in_direct_segment(uint32_t address) {
+    const uint32_t segment = address & kSegmentMask;
+    return segment == (uint32_t)RDRAM_SEGMENT || segment == (uint32_t)UNCACHED_SEGMENT;
+}
 
 bool rdram_offset_for_vram(uint32_t vram, uint32_t& off_out) {
-    uint32_t hi = vram & 0xE0000000u;
-    if (hi == 0x80000000u || hi == 0xA0000000u) { off_out = vram & kRdramMask; return true; }
+    if (in_direct_segment(vram)) { off_out = vram & kRdramMask; return true; }
     return false;
 }
 
@@ -425,8 +433,7 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
     if (code == EXCEPTION_ACCESS_VIOLATION &&
         ep->ExceptionRecord->NumberParameters >= 2) {
         uint32_t lo = (uint32_t)(uintptr_t)ep->ExceptionRecord->ExceptionInformation[1];
-        uint32_t hi = lo & 0xE0000000u;
-        if (hi == 0x80000000u || hi == 0xA0000000u) {
+        if (in_direct_segment(lo)) {
             vram_guess = lo;
             guest_fault = true;
         }
@@ -477,8 +484,7 @@ void posix_signal_handler(int sig, siginfo_t* info, void* ) {
     uint32_t vram_guess = 0;
     if (sig == SIGSEGV && info && info->si_addr) {
         uint32_t v = (uint32_t)(uintptr_t)info->si_addr;
-        uint32_t hi = v & 0xE0000000u;
-        if (hi == 0x80000000u || hi == 0xA0000000u) vram_guess = v;
+        if (in_direct_segment(v)) vram_guess = v;
     }
     void* native_pcs[64];
     int n = backtrace(native_pcs, 64);

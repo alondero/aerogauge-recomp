@@ -1,45 +1,4 @@
-#include "aero_guest_sdk.h"
-
-#define POST_AUDIO_EVENT AERO_ADDR(0x8006A27Cu, 0x8006AD0Cu)
-
-enum {
-    HEAP_BASE = 0x00,
-    HEAP_CURRENT = 0x04,
-    HEAP_LENGTH = 0x08,
-    HEAP_COUNT = 0x0C,
-    HEAP_ALIGNMENT = 16,
-
-    BANK_FILE_MAGIC = 0x4231,
-    FILE_MAGIC = 0x00,
-    FILE_COUNT = 0x02,
-    FILE_ENTRIES = 0x04,
-    SEQUENCE_ENTRY_SIZE = 8,
-
-    BANK_INSTRUMENT_COUNT = 0x00,
-    BANK_RELOCATED = 0x02,
-    BANK_PERCUSSION = 0x08,
-    BANK_INSTRUMENTS = 0x0C,
-
-    INSTRUMENT_RELOCATED = 0x03,
-    INSTRUMENT_SOUND_COUNT = 0x0E,
-    INSTRUMENT_SOUNDS = 0x10,
-
-    SOUND_ENVELOPE = 0x00,
-    SOUND_KEY_MAP = 0x04,
-    SOUND_WAVE = 0x08,
-    SOUND_RELOCATED = 0x0E,
-
-    WAVE_BASE = 0x00,
-    WAVE_TYPE = 0x08,
-    WAVE_RELOCATED = 0x09,
-    WAVE_LOOP = 0x0C,
-    WAVE_BOOK = 0x10,
-    WAVE_ADPCM = 0,
-    WAVE_RAW = 1,
-
-    SEQUENCER_EVENTS = 0x48,
-    EVENT_SET_BANK = 14,
-};
+#include "aero_libaudio.h"
 
 void aero_init_audio_heap(uint8_t* rdram, recomp_context* ctx) {
     const gpr heap = ctx->r4;
@@ -53,7 +12,7 @@ void aero_init_audio_heap(uint8_t* rdram, recomp_context* ctx) {
 
 void aero_allocate_audio(uint8_t* rdram, recomp_context* ctx) {
     const gpr heap = ctx->r6;
-    const uint32_t bytes = (uint32_t)ctx->r7 * (uint32_t)MEM_W(0x10, ctx->r29);
+    const uint32_t bytes = (uint32_t)ctx->r7 * (uint32_t)MEM_W(STACK_ARGUMENT(4), ctx->r29);
     const uint32_t size = (bytes + HEAP_ALIGNMENT - 1) & ~(uint32_t)(HEAP_ALIGNMENT - 1);
     const uint32_t end = (uint32_t)MEM_W(HEAP_BASE, heap) + (uint32_t)MEM_W(HEAP_LENGTH, heap);
     const uint32_t current = (uint32_t)MEM_W(HEAP_CURRENT, heap);
@@ -78,15 +37,15 @@ static void relocate_sound(uint8_t* rdram, gpr sound, gpr bank_base, gpr wave_ba
     MEM_B(SOUND_RELOCATED, sound) = 1;
     relocate(rdram, sound, SOUND_ENVELOPE, bank_base);
     relocate(rdram, sound, SOUND_KEY_MAP, bank_base);
-    const gpr wave = relocate(rdram, sound, SOUND_WAVE, bank_base);
-    if (MEM_BU(WAVE_RELOCATED, wave) != 0) return;
-    MEM_B(WAVE_RELOCATED, wave) = 1;
-    relocate(rdram, wave, WAVE_BASE, wave_base);
-    if (MEM_BU(WAVE_TYPE, wave) == WAVE_ADPCM) {
-        relocate(rdram, wave, WAVE_BOOK, bank_base);
-        relocate_present(rdram, wave, WAVE_LOOP, bank_base);
-    } else if (MEM_BU(WAVE_TYPE, wave) == WAVE_RAW) {
-        relocate_present(rdram, wave, WAVE_LOOP, bank_base);
+    const gpr wave = relocate(rdram, sound, SOUND_WAVE_TABLE, bank_base);
+    if (MEM_BU(WAVE_TABLE_RELOCATED, wave) != 0) return;
+    MEM_B(WAVE_TABLE_RELOCATED, wave) = 1;
+    relocate(rdram, wave, WAVE_TABLE_BASE, wave_base);
+    if (MEM_BU(WAVE_TABLE_TYPE, wave) == WAVE_TYPE_ADPCM) {
+        relocate(rdram, wave, WAVE_TABLE_BOOK, bank_base);
+        relocate_present(rdram, wave, WAVE_TABLE_LOOP, bank_base);
+    } else if (MEM_BU(WAVE_TABLE_TYPE, wave) == WAVE_TYPE_RAW) {
+        relocate_present(rdram, wave, WAVE_TABLE_LOOP, bank_base);
     }
 }
 
@@ -116,29 +75,29 @@ void aero_relocate_instrument(uint8_t* rdram, recomp_context* ctx) {
 
 void aero_relocate_bank_file(uint8_t* rdram, recomp_context* ctx) {
     const gpr file = ctx->r4;
-    if (MEM_H(FILE_MAGIC, file) != BANK_FILE_MAGIC) return;
-    for (int32_t i = 0; i < MEM_H(FILE_COUNT, file); ++i) {
-        const gpr bank = relocate(rdram, file, FILE_ENTRIES + i * 4, file);
+    if (MEM_H(BANK_FILE_REVISION, file) != BANK_FILE_VERSION) return;
+    for (int32_t i = 0; i < MEM_H(BANK_FILE_BANK_COUNT, file); ++i) {
+        const gpr bank = relocate(rdram, file, BANK_FILE_BANKS + i * 4, file);
         if (bank != 0) relocate_bank(rdram, bank, file, ctx->r5);
     }
 }
 
 void aero_relocate_sequence_file(uint8_t* rdram, recomp_context* ctx) {
     const gpr file = ctx->r4;
-    for (int32_t i = 0; i < MEM_H(FILE_COUNT, file); ++i) {
-        relocate(rdram, file, FILE_ENTRIES + i * SEQUENCE_ENTRY_SIZE, ctx->r5);
+    for (int32_t i = 0; i < MEM_H(SEQUENCE_FILE_SEQUENCE_COUNT, file); ++i) {
+        relocate(rdram, file, SEQUENCE_FILE_ENTRIES + i * SEQUENCE_ENTRY_SIZE + SEQUENCE_ENTRY_OFFSET, ctx->r5);
     }
 }
 
 void aero_set_sequencer_bank(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x28, EVENT = 0x18 };
-    const gpr events = ADD32(ctx->r4, SEQUENCER_EVENTS);
+    const gpr events = ADD32(ctx->r4, SEQPLAYER_EVENT_QUEUE);
     const gpr bank = ctx->r5;
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     const gpr event = ADD32(ctx->r29, EVENT);
-    MEM_H(0, event) = EVENT_SET_BANK;
-    MEM_W(4, event) = (int32_t)bank;
-    aero_guest_call(rdram, ctx, POST_AUDIO_EVENT, events, event, 0, 0);
+    MEM_H(EVENT_TYPE, event) = EVENT_PLAYER_BANK;
+    MEM_W(BANK_EVENT_BANK, event) = (int32_t)bank;
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_post_audio_event), events, event, 0, 0);
     ctx->r29 = caller_stack;
 }
 

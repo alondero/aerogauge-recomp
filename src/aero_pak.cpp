@@ -20,6 +20,10 @@ namespace {
 constexpr int NoPak = 1;
 constexpr int IoError = 4;
 constexpr size_t BlockSize = 32;
+constexpr uint32_t IdAreaAllowedArgument = 0x10;
+constexpr unsigned LabelBlock = 7;
+constexpr unsigned BankSelectBlock = 0x400;
+constexpr uint32_t SelectedBank = 0;
 constexpr uint32_t RdramStart = 0x80000000u;
 constexpr uint32_t RdramEnd = 0x80800000u;
 using Image = std::array<uint8_t, 32768>;
@@ -159,16 +163,16 @@ extern "C" void aero_pak_write(uint8_t* rdram, recomp_context* ctx) {
         return;
     }
     const gpr buffer = static_cast<int32_t>(address);
-    if (block > 0 && block < 7) {
+    if (block > 0 && block < LabelBlock) {
         const auto stack = static_cast<uint32_t>(ctx->r29);
-        if (!guest_range_valid(stack, 0x10, sizeof(uint32_t))) {
+        if (!guest_range_valid(stack, IdAreaAllowedArgument, sizeof(uint32_t))) {
             ctx->r2 = IoError;
             return;
         }
-        if (MEM_W(0x10, static_cast<gpr>(static_cast<int32_t>(stack))) != 1) return;
+        if (MEM_W(IdAreaAllowedArgument, static_cast<gpr>(static_cast<int32_t>(stack))) != 1) return;
     }
-    if (block == 0x400) {
-        ctx->r2 = MEM_BU(0, buffer) == 0 ? 0 : IoError;
+    if (block == BankSelectBlock) {
+        ctx->r2 = MEM_BU(SelectedBank, buffer) == 0 ? 0 : IoError;
         return;
     }
     ctx->r2 = IoError;

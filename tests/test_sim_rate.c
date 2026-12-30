@@ -125,11 +125,11 @@ static void reset(int steps) {
     wall_script = advance_script = 0;
     damage_taken = 0.0f;
     const gpr car = CARS;
-    MEM_B(SETUP_MODE, RACE_SETUP) = MODE_1;
+    MEM_B(SETUP_MODE, RACE_SETUP) = RACE_MODE_SINGLE_RACE;
     MEM_B(RACE_CAR_COUNT, RACE_STATE) = 1;
     MEM_W(CAR_SETTINGS, car) = (int32_t)at(SETTINGS);
     MEM_W(CAR_WAYPOINTS, car) = (int32_t)at(WAYPOINTS);
-    MEM_W(CAR_SECTION, car) = (int32_t)at(WAYPOINTS);
+    MEM_W(CAR_WAYPOINT_RECORD, car) = (int32_t)at(WAYPOINTS);
     MEM_W(CAR_INPUT_CALLBACK, car) = (int32_t)CONTROLS;
     put(at(SETTINGS), 0x00, 200.0f);
     put(at(SETTINGS), SETTINGS_FORWARD_DRAG, 0.02f);
@@ -245,7 +245,7 @@ static void check_frames(void) {
         expect(aero_sim_step.count == 1 && aero_sim_step.index == 0, "the retail step is restored");
 
         reset(steps);
-        MEM_B(SETUP_MODE, RACE_SETUP) = MODE_TIME_TRIAL;
+        MEM_B(SETUP_MODE, RACE_SETUP) = RACE_MODE_TIME_ATTACK;
         call(aero_update_race_cars, 0, 0, 0, 0);
         expect(updates == 1, "time trials keep the retail rate");
 
@@ -265,7 +265,7 @@ static void check_frames(void) {
         reset(steps);
         advance_script = 0x1111;
         call(aero_update_race_cars, 0, 0, 0, 0);
-        expect(advances == 1 && (MEM_BU(CAR_ZONE_FLAGS, car) & 0x40) != 0, "a car changes section once a frame");
+        expect(advances == 1 && (MEM_BU(CAR_UPDATE_FLAGS, car) & CAR_UPDATE_NEW_WAYPOINT) != 0, "a car changes section once a frame");
     }
 }
 

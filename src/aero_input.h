@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <cstdlib>
 
-
 static constexpr int N64_STICK_MAX = 80;
 
 static constexpr int PAD_AXIS_DEADZONE = 8000;
