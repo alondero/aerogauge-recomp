@@ -96,10 +96,12 @@ int SDL_PollEvent(SDL_Event* event) {
 namespace aero_rt64 { bool enabled() { return true; } }
 namespace aero::menu {
 void update() {}
+bool captures_input() { return false; }
 void toggle() { step('m'); }
 void toggle_fullscreen() { step('f'); }
 template<typename Update> void run_input_update(Update update) { locked = true; update(); locked = false; }
 }
+namespace aero::session_input { void sample(bool) {} }
 namespace aero::gyro { void update() { step('g'); } }
 namespace recompinput {
 void handle_events(const std::vector<SDL_Event>& events) {

@@ -1,4 +1,5 @@
 #include "aero_frontend_settings.h"
+#include "aero_setting_controls.h"
 #include "aero_config.h"
 #include "aero_cheats.h"
 #include "aero_menu.h"
@@ -14,8 +15,10 @@
 #include "recompinput/input_types.h"
 #include <cstdlib>
 #include <cstring>
+#include <array>
 #include <functional>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,11 +28,14 @@ using recomp::config::Config;
 using recomp::config::ConfigValueVariant;
 using recomp::config::OptionChangeContext;
 using namespace ultramodern::renderer;
+using aero::config::ExperiencePreset;
+using aero::config::ExperienceState;
 GraphicsConfig seeded;
 std::string seeded_dump;
 uint32_t seeded_track = 0;
 bool rumble_motion_created = false;
 bool updating_graphics = false;
+std::optional<ExperiencePreset> experience_base;
 
 struct WindowPreset { uint32_t value; int width; int height; };
 constexpr WindowPreset kWindowPresets[] = {
@@ -64,15 +70,6 @@ bool overridden(std::initializer_list<const char*> names) {
 
 bool track_overridden() { return overridden({"AERO_FULL_TRACK", "AERO_DRAW_DISTANCE_SCALE"}); }
 bool car_detail_overridden() { return overridden({"AERO_FORCE_FULL_LOD"}); }
-
-void lock(Config& page, const std::string& id, std::initializer_list<const char*> names) {
-    for (const char* name : names) {
-        if (std::getenv(name) == nullptr) continue;
-        page.update_option_disabled(id, true);
-        page.update_option_description(id, page.get_option(id).description +
-            "<br /><br />Locked for this run by " + name + ".");
-    }
-}
 
 enum class Quality : uint32_t { Low, Standard, High, Custom };
 
@@ -145,6 +142,74 @@ Quality detect_quality(Config& page) {
     return Quality::Custom;
 }
 
+struct PictureChoices {
+    GraphicsConfig graphics;
+    Track track;
+    bool force_full_lod;
+    std::array<float, AERO_SETTING_COUNT> settings;
+};
+
+PictureChoices picture_choices(Config& page, bool staged_values) {
+    const auto value = [&](const char* id) {
+        return staged_values ? page.get_temp_option_value(id) : page.get_option_value(id);
+    };
+    PictureChoices choices{seeded, Track(std::get<uint32_t>(value("track_visibility"))),
+                           std::get<bool>(value("force_full_lod")), {}};
+#define ENUM(field) \
+    choices.graphics.field = static_cast<decltype(choices.graphics.field)>(std::get<uint32_t>(value(#field)))
+    ENUM(res_option); ENUM(wm_option); ENUM(hr_option); ENUM(api_option);
+    ENUM(ar_option); ENUM(msaa_option); ENUM(rr_option); ENUM(hpfb_option); ENUM(ds_option);
+#undef ENUM
+    choices.graphics.rr_manual_value = int(std::get<double>(value("rr_manual_value")));
+    choices.graphics.developer_mode = std::get<bool>(value("developer_mode"));
+    for (const AeroSetting setting : settings_on_page("graphics"))
+        choices.settings[setting] = setting_from_page(setting, value(aero::options::describe(setting).key));
+    return choices;
+}
+
+void overlay_choices(ExperienceState& state, const PictureChoices& choices) {
+    if (choices.track != Track::Custom && !track_overridden()) {
+        state.full_track = choices.track == Track::Full;
+        state.draw_distance_scale = choices.track == Track::Original ? 1.0f : kExtendedDrawDistance;
+    }
+    if (!car_detail_overridden()) state.force_full_lod = choices.force_full_lod;
+    for (const AeroSetting setting : settings_on_page("graphics"))
+        if (!aero::options::overridden(setting)) state.settings[setting] = choices.settings[setting];
+}
+
+ExperienceState staged_experience(Config& page) {
+    auto state = aero::config::experience_state();
+    if (experience_base) state = with_preset(state, *experience_base, aero::config::max_antialiasing());
+    const auto choices = picture_choices(page, true);
+    state.graphics = choices.graphics;
+    overlay_choices(state, choices);
+    return state;
+}
+
+void stage_experience(Config& page, ExperiencePreset preset) {
+    experience_base = preset;
+    auto state = staged_experience(page);
+    state = with_preset(state, preset, aero::config::max_antialiasing());
+#define ENUM(field) page.update_option_value(#field, uint32_t(state.graphics.field))
+    ENUM(res_option); ENUM(ds_option); ENUM(ar_option); ENUM(hr_option);
+    ENUM(msaa_option); ENUM(rr_option); ENUM(hpfb_option);
+#undef ENUM
+    if (!track_overridden()) {
+        page.update_option_value("track_visibility",
+                                 uint32_t(track_from_settings(state.full_track, state.draw_distance_scale)));
+    }
+    if (!car_detail_overridden()) page.update_option_value("force_full_lod", state.force_full_lod);
+    for (const AeroSetting setting : settings_on_page("graphics")) {
+        if (aero::options::overridden(setting)) continue;
+        page.update_option_value(aero::options::describe(setting).key, setting_to_page(setting, state.settings[setting]));
+    }
+}
+
+ExperiencePreset detect_experience(Config& page) {
+    if (aero::config::experience_preset_locked()) return aero::config::current_experience_preset();
+    return detect_experience_preset(staged_experience(page), aero::config::max_antialiasing());
+}
+
 void refresh_graphics_layout() {
     if (updating_graphics) return;
     updating_graphics = true;
@@ -155,7 +220,14 @@ void refresh_graphics_layout() {
         const auto detected = detect_quality(page);
         if (staged<Quality>(page, "quality") != detected)
             page.update_option_value("quality", uint32_t(detected));
+        const auto experience = detect_experience(page);
+        if (staged<ExperiencePreset>(page, "experience") != experience)
+            page.update_option_value("experience", uint32_t(experience));
+    } else {
+        experience_base.reset();
     }
+    page.update_option_enum_details("experience",
+        staged<ExperiencePreset>(page, "experience") == ExperiencePreset::Custom ? "Custom" : "");
     const auto quality = staged<Quality>(page, "quality");
     page.update_option_enum_details("quality", quality == Quality::Custom ? "Custom" : "");
     page.update_option_enum_details("track_visibility",
@@ -178,19 +250,19 @@ void refresh_graphics_layout() {
         page.update_option_hidden(id, !advanced);
     for (const char* id : {"api_option", "developer_mode", "texture_dump"})
         page.update_option_hidden(id, !advanced || !desktop);
+    for (const char* id : {"texture_filtering", "anisotropic_filtering", "upscale_2d", "vi_filtering"})
+        page.update_option_hidden(id, !advanced);
+    const bool custom_effects = staged<int>(page, "post_process_preset") == POST_PROCESS_CUSTOM;
+    for (const char* id : {"bloom_intensity", "speed_blur_strength", "tonemap_mode", "vignette_strength"})
+        page.update_option_hidden(id, !custom_effects);
     updating_graphics = false;
-}
-
-void sync(Config& page, const char* id, ConfigValueVariant value) {
-    if (page.get_option_value(id) == value) return;
-    page.update_option_value(id, value);
-    if (page.requires_confirmation) page.apply_option_value(id);
 }
 
 void seed_graphics() {
     auto& page = recompui::config::get_config("graphics");
     updating_graphics = true;
-    seeded = aero::config::current_graphics();
+    experience_base.reset();
+    seeded = aero::config::effective_graphics();
 #define ENUM(field) sync(page, #field, uint32_t(seeded.field))
     ENUM(res_option); ENUM(wm_option); ENUM(hr_option); ENUM(api_option);
     ENUM(ar_option); ENUM(msaa_option); ENUM(rr_option); ENUM(hpfb_option); ENUM(ds_option);
@@ -207,7 +279,9 @@ void seed_graphics() {
     sync(page, "window_size", live_preset);
     page.update_enum_option_disabled("window_size", kWindowPresetCustom,
                                      live_preset != kWindowPresetCustom);
+    sync_settings(page, "graphics");
     sync(page, "quality", uint32_t(detect_quality(page)));
+    sync(page, "experience", uint32_t(detect_experience(page)));
     updating_graphics = false;
     refresh_graphics_layout();
     page.revert_temp_config();
@@ -218,6 +292,7 @@ void seed_gameplay() {
     sync(page, "easy_turbo", aero::config::easy_turbo_boost());
     sync(page, "easy_turbo_player2", aero::config::easy_turbo_boost_player2());
     sync(page, "simulation_rate", uint32_t(aero::config::simulation_rate()));
+    sync_settings(page, "gameplay");
     for (const auto& entry : aero::cheats::catalog)
         sync(page, entry.id, aero::cheats::enabled(entry.cheat));
 }
@@ -379,6 +454,7 @@ void seed_audio() {
     auto& page = recompui::config::get_config("audio");
     sync(page, "master_volume", double(aero::config::master_volume()));
     sync(page, "master_muted", aero::config::master_muted());
+    sync_settings(page, "audio");
 }
 
 void create_audio_page() {
@@ -400,23 +476,29 @@ void create_audio_page() {
             if (context == OptionChangeContext::Permanent)
                 enqueue([muted = std::get<bool>(value)] { aero::config::set_master_muted(muted); });
         });
+    add_settings(page, "audio");
+}
+
+void create_camera_page() {
+    auto& page = recompui::config::create_config_tab("Camera", "camera", false);
+    page.external_storage = true;
+    page.set_load_callback([] { sync_settings(recompui::config::get_config("camera"), "camera"); });
+    add_settings(page, "camera");
 }
 
 void save_graphics() {
     auto& page = recompui::config::get_config("graphics");
-    auto edited = seeded;
-#define ENUM(field) edited.field = static_cast<decltype(edited.field)>(std::get<uint32_t>(page.get_option_value(#field)))
-    ENUM(res_option); ENUM(wm_option); ENUM(hr_option); ENUM(api_option);
-    ENUM(ar_option); ENUM(msaa_option); ENUM(rr_option); ENUM(hpfb_option); ENUM(ds_option);
-#undef ENUM
-    edited.rr_manual_value = int(std::get<double>(page.get_option_value("rr_manual_value")));
+    const auto choices = picture_choices(page, false);
+    const auto edited = choices.graphics;
     const auto dump = std::get<std::string>(page.get_option_value("texture_dump"));
-    edited.developer_mode = std::get<bool>(page.get_option_value("developer_mode"));
-    const uint32_t track = std::get<uint32_t>(page.get_option_value("track_visibility"));
+    const uint32_t track = uint32_t(choices.track);
     const bool track_changed = track != seeded_track && track != uint32_t(Track::Custom);
-    const bool full_lod = std::get<bool>(page.get_option_value("force_full_lod"));
     const uint32_t picked_preset = std::get<uint32_t>(page.get_option_value("window_size"));
-    enqueue([edited, before = seeded, dump, picked_preset, full_lod, track, track_changed] {
+    std::vector<AeroSetting> changed_settings;
+    for (const AeroSetting setting : settings_on_page("graphics"))
+        if (choices.settings[setting] != aero_setting(setting)) changed_settings.push_back(setting);
+    enqueue([choices, edited, before = seeded, dump, picked_preset, track, track_changed, changed_settings,
+             preset = experience_base] {
         auto cfg = aero::config::current_graphics();
 #define MERGE(field) if (edited.field != before.field) cfg.field = edited.field
         MERGE(res_option); MERGE(wm_option); MERGE(hr_option); MERGE(api_option);
@@ -433,8 +515,21 @@ void save_graphics() {
         }
         const bool resized = size.width != live.width || size.height != live.height;
         aero::config::apply_graphics_settings(cfg, size,
-            aero::config::texture_pack_path(), dump, true, full_lod);
-        if (track_changed) {
+            aero::config::texture_pack_path(), dump, !preset, choices.force_full_lod);
+        if (preset) {
+            auto state = with_preset(aero::config::experience_state(), *preset, aero::config::max_antialiasing());
+            overlay_choices(state, choices);
+            state.graphics = cfg;
+#define TAKE(field) state.graphics.field = edited.field
+            TAKE(res_option); TAKE(ds_option); TAKE(ar_option); TAKE(hr_option);
+            TAKE(msaa_option); TAKE(rr_option); TAKE(hpfb_option);
+#undef TAKE
+            aero::config::apply_experience_state(state);
+        } else {
+            for (const AeroSetting setting : changed_settings)
+                aero::config::set_setting(setting, choices.settings[setting]);
+        }
+        if (track_changed && !preset) {
             aero::config::set_full_track(track == uint32_t(Track::Full));
             aero::config::set_draw_distance_scale(track == uint32_t(Track::Original) ? 1.0f : kExtendedDrawDistance);
         }
@@ -444,6 +539,7 @@ void save_graphics() {
     seeded = edited;
     seeded_dump = dump;
     seeded_track = track;
+    experience_base.reset();
 }
 
 void create_gameplay_page() {
@@ -480,11 +576,13 @@ void create_gameplay_page() {
         {{30u, "Original", "Original (30 Hz)"}, {60u, "60", "60 Hz"}, {120u, "120", "120 Hz"}},
         uint32_t(aero::config::simulation_rate()));
     lock(page, "simulation_rate", {"AERO_SIM_RATE"});
+    if (aero::config::experience_preset_locked()) lock(page, "simulation_rate", {"AERO_EXPERIENCE_PRESET"});
     page.add_option_change_callback("simulation_rate",
         [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
             if (context == OptionChangeContext::Permanent)
                 enqueue([rate = std::get<uint32_t>(value)] { aero::config::set_simulation_rate(int(rate)); });
         });
+    add_settings(page, "gameplay");
     recompui::config::add_section("gameplay", aero::cheats::catalog.front().id, "Cheats (reset when you quit)");
     for (const auto& entry : aero::cheats::catalog) {
         page.add_bool_option(entry.id, entry.name, entry.description, aero::cheats::enabled(entry.cheat));
@@ -511,6 +609,11 @@ void create_graphics_page() {
     page.set_load_callback(seed_graphics);
     page.set_save_callback(save_graphics);
     const auto defaults = aero::config::default_graphics_config();
+
+    recompui::config::add_section("graphics", "experience", "Experience");
+    page.add_enum_option("experience", "Experience preset", experience_description(),
+        {{ExperiencePreset::Authentic1997, "Authentic", "Authentic 1997"},
+         {ExperiencePreset::Modern2026, "Modern", "Modern 2026"}}, ExperiencePreset::Custom);
 
     recompui::config::add_section("graphics", "wm_option", "Display");
     page.add_enum_option("wm_option", "Window mode",
@@ -552,6 +655,8 @@ void create_graphics_page() {
         Track::Full);
     lock(page, "track_visibility", {"AERO_FULL_TRACK", "AERO_DRAW_DISTANCE_SCALE"});
 
+    add_settings(page, "graphics", "effects");
+
     recompui::config::add_section("graphics", "show_advanced", "Advanced");
     page.add_bool_option("show_advanced", "Show advanced settings",
         "Fine-tune the picture and see troubleshooting options. You do not need these to play.", false);
@@ -583,6 +688,8 @@ void create_graphics_page() {
         {{HUDRatioMode::Original, "Original", "Original 4:3"}, {HUDRatioMode::Clamp16x9, "Clamp16x9", "16:9"},
          {HUDRatioMode::Full, "Full", "Screen edges"}}, defaults.hr_option);
 
+    add_settings(page, "graphics", "filtering");
+
     recompui::config::add_section("graphics", "api_option", "Troubleshooting (restart to apply)");
     page.add_enum_option("api_option", "Graphics API",
         "Leave this on Auto unless the game has display problems. Takes effect after a restart.",
@@ -599,11 +706,34 @@ void create_graphics_page() {
     lock(page, "texture_dump", {"AERO_TEXTURE_DUMP"});
 
     for (const char* id : {"wm_option", "rr_option", "res_option", "ds_option", "msaa_option", "hpfb_option",
-                           "track_visibility", "force_full_lod", "show_advanced"}) {
+                           "track_visibility", "force_full_lod", "show_advanced", "ar_option", "hr_option"}) {
         page.add_option_change_callback(id,
             [](ConfigValueVariant, ConfigValueVariant, OptionChangeContext context) {
                 if (context == OptionChangeContext::Temporary) refresh_graphics_layout();
             });
+    }
+    for (const AeroSetting setting : settings_on_page("graphics")) {
+        page.add_option_change_callback(aero::options::describe(setting).key,
+            [](ConfigValueVariant, ConfigValueVariant, OptionChangeContext context) {
+                if (context == OptionChangeContext::Temporary) refresh_graphics_layout();
+            });
+    }
+    page.add_option_change_callback("experience",
+        [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
+            const auto preset = static_cast<ExperiencePreset>(std::get<uint32_t>(value));
+            if (context != OptionChangeContext::Temporary || updating_graphics) return;
+            auto& page = recompui::config::get_config("graphics");
+            if (preset != ExperiencePreset::Custom && page.is_dirty()) {
+                updating_graphics = true;
+                stage_experience(page, preset);
+                updating_graphics = false;
+            }
+            refresh_graphics_layout();
+        });
+    if (aero::config::experience_preset_locked()) {
+        for (const char* id : {"experience", "quality", "track_visibility", "force_full_lod", "res_option", "ds_option",
+                               "ar_option", "hr_option", "msaa_option", "rr_option", "hpfb_option"})
+            lock(page, id, {"AERO_EXPERIENCE_PRESET"});
     }
     page.add_option_change_callback("quality",
         [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
@@ -666,6 +796,12 @@ void configure_controls() {
         "The Nintendo 64 D-Pad Left button.");
     recompinput::set_game_input_description(GameInput::DPAD_RIGHT,
         "The Nintendo 64 D-Pad Right button.");
+    recompinput::set_game_input_name(GameInput::GAME_ACTION_1, "Look behind");
+    recompinput::set_game_input_description(GameInput::GAME_ACTION_1,
+        "Hold during a race to look behind the craft.");
+    recompinput::set_game_input_name(GameInput::GAME_ACTION_2, "Quick restart");
+    recompinput::set_game_input_description(GameInput::GAME_ACTION_2,
+        "Restarts the race at once with the same craft, course and grid. Ctrl+R always does the same.");
     recompinput::set_game_input_description(GameInput::TOGGLE_MENU,
         "Opens or closes the AeroGauge settings menu.");
     recompinput::set_game_input_description(GameInput::ACCEPT_MENU,
@@ -707,6 +843,12 @@ void configure_controls() {
         {InputField::keyboard(SDL_SCANCODE_UP), InputField::keyboard(SDL_SCANCODE_W)});
     recompinput::set_default_mapping_for_keyboard(GameInput::Y_AXIS_NEG,
         {InputField::keyboard(SDL_SCANCODE_DOWN), InputField::keyboard(SDL_SCANCODE_S)});
+    recompinput::set_default_mapping_for_keyboard(GameInput::GAME_ACTION_1,
+        {InputField::keyboard(SDL_SCANCODE_V)});
+    recompinput::set_default_mapping_for_keyboard(GameInput::GAME_ACTION_2, {});
+    recompinput::set_default_mapping_for_controller(GameInput::GAME_ACTION_1,
+        {InputField::controller_digital(SDL_CONTROLLER_BUTTON_LEFTSTICK)});
+    recompinput::set_default_mapping_for_controller(GameInput::GAME_ACTION_2, {});
     recompinput::set_default_mapping_for_keyboard(GameInput::DPAD_UP, {});
     recompinput::set_default_mapping_for_keyboard(GameInput::DPAD_DOWN, {});
     recompinput::set_default_mapping_for_keyboard(GameInput::DPAD_LEFT, {});
@@ -761,6 +903,7 @@ void refresh_settings() {
     if (!recompui::config::get_config("graphics").is_dirty()) seed_graphics();
     seed_gameplay();
     seed_audio();
+    sync_settings(recompui::config::get_config("camera"), "camera");
     seed_rumble();
     refresh_motion_settings();
 }
@@ -798,6 +941,7 @@ void create_settings() {
     general.external_storage = true;
     recompui::config::set_tab_visible("general", false);
     create_graphics_page();
+    create_camera_page();
     create_gameplay_page();
     create_audio_page();
     recompui::config::create_controls_tab();

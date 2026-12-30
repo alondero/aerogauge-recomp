@@ -1,3 +1,4 @@
+#include "aero_camera_effects.h"
 #include "aero_car_state.h"
 
 enum {
@@ -70,6 +71,12 @@ static void aim_camera(uint8_t* rdram, recomp_context* ctx, gpr camera) {
 static void finish_camera(uint8_t* rdram, recomp_context* ctx, gpr camera) {
     aim_camera(rdram, ctx, camera);
     aero_guest_call(rdram, ctx, AERO_ENTRY(aero_update_camera_course), camera, 0, 0, ctx->r7);
+}
+
+static void finish_driving_camera(uint8_t* rdram, recomp_context* ctx, gpr camera) {
+    const AeroRetailView retail = aero_camera_begin_view(rdram, camera);
+    finish_camera(rdram, ctx, camera);
+    aero_camera_end_view(rdram, camera, retail);
 }
 
 static void start_following(uint8_t* rdram, gpr camera) {
@@ -372,7 +379,7 @@ void aero_ride_car_camera(uint8_t* rdram, recomp_context* ctx) {
     const float height = MEM_H(CAR_FLAGS_2, camera_car(rdram, camera)) < 0 ? 0.1f : -0.176f;
     approach_field(rdram, ctx, camera, RACE_CAMERA_TARGET_OFFSET + CAMERA_OFFSET_UP, height, 5);
     place_on_axes(rdram, camera);
-    finish_camera(rdram, ctx, camera);
+    finish_driving_camera(rdram, ctx, camera);
     ctx->r29 = caller_stack;
 }
 
@@ -383,10 +390,10 @@ static void follow_car(uint8_t* rdram, recomp_context* ctx, gpr camera, double n
     approach_car_axis(rdram, ctx, camera, RACE_CAMERA_EYE_AXES, CAR_FORWARD_AXIS, 5);
     approach_car_axis(rdram, ctx, camera, RACE_CAMERA_TARGET_AXES + VECTOR_SIZE, CAR_SUPPORT_PLANE, 30);
     approach_car_axis(rdram, ctx, camera, RACE_CAMERA_TARGET_AXES, CAR_FORWARD_AXIS, 1);
-    const float eye_up = GLOBAL_F32(FOLLOW_EYE_UP);
+    const float eye_up = GLOBAL_F32(FOLLOW_EYE_UP) + aero_camera_chase_rise(rdram);
     approach_field(rdram, ctx, camera, RACE_CAMERA_EYE_OFFSET + CAMERA_OFFSET_UP, eye_up, 5);
     const int boosting = MEM_BU(CAR_BOOST_TIMER, camera_car(rdram, camera)) != 0;
-    const double distance = GLOBAL_F32(FOLLOW_EYE_FORWARD);
+    const double distance = GLOBAL_F32(FOLLOW_EYE_FORWARD) * aero_camera_chase_scale(rdram);
     const float eye_forward = (float)(distance * (boosting ? boost_scale : normal_scale));
     approach_field(rdram, ctx, camera, RACE_CAMERA_EYE_OFFSET + CAMERA_OFFSET_FORWARD, eye_forward, 5);
     const float target_up = GLOBAL_F32(FOLLOW_TARGET_UP);
@@ -395,7 +402,7 @@ static void follow_car(uint8_t* rdram, recomp_context* ctx, gpr camera, double n
     approach_field(rdram, ctx, camera, RACE_CAMERA_TARGET_OFFSET + CAMERA_OFFSET_FORWARD, target_forward, 5);
     approach_upright(rdram, ctx, camera, 10);
     place_on_axes(rdram, camera);
-    finish_camera(rdram, ctx, camera);
+    finish_driving_camera(rdram, ctx, camera);
     ctx->r29 = caller_stack;
 }
 

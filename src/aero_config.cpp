@@ -49,6 +49,10 @@ constexpr const char* kRumbleKeys[] = {"rumble_player1", "rumble_player2"};
 
 std::atomic_int g_master_volume{100};
 std::atomic_bool g_master_muted{false};
+std::string g_music_pack;
+std::mutex g_music_pack_mutex;
+std::atomic<ultramodern::renderer::Antialiasing> g_max_antialiasing{
+    ultramodern::renderer::Antialiasing::MSAA8X};
 constexpr int kMasterVolumeMin = 0;
 constexpr int kMasterVolumeMax = 100;
 
@@ -104,6 +108,47 @@ void from_or_default(const nlohmann::json& j, const char* key, T& out) {
     }
 }
 
+nlohmann::json setting_json(AeroSetting setting, float value) {
+    using aero::options::Kind;
+    switch (aero::options::describe(setting).kind) {
+        case Kind::Toggle: return value != 0.0f;
+        case Kind::Whole: return int(value);
+        case Kind::Choice: return aero::options::choice_name(setting, value);
+        default: return value;
+    }
+}
+
+std::optional<float> setting_from_json(AeroSetting setting, const nlohmann::json& value) {
+    using aero::options::Kind;
+    switch (aero::options::describe(setting).kind) {
+        case Kind::Toggle: return value.is_boolean() ? std::optional(value.get<bool>() ? 1.0f : 0.0f) : std::nullopt;
+        case Kind::Choice:
+            return value.is_string() ? aero::options::parse(setting, value.get<std::string>()) : std::nullopt;
+        default: return value.is_number() ? aero::options::sanitize(setting, value.get<float>()) : std::nullopt;
+    }
+}
+
+void write_settings(nlohmann::json& document, aero::options::Store store) {
+    for (int i = 0; i < AERO_SETTING_COUNT; ++i) {
+        const auto setting = AeroSetting(i);
+        const auto& description = aero::options::describe(setting);
+        if (description.store == store) document[description.key] = setting_json(setting, aero::options::stored(setting));
+    }
+}
+
+void read_settings(const nlohmann::json& document, aero::options::Store store) {
+    for (int i = 0; i < AERO_SETTING_COUNT; ++i) {
+        const auto setting = AeroSetting(i);
+        const auto& description = aero::options::describe(setting);
+        if (description.store != store) continue;
+        const auto found = document.find(description.key);
+        if (found == document.end()) continue;
+        const auto value = setting_from_json(setting, *found);
+        if (value) aero::options::store(setting, *value);
+        else AERO_LOG_WARN("config", "%s: invalid value %s -- keeping default\n", description.key, found->dump().c_str());
+    }
+}
+
 nlohmann::json graphics_config_json(const ultramodern::renderer::GraphicsConfig& c) {
     return nlohmann::json{
         {"res_option", c.res_option},
@@ -151,6 +196,7 @@ nlohmann::json to_json(const ultramodern::renderer::GraphicsConfig& c) {
         {"full_track", g_full_track.load()},
         {"force_full_lod", g_force_full_lod.load()},
     });
+    write_settings(result, aero::options::Store::Graphics);
     return result;
 }
 
@@ -187,6 +233,7 @@ void from_json(const nlohmann::json& j, ultramodern::renderer::GraphicsConfig& c
     g_full_track.store(full_track);
     g_force_full_lod.store(force_full_lod);
     g_window_size = clamp_window_size(g_window_size);
+    read_settings(j, aero::options::Store::Graphics);
 }
 
 enum class ReadResult { Missing, Ok, Unparseable };
@@ -262,6 +309,11 @@ ReadResult read_enhancements_file(const std::filesystem::path& path, bool& easy_
         from_or_default(j, "master_muted", muted);
         g_master_volume.store(clamp_master_volume(volume));
         g_master_muted.store(muted);
+        read_settings(j, aero::options::Store::Enhancements);
+        std::string music_pack;
+        from_or_default(j, "music_pack", music_pack);
+        std::lock_guard lock(g_music_pack_mutex);
+        g_music_pack = std::move(music_pack);
         return ReadResult::Ok;
     } catch (const nlohmann::json::exception& e) {
         AERO_LOG_WARN("config", "%s unparseable (%s); using defaults IN MEMORY\n",
@@ -436,23 +488,22 @@ void note_pending_change(PersistenceState& state) {
     start_worker(state);
 }
 
-void queue_graphics_updates(nlohmann::json updates) {
-    if (updates.empty()) return;
+void queue_documents(const nlohmann::json& graphics_updates, nlohmann::json enhancements) {
+    if (graphics_updates.empty() && enhancements.is_null()) return;
     PersistenceState& state = persistence();
     std::lock_guard lock(state.mutex);
     note_pending_change(state);
-    for (auto it = updates.begin(); it != updates.end(); ++it) {
+    for (auto it = graphics_updates.begin(); it != graphics_updates.end(); ++it) {
         state.graphics_updates[it.key()] = it.value();
     }
+    if (!enhancements.is_null()) state.enhancements_document = std::move(enhancements);
     state.cv.notify_all();
 }
 
+void queue_graphics_updates(const nlohmann::json& updates) { queue_documents(updates, nullptr); }
+
 void queue_enhancements_document(nlohmann::json document) {
-    PersistenceState& state = persistence();
-    std::lock_guard lock(state.mutex);
-    note_pending_change(state);
-    state.enhancements_document = std::move(document);
-    state.cv.notify_all();
+    queue_documents(nlohmann::json::object(), std::move(document));
 }
 
 nlohmann::json enhancements_json(bool easy_turbo) {
@@ -473,6 +524,9 @@ nlohmann::json enhancements_json(bool easy_turbo) {
         result[player == 0 ? "gyro_player1" : "gyro_player2"] = {
             {"enabled", settings.enabled}, {"sensitivity", settings.sensitivity}, {"dead_zone", settings.dead_zone}};
     }
+    write_settings(result, aero::options::Store::Enhancements);
+    std::lock_guard lock(g_music_pack_mutex);
+    result["music_pack"] = g_music_pack;
     return result;
 }
 
@@ -483,6 +537,25 @@ void write_enhancements(bool easy_turbo) {
 void save_enhancements(bool easy_turbo) {
     queue_enhancements_document(enhancements_json(easy_turbo));
 }
+
+struct RunValues {
+    bool full_track;
+    float draw_distance;
+    bool force_full_lod;
+    int simulation_rate;
+};
+
+const RunValues* run_values() {
+    static constexpr RunValues authentic{false, 1.0f, false, aero::config::kRetailSimulationRate};
+    static constexpr RunValues modern{true, 100.0f, true, 60};
+    switch (aero::options::run_preset()) {
+        case aero::options::RunPreset::Authentic: return &authentic;
+        case aero::options::RunPreset::Modern: return &modern;
+        default: return nullptr;
+    }
+}
+
+bool authentic_run() { return aero::options::run_preset() == aero::options::RunPreset::Authentic; }
 
 void write_graphics_document(const ultramodern::renderer::GraphicsConfig& cfg) {
     aero::config::flush_config_writes();
@@ -536,11 +609,12 @@ std::string graphics_summary(const ultramodern::renderer::GraphicsConfig& cfg) {
 
 ultramodern::renderer::GraphicsConfig load_and_apply_graphics() {
     ultramodern::renderer::GraphicsConfig cfg = default_graphics_config();
+    aero::options::reset();
     const std::filesystem::path path = graphics_json_path();
     const ReadResult r = read_graphics_file(path, cfg);
 
-    ultramodern::renderer::set_graphics_config(cfg);
     g_current_graphics = cfg;
+    ultramodern::renderer::set_graphics_config(effective_graphics());
     if (r != ReadResult::Unparseable) {
         write_graphics_document(cfg);
     }
@@ -565,7 +639,7 @@ ultramodern::renderer::GraphicsConfig current_graphics() {
 void apply_graphics(const ultramodern::renderer::GraphicsConfig& cfg, bool apply_live) {
     const auto before = g_current_graphics;
     g_current_graphics = cfg;
-    if (apply_live) ultramodern::renderer::set_graphics_config(cfg);
+    if (apply_live) ultramodern::renderer::set_graphics_config(effective_graphics());
     queue_graphics_updates(graphics_config_updates(before, cfg));
 }
 
@@ -605,7 +679,7 @@ void apply_graphics_settings(const ultramodern::renderer::GraphicsConfig& cfg,
         updates["force_full_lod"] = *force_full_lod;
     }
 
-    if (apply_live) ultramodern::renderer::set_graphics_config(cfg);
+    if (apply_live) ultramodern::renderer::set_graphics_config(effective_graphics());
     queue_graphics_updates(updates);
 }
 
@@ -708,6 +782,7 @@ float draw_distance_scale() {
     if (const char* v = std::getenv("AERO_DRAW_DISTANCE_SCALE")) {
         return clamp_draw_distance(std::strtof(v, nullptr));
     }
+    if (const RunValues* run = run_values()) return run->draw_distance;
     return g_draw_distance_scale.load();
 }
 
@@ -721,6 +796,7 @@ bool full_track() {
     if (const char* v = std::getenv("AERO_FULL_TRACK")) {
         return v[0] == '1';
     }
+    if (const RunValues* run = run_values()) return run->full_track;
     return g_full_track.load();
 }
 
@@ -733,6 +809,7 @@ bool force_full_lod() {
     if (const char* v = std::getenv("AERO_FORCE_FULL_LOD")) {
         return v[0] == '1';
     }
+    if (const RunValues* run = run_values()) return run->force_full_lod;
     return g_force_full_lod.load();
 }
 
@@ -752,7 +829,7 @@ bool easy_turbo_boost() {
         return v[0] == '1' ? 1 : 0;
     }();
     if (env_override >= 0) return env_override != 0;
-    return g_easy_turbo_boost.load();
+    return !authentic_run() && g_easy_turbo_boost.load();
 }
 
 void set_easy_turbo_boost(bool enabled) {
@@ -767,7 +844,7 @@ bool easy_turbo_boost_player2() {
         return value[0] == '1' ? 1 : 0;
     }();
     if (env_override >= 0) return env_override != 0;
-    return g_easy_turbo_boost_player2.load();
+    return !authentic_run() && g_easy_turbo_boost_player2.load();
 }
 
 gyro::Settings gyro_settings(int player) {
@@ -791,7 +868,9 @@ int simulation_rate() {
         if (value == nullptr || value[0] == '\0') return 0;
         return sanitize_simulation_rate(std::atoi(value));
     }();
-    return env_override != 0 ? env_override : g_simulation_rate.load();
+    if (env_override != 0) return env_override;
+    if (const RunValues* run = run_values()) return run->simulation_rate;
+    return g_simulation_rate.load();
 }
 
 void set_simulation_rate(int rate) {
@@ -881,6 +960,74 @@ bool widescreen_sky_match() {
 void set_widescreen_sky_match(bool enabled) {
     g_widescreen_sky_match.store(enabled);
     queue_graphics_updates({{"widescreen_sky_match", enabled}});
+}
+
+void set_setting(AeroSetting setting, float value) {
+    if (!aero::options::store(setting, value)) return;
+    const auto& description = aero::options::describe(setting);
+    if (description.store == aero::options::Store::Enhancements) {
+        save_enhancements(g_easy_turbo_boost.load());
+    } else {
+        queue_graphics_updates({{description.key, setting_json(setting, aero::options::stored(setting))}});
+    }
+}
+
+std::string music_pack() {
+    if (const char* value = std::getenv("AERO_MUSIC_PACK")) return value;
+    std::lock_guard lock(g_music_pack_mutex);
+    return g_music_pack;
+}
+
+void set_music_pack(std::string id) {
+    {
+        std::lock_guard lock(g_music_pack_mutex);
+        g_music_pack = std::move(id);
+    }
+    save_enhancements(g_easy_turbo_boost.load());
+}
+
+void set_max_antialiasing(ultramodern::renderer::Antialiasing maximum) {
+    g_max_antialiasing.store(maximum);
+    if (aero::options::run_preset() == aero::options::RunPreset::None) return;
+    ultramodern::renderer::set_graphics_config(effective_graphics());
+}
+
+ultramodern::renderer::Antialiasing max_antialiasing() { return g_max_antialiasing.load(); }
+
+ExperienceState experience_state() {
+    ExperienceState state{g_current_graphics, g_full_track.load(), g_draw_distance_scale.load(),
+                          g_force_full_lod.load(), g_simulation_rate.load(), g_easy_turbo_boost.load(),
+                          g_easy_turbo_boost_player2.load(), {}};
+    for (int i = 0; i < AERO_SETTING_COUNT; ++i) state.settings[i] = aero::options::stored(AeroSetting(i));
+    return state;
+}
+
+void apply_experience_state(const ExperienceState& state) {
+    nlohmann::json updates = graphics_config_updates(g_current_graphics, state.graphics);
+    g_current_graphics = state.graphics;
+    g_full_track.store(state.full_track);
+    g_draw_distance_scale.store(clamp_draw_distance(state.draw_distance_scale));
+    g_force_full_lod.store(state.force_full_lod);
+    g_simulation_rate.store(sanitize_simulation_rate(state.simulation_rate));
+    g_easy_turbo_boost.store(state.easy_turbo);
+    g_easy_turbo_boost_player2.store(state.easy_turbo_player2);
+    for (int i = 0; i < AERO_SETTING_COUNT; ++i) aero::options::store(AeroSetting(i), state.settings[i]);
+    updates["full_track"] = g_full_track.load();
+    updates["draw_distance_scale"] = g_draw_distance_scale.load();
+    updates["force_full_lod"] = g_force_full_lod.load();
+    write_settings(updates, aero::options::Store::Graphics);
+    ultramodern::renderer::set_graphics_config(effective_graphics());
+    queue_documents(updates, enhancements_json(state.easy_turbo));
+}
+
+ultramodern::renderer::GraphicsConfig effective_graphics() {
+    const auto run = aero::options::run_preset();
+    if (run == aero::options::RunPreset::None) return g_current_graphics;
+    ExperienceState state{};
+    state.graphics = g_current_graphics;
+    return with_preset(state, run == aero::options::RunPreset::Authentic ? ExperiencePreset::Authentic1997
+                                                                         : ExperiencePreset::Modern2026,
+                       g_max_antialiasing.load()).graphics;
 }
 
 }

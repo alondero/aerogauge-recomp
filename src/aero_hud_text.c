@@ -2,6 +2,7 @@
 #include "aero_guest_math.h"
 #include "aero_hud_draw.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 
 enum {
     ADVANCE_BY_GLYPH = -1,
@@ -243,7 +244,7 @@ void aero_draw_pause_menu(uint8_t* rdram, recomp_context* ctx) {
     y += LINE;
     draw_pause_choice(&draw, CHOICE_CONTINUE, 119, y, PAUSE_CONTINUE_TEXT);
     y += LINE;
-    if (aero_race_mode(rdram) == RACE_MODE_TIME_ATTACK) {
+    if (aero_race_offers_retry(rdram)) {
         draw_pause_choice(&draw, CHOICE_RETRY, 134, y, PAUSE_RETRY);
         y += LINE;
     }

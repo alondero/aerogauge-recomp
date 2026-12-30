@@ -176,6 +176,56 @@ void test_graphics_override(const std::filesystem::path& path, const std::string
 }
 }
 
+void test_experience(const std::filesystem::path& path) {
+    using aero::config::ExperiencePreset;
+    auto& graphics = recompui::config::get_config("graphics");
+    auto& camera = recompui::config::get_config("camera");
+    aero::config::flush_config_writes();
+    const auto before_graphics = read(path / "graphics.json");
+    const auto before_enhancements = read(path / "enhancements.json");
+    const auto choose = [&](ExperiencePreset preset) { graphics.set_option_value("experience", uint32_t(preset)); };
+    const auto save = [&] {
+        graphics.save_config();
+        flush();
+        aero::menu::refresh_settings();
+        flush();
+        aero::config::flush_config_writes();
+    };
+    const auto shown = [&] { return ExperiencePreset(std::get<uint32_t>(graphics.get_option_value("experience"))); };
+
+    choose(ExperiencePreset::Authentic1997);
+    save();
+    require(aero::config::current_experience_preset() == ExperiencePreset::Authentic1997 &&
+            shown() == ExperiencePreset::Authentic1997, "Authentic did not apply");
+    const auto authentic_graphics = read(path / "graphics.json");
+    const auto authentic_enhancements = read(path / "enhancements.json");
+
+    choose(ExperiencePreset::Modern2026);
+    require(graphics.is_dirty(), "a preset must wait for Apply");
+    require(aero_setting_int(AERO_SETTING_CAMERA_DYNAMIC_FOV) == 0, "a staged preset reached the game early");
+    graphics.revert_temp_config();
+    flush();
+    aero::config::flush_config_writes();
+    require(read(path / "graphics.json") == authentic_graphics &&
+            read(path / "enhancements.json") == authentic_enhancements, "discarding a preset changed saved settings");
+    require(aero::config::current_experience_preset() == ExperiencePreset::Authentic1997,
+            "discarding a preset changed live settings");
+
+    choose(ExperiencePreset::Modern2026);
+    save();
+    require(aero::config::current_experience_preset() == ExperiencePreset::Modern2026 &&
+            shown() == ExperiencePreset::Modern2026, "Modern did not apply");
+    require(read(path / "enhancements.json").at("skip_qualifying") == "MidPack" &&
+            std::get<bool>(camera.get_option_value("camera_dynamic_fov")),
+            "a preset must reach the other settings pages");
+
+    { std::ofstream file(path / "graphics.json"); file << before_graphics; }
+    { std::ofstream file(path / "enhancements.json"); file << before_enhancements; }
+    aero::config::load_and_apply_graphics();
+    aero::menu::refresh_settings();
+    flush();
+}
+
 int main(int argc, char** argv) {
     try {
         aero_japan = argc > 1 && std::string_view(argv[1]) == "jp";
@@ -689,6 +739,7 @@ int main(int argc, char** argv) {
         aero::config::load_and_apply_graphics();
         require(aero::config::gyro_settings(0).sensitivity == 2 && aero::config::gyro_settings(1).dead_zone == 1,
                 "motion preferences did not reload or were lost by assist edits");
+        test_experience(path);
         aero::config::flush_config_writes();
         { std::ofstream file(path / "enhancements.json"); file << R"({
             "rumble_player1":{"strength":-5,"collision_enabled":"bad","collision_strength":500},

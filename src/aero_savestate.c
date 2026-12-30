@@ -10,6 +10,7 @@
 #include "aero_log.h"
 #include "aero_port_seams.h"
 #include "aero_guest.h"
+#include "aero_race_options.h"
 
 extern void ultramodern_relink_thread_contexts(uint8_t* rdram);
 
@@ -114,6 +115,7 @@ static void do_load(uint8_t* rdram, const char* path) {
         return;
     }
     memcpy(rdram, buf, RDRAM_SNAP_SIZE);
+    aero_race_restore_options(rdram);
     free(buf);
     ultramodern_relink_thread_contexts(rdram);
     {

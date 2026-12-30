@@ -3,6 +3,7 @@
 
 #include "aero_guest_math.h"
 #include "aero_menu_sprite.h"
+#include "aero_race_options.h"
 
 enum {
     STEP_PREVIOUS = 1,
@@ -91,7 +92,7 @@ static inline void aero_repair_save_half(uint8_t* rdram, gpr record, uint16_t ke
 }
 
 static inline void aero_load_unlocked(uint8_t* rdram, gpr record, int shift, gpr unlocked, int count) {
-    const int unlock_all = GLOBAL_BU(MENU_UNLOCK_ALL) != 0;
+    const int unlock_all = GLOBAL_BU(MENU_UNLOCK_ALL) != 0 || aero_unlocks_everything();
     for (int i = 0; i < count; ++i) {
         MEM_B(i, unlocked) = unlock_all ? 1 : (int8_t)((uint32_t)POINTEE_W(record) >> (shift + i) & 1);
     }

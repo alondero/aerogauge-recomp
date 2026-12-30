@@ -22,6 +22,13 @@ add_library(aero_log STATIC src/aero_log.cpp)
 target_include_directories(aero_log PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_log PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+add_library(aero_settings STATIC src/aero_settings.cpp src/aero_camera_math.c)
+target_include_directories(aero_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set_target_properties(aero_settings PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(NOT WIN32)
+    target_link_libraries(aero_settings PUBLIC m)
+endif()
+
 if(AERO_HOST_TESTS_ONLY)
     enable_testing()
     include(cmake/HostTests.cmake)
@@ -128,6 +135,9 @@ if(JP_FUNC_SOURCES)
 endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aero_japan_support.txt" "${AERO_HAS_JAPAN}")
 
+set(AERO_FEATURE_SOURCES
+    src/aero_camera_effects.c
+    src/aero_race_options.c)
 set(AERO_DIFFERENTIAL_SOURCES
     src/aero_controller.c
     src/aero_math.c
@@ -241,8 +251,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/stub_renderer.cpp
         src/aero_audio.cpp
         src/aero_config.cpp
+        src/aero_experience.cpp
+        ${AERO_FEATURE_SOURCES}
         src/aero_mods.cpp
         src/aero_menu.cpp
+        src/aero_session_input.cpp
         src/aero_http.cpp
         src/aero_texture_pack.cpp
         src/aero_crash.cpp
@@ -291,6 +304,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         endif()
         target_link_libraries(aerogauge_modern PRIVATE nfd)
     endif()
+    target_link_libraries(aerogauge_modern PRIVATE aero_settings)
     if(WIN32)
         target_compile_definitions(aerogauge_modern PRIVATE SDL_MAIN_HANDLED)
     endif()
@@ -573,7 +587,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                         "${reference}/stamp"
                 VERBATIM)
             set(target test_rom_differential_${region})
-            add_executable(${target} tests/test_rom_differential.c ${directory}/table.c)
+            add_executable(${target} tests/test_rom_differential.c ${directory}/table.c ${AERO_FEATURE_SOURCES})
             add_library(rom_differential_bodies_${region} OBJECT ${bodies})
             add_library(rom_differential_sources_${region} OBJECT ${sources})
             target_compile_options(rom_differential_bodies_${region} PRIVATE -w -O1 -ffp-contract=off)
@@ -593,8 +607,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             endforeach()
             target_compile_options(rom_differential_bodies_${region} PRIVATE -fsanitize-coverage=trace-cmp)
             target_link_libraries(${target} PRIVATE rom_differential_bodies_${region}
-                rom_differential_sources_${region} m)
-            add_executable(test_car_scenes_${region} tests/test_car_scenes.c ${directory}/table.c)
+                rom_differential_sources_${region} aero_settings m)
+            add_executable(test_car_scenes_${region} tests/test_car_scenes.c ${directory}/table.c
+                ${AERO_FEATURE_SOURCES})
             target_include_directories(test_car_scenes_${region} PRIVATE src tests ${N64MR}/N64Recomp/include)
             target_compile_definitions(test_car_scenes_${region} PRIVATE AERO_JAPAN_SUPPORT)
             target_compile_options(test_car_scenes_${region} PRIVATE -fno-strict-aliasing)
@@ -602,7 +617,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 target_compile_definitions(test_car_scenes_${region} PRIVATE TEST_JP_ROM)
             endif()
             target_link_libraries(test_car_scenes_${region} PRIVATE rom_differential_bodies_${region}
-                rom_differential_sources_${region} m)
+                rom_differential_sources_${region} aero_settings m)
             aero_add_rom_test(car_scenes_${region}
                 COMMAND test_car_scenes_${region} ${ROM_FILE_${region}})
             set_tests_properties(car_scenes_${region} PROPERTIES TIMEOUT 120)
@@ -653,16 +668,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 src/aero_vehicle_input.c src/aero_car_update.c src/aero_standings.c
                 src/aero_sim_rate.c src/aero_rcp_schedule.c src/aero_scene_lifecycle.c
                 src/aero_vehicle_controls.c src/aero_render_nodes.c
-                src/aero_course_registry.c src/aero_frame_render.c ${rom_functions})
+                src/aero_course_registry.c src/aero_frame_render.c ${AERO_FEATURE_SOURCES} ${rom_functions})
             target_include_directories(test_rom_equivalence_${region} PRIVATE src ${N64MR}/N64Recomp/include)
             target_compile_definitions(test_rom_equivalence_${region} PRIVATE AERO_JAPAN_SUPPORT)
             if(region STREQUAL "jp")
                 target_compile_definitions(test_rom_equivalence_${region} PRIVATE TEST_JP_ROM)
             endif()
             target_compile_options(test_rom_equivalence_${region} PRIVATE -fno-strict-aliasing)
-            if(NOT WIN32)
-                target_link_libraries(test_rom_equivalence_${region} PRIVATE m)
-            endif()
+            target_link_libraries(test_rom_equivalence_${region} PRIVATE aero_settings)
             aero_add_rom_test(rom_equivalence_${region}
                 COMMAND test_rom_equivalence_${region} ${ROM_FILE_${region}})
             set_tests_properties(rom_equivalence_${region} PROPERTIES TIMEOUT 120)
@@ -690,7 +703,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                     ${ROM_REFERENCE_us} ${CAR_LOD_TEST_FUNCS}
             DEPENDS tests/extract_car_lod_test.py rom_reference_us ${ROM_REFERENCE_us}/../stamp
             VERBATIM)
-        add_executable(test_car_lod tests/test_car_lod.c src/aero_car_lod.c ${CAR_LOD_TEST_FUNCS})
+        add_executable(test_car_lod tests/test_car_lod.c src/aero_car_lod.c src/aero_camera_effects.c
+            ${CAR_LOD_TEST_FUNCS})
+        target_link_libraries(test_car_lod PRIVATE aero_settings)
         target_include_directories(test_car_lod PRIVATE ${N64MR}/N64Recomp/include)
         target_compile_options(test_car_lod PRIVATE -fno-strict-aliasing)
         if(NOT WIN32)
@@ -741,7 +756,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 add_executable(test_${boundary}_jp tests/test_${boundary}.c
                     src/aero_${boundary}.c ${jp_test_funcs})
                 if(boundary STREQUAL "car_lod")
-                    target_sources(test_car_lod_jp PRIVATE ${CAR_LOD_TEST_FUNCS})
+                    target_sources(test_car_lod_jp PRIVATE ${CAR_LOD_TEST_FUNCS} src/aero_camera_effects.c)
+                    target_link_libraries(test_car_lod_jp PRIVATE aero_settings)
                 endif()
                 target_compile_definitions(test_${boundary}_jp PRIVATE AERO_JAPAN_SUPPORT)
                 target_include_directories(test_${boundary}_jp PRIVATE ${N64MR}/N64Recomp/include)
@@ -857,6 +873,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(test_control_tape PRIVATE m)
     endif()
     add_test(NAME control_tape COMMAND test_control_tape)
+    add_executable(test_race_qol tests/test_race_qol.c src/aero_championship.c src/aero_championship_reset.c
+        src/aero_race_setup.c src/aero_race_timing.c src/aero_race_results.c src/aero_scene_setup.c
+        src/aero_vehicle_controls.c src/aero_sim_rate.c src/aero_math.c ${AERO_FEATURE_SOURCES})
+    target_include_directories(test_race_qol PRIVATE src ${N64MR}/N64Recomp/include)
+    target_compile_options(test_race_qol PRIVATE -fno-strict-aliasing)
+    target_link_libraries(test_race_qol PRIVATE aero_settings)
+    add_test(NAME race_qol COMMAND test_race_qol)
+    set_tests_properties(race_qol PROPERTIES TIMEOUT 30)
 
     add_executable(test_audio_sched tests/test_audio_sched.cpp src/aero_audio_sched.c)
     target_include_directories(test_audio_sched PRIVATE ${N64MR}/N64Recomp/include)
@@ -927,12 +951,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_test(NAME multiplayer_assists COMMAND test_multiplayer_assists)
     add_executable(test_sim_rate tests/test_sim_rate.c src/aero_sim_rate.c src/aero_car_update.c
         src/aero_car_physics.c src/aero_car_motion.c src/aero_car_collision.c src/aero_car_setup.c
-        src/aero_race_timing.c src/aero_utility.c src/aero_math.c)
+        src/aero_race_timing.c src/aero_utility.c src/aero_math.c ${AERO_FEATURE_SOURCES})
     target_include_directories(test_sim_rate PRIVATE src ${N64MR}/N64Recomp/include)
     target_compile_options(test_sim_rate PRIVATE -fno-strict-aliasing)
-    if(NOT WIN32)
-        target_link_libraries(test_sim_rate PRIVATE m)
-    endif()
+    target_link_libraries(test_sim_rate PRIVATE aero_settings)
     add_test(NAME sim_rate COMMAND test_sim_rate)
     if(WIN32)
         add_test(NAME turbo_boost_e2e
@@ -945,14 +967,22 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_executable(test_live_config
         tests/test_live_config.cpp
         src/aero_config.cpp
+        src/aero_experience.cpp
     )
     target_include_directories(test_live_config PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${N64MR}/ultramodern/include
         ${N64MR}/thirdparty
     )
-    target_link_libraries(test_live_config PRIVATE Threads::Threads aero_log)
+    target_link_libraries(test_live_config PRIVATE Threads::Threads aero_log aero_settings)
     add_test(NAME live_config_updates COMMAND test_live_config)
+
+    add_executable(test_experience_presets tests/test_experience_presets.cpp src/aero_config.cpp
+        src/aero_experience.cpp)
+    target_include_directories(test_experience_presets PRIVATE src ${N64MR}/ultramodern/include
+        ${N64MR}/thirdparty)
+    target_link_libraries(test_experience_presets PRIVATE Threads::Threads aero_log aero_settings)
+    add_test(NAME experience_presets COMMAND test_experience_presets)
 
     add_executable(test_input_scaling tests/test_input_scaling.cpp
         ${N64MR}/ultramodern/src/input.cpp)

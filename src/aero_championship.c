@@ -1,4 +1,6 @@
 #include "aero_results_screen.h"
+#include "aero_race_options.h"
+#include "aero_settings.h"
 
 enum {
     NO_CRAFT = -1,
@@ -19,6 +21,8 @@ enum {
     ALREADY_QUALIFIED = 8,
     OUT_OF_REACH = -1,
     LAST_ADVISED_COURSE = 2,
+    MIDDLE_START = 4,
+    STIR_MASK = 0xFF,
 };
 
 static int32_t setup_field(uint8_t* rdram, int32_t field) {
@@ -167,6 +171,20 @@ static void order_qualifying(uint8_t* rdram, uint32_t unset) {
     choose_rivals(rdram);
 }
 
+static void draw_starting_grid(uint8_t* rdram, int32_t start_position) {
+    const int player_row = start_position - 1;
+    for (int row = 0; row < RACER_COUNT; ++row) set_grid_craft(rdram, row, row == player_row ? NO_CRAFT : 0);
+    MEM_B(SETUP_START_POSITION, RACE_SETUP) = (int8_t)start_position;
+    set_race_order(rdram, player_row, setup_field(rdram, SETUP_CRAFT));
+    GLOBAL_B(PLAYER_ROW) = (int8_t)player_row;
+    if (setup_field(rdram, SETUP_MODE) == RACE_MODE_CHAMPIONSHIP_QUALIFYING && GLOBAL_BU(RIVALS_CHOSEN) == 0) {
+        choose_random_rivals(rdram, 1);
+        sort_candidates(rdram);
+    } else {
+        choose_rivals(rdram);
+    }
+}
+
 static void order_finished_race(uint8_t* rdram) {
     const uint8_t place = MEM_BU(RESULT_RANK, RACE_RESULT);
     int racer = 1;
@@ -222,7 +240,8 @@ static float unsigned_to_float(uint32_t value) {
 void aero_estimate_finish_time(uint8_t* rdram, recomp_context* ctx) {
     const float progress = aero_guest_load_f32(rdram, RACE_RESULT, RESULT_RIVAL_TOTAL_DISTANCE);
     const uint32_t length = (uint32_t)POINTEE_W(ELEMENT_ADDRESS_W(COURSE_LENGTHS, setup_field(rdram, SETUP_COURSE)));
-    const uint32_t remaining = length - aero_float_to_u32(progress);
+    const uint32_t race_length = aero_race_scale_to_length(rdram, length);
+    const uint32_t remaining = race_length - aero_float_to_u32(progress);
     const uint32_t elapsed = (uint32_t)MEM_W(RESULT_RIVAL_TOTAL_TIME, RACE_RESULT);
     const uint32_t time_per_unit = aero_float_to_u32(unsigned_to_float(elapsed) / progress);
     ctx->r2 = (gpr)(int32_t)(remaining * time_per_unit + elapsed);
@@ -373,4 +392,31 @@ void aero_score_championship(uint8_t* rdram, recomp_context* ctx) {
     rank_by_points(rdram, ADD32(CHAMPIONSHIP_STANDINGS, STANDING_RANK), 0);
     count_player_first_place(rdram, STANDING_WIN_COUNT);
     if (course >= 0 && course <= LAST_ADVISED_COURSE) advise_next_place(rdram, course);
+}
+
+static int32_t skipped_start(uint8_t* rdram, int choice) {
+    switch (choice) {
+        case SKIP_QUALIFYING_POLE: return 1;
+        case SKIP_QUALIFYING_MID_PACK: return MIDDLE_START;
+        default: return (int32_t)(aero_random(rdram) % RACER_COUNT) + 1;
+    }
+}
+
+int aero_skip_qualifying(uint8_t* rdram, recomp_context* ctx) {
+    const int choice = aero_setting_int(AERO_SETTING_SKIP_QUALIFYING);
+    const int32_t mode = setup_field(rdram, SETUP_MODE);
+    const int championship = mode == RACE_MODE_CHAMPIONSHIP_QUALIFYING;
+    if (choice == SKIP_QUALIFYING_OFF || (!championship && mode != RACE_MODE_SINGLE_QUALIFYING)) return 0;
+
+    for (uint32_t i = aero_race_options_frames() & STIR_MASK; i > 0; --i) aero_random(rdram);
+    draw_starting_grid(rdram, skipped_start(rdram, choice));
+    if (championship && MEM_B(SETUP_COURSE, RACE_SETUP) == COURSE_CANYON_RUSH) {
+        AERO_CALL(aero_clear_championship_rows);
+    }
+    if (championship && GLOBAL_BU(RIVALS_CHOSEN) == 0) {
+        AERO_CALL(aero_reset_championship);
+        GLOBAL_B(RIVALS_CHOSEN) = 1;
+    }
+    MEM_B(SETUP_MODE, RACE_SETUP) = championship ? RACE_MODE_CHAMPIONSHIP : RACE_MODE_SINGLE_RACE;
+    return 1;
 }

@@ -1,4 +1,5 @@
 #include "aero_car_state.h"
+#include "aero_race_options.h"
 
 enum {
     HOVER_PARKED_HEIGHT = 0x00,
@@ -83,7 +84,7 @@ void aero_map_vehicle_controls(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = ctx->r29;
     const gpr car = ctx->r4;
     const uint16_t buttons = (uint16_t)ctx->r5;
-    const int8_t stick_x = (int8_t)ctx->r6;
+    const int32_t stick_x = aero_mirror_steering(rdram, (int8_t)ctx->r6);
     int8_t stick_y = (int8_t)ctx->r7;
     const gpr config = MEM_W(ARGUMENT_CONFIG, caller_stack);
     const gpr frame = ADD32(caller_stack, -FRAME_SIZE);

@@ -1,0 +1,102 @@
+diff --git a/recompinput/include/recompinput/input_types.h b/recompinput/include/recompinput/input_types.h
+index f5ed6c0..3d8af44 100644
+--- a/recompinput/include/recompinput/input_types.h
++++ b/recompinput/include/recompinput/input_types.h
+@@ -29,6 +29,10 @@ namespace recompinput {
+         DEFINE_INPUT(X_AXIS_NEG, 0, "Left") \
+         DEFINE_INPUT(X_AXIS_POS, 0, "Right") \
+ 
++    #define DEFINE_GAME_ACTION_INPUTS() \
++        DEFINE_INPUT(GAME_ACTION_1, 0, "Game Action 1") \
++        DEFINE_INPUT(GAME_ACTION_2, 0, "Game Action 2")
++
+     #define DEFINE_RECOMP_UI_INPUTS() \
+         DEFINE_INPUT(TOGGLE_MENU, 0, "Toggle Menu") \
+         DEFINE_INPUT(ACCEPT_MENU, 0, "Accept (Menu)") \
+@@ -40,6 +44,7 @@ namespace recompinput {
+     #define DEFINE_ALL_INPUTS() \
+         DEFINE_N64_AXIS_INPUTS() \
+         DEFINE_N64_BUTTON_INPUTS() \
++        DEFINE_GAME_ACTION_INPUTS() \
+         DEFINE_RECOMP_UI_INPUTS()
+ 
+     #define DEFINE_INPUT(name, value, readable) name,
+diff --git a/recompinput/include/recompinput/profiles.h b/recompinput/include/recompinput/profiles.h
+index 0732651..85b79ae 100644
+--- a/recompinput/include/recompinput/profiles.h
++++ b/recompinput/include/recompinput/profiles.h
+@@ -64,6 +64,8 @@ namespace recompinput {
+         int get_or_create_mp_keyboard_profile_index(int player_index);
+         std::string get_string_from_controller_guid(ControllerGUID guid);
+         bool get_n64_input(int player_index, uint16_t* buttons_out, float* x_out, float* y_out);
++        bool get_game_action(int player_index, GameInput input);
++        void set_trigger_bindings_ignored(bool ignored);
+ 
+         bool load_controls_config(const std::filesystem::path& path);
+         bool save_controls_config(const std::filesystem::path& path);
+diff --git a/recompinput/src/profiles.cpp b/recompinput/src/profiles.cpp
+index 2f48a68..b2dca97 100644
+--- a/recompinput/src/profiles.cpp
++++ b/recompinput/src/profiles.cpp
+@@ -1,5 +1,7 @@
+ #include <filesystem>
+ #include <fstream>
++#include <array>
++#include <cstdlib>
+ #include <iomanip>
+ #include <mutex>
+ #include <string>
+@@ -402,6 +404,38 @@ namespace recompinput {
+         return "SERIAL_" + guid.serial + "_VID_" + std::to_string(guid.vendor) + "_PID_" + std::to_string(guid.product) +"_VERSION_" + std::to_string(guid.version) +"_CRC16_" + std::to_string(guid.crc16);
+     }
+ 
++    static bool trigger_bindings_ignored = false;
++
++    void profiles::set_trigger_bindings_ignored(bool ignored) { trigger_bindings_ignored = ignored; }
++
++    static bool is_trigger_binding(const InputField& field) {
++        return field.input_type == InputType::ControllerAnalog &&
++            (std::abs(field.input_id) == SDL_CONTROLLER_AXIS_TRIGGERLEFT + 1 ||
++             std::abs(field.input_id) == SDL_CONTROLLER_AXIS_TRIGGERRIGHT + 1);
++    }
++
++    static std::array<int, 2> active_profiles(int player_index) {
++        const bool legacy = players::uses_single_player_input();
++        const bool assigned = player_index >= 0 && player_index < max_num_players_supported &&
++            (legacy ? player_index == 0 : players::get_player_is_assigned(player_index));
++        if (!assigned || recompinput::game_input_disabled()) return {-1, -1};
++        if (legacy) return {profiles::get_sp_controller_profile_index(), profiles::get_sp_keyboard_profile_index()};
++        const auto device = players::get_player_input_device(player_index);
++        if (device != InputDevice::Controller && device != InputDevice::Keyboard) return {-1, -1};
++        return {profiles::get_input_profile_for_player(player_index, device), -1};
++    }
++
++    bool profiles::get_game_action(int player_index, GameInput input) {
++        for (const int profile_index : active_profiles(player_index)) {
++            if (profile_index < 0) continue;
++            for (size_t binding_index = 0; binding_index < recompinput::num_bindings_per_input; binding_index++) {
++                if (recompinput::get_input_digital(player_index,
++                        profiles::get_input_binding(profile_index, input, binding_index))) return true;
++            }
++        }
++        return false;
++    }
++
+     bool profiles::get_n64_input(int player_index, uint16_t* buttons_out, float* x_out, float* y_out) {
+         uint16_t cur_buttons = 0;
+         float cur_x = 0.0f;
+@@ -418,11 +452,9 @@ namespace recompinput {
+                 for (size_t i = 0; i < n64_button_values.size(); i++) {
+                     const auto game_input = static_cast<GameInput>((size_t)(GameInput::N64_BUTTON_START) + i);
+                     for (size_t binding_index = 0; binding_index < recompinput::num_bindings_per_input; binding_index++) {
+-                        cur_buttons |= recompinput::get_input_digital(
+-                            player_index,
+-                            profiles::get_input_binding(profile_index, game_input, binding_index))
+-                            ? n64_button_values[i]
+-                            : 0;
++                        const auto field = profiles::get_input_binding(profile_index, game_input, binding_index);
++                        if (trigger_bindings_ignored && is_trigger_binding(field)) continue;
++                        cur_buttons |= recompinput::get_input_digital(player_index, field) ? n64_button_values[i] : 0;
+                     }
+                 }
+             };

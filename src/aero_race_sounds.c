@@ -2,6 +2,7 @@
 #include "aero_audio_library.h"
 #include "aero_championship_layout.h"
 #include "aero_course_record_layout.h"
+#include "aero_race_options.h"
 #include "aero_sound_numbers.h"
 
 enum {
@@ -171,7 +172,7 @@ static void update_contact_sound(uint8_t* rdram, gpr car, uint32_t slot, uint32_
     const uint32_t contact = car_contact(rdram, car);
     if (contact == CONTACT_NONE) return;
     set_effect_volume(rdram, slot, aero_effect_volume(rdram, slot));
-    if (side <= SIDE_RIGHT) set_effect_pan(rdram, slot, side_pan(side));
+    if (side <= SIDE_RIGHT) set_effect_pan(rdram, slot, aero_mirror_pan(rdram, side_pan(side)));
     const int enclosed = echo_kind(zone) != ECHO_NONE && zone != OPEN_RECOVERY_ZONE;
     const int variant = !(enclosed && is_above_tunnel(rdram, car));
     play_contact_sound(rdram, slot, variant, contact);
@@ -184,7 +185,7 @@ void aero_update_contact_sound(uint8_t* rdram, recomp_context* ctx) {
 static void update_boost_sound(uint8_t* rdram, gpr car, uint32_t slot, uint32_t side) {
     const gpr settings = MEM_W(CAR_SETTINGS, car);
     if (MEM_B(SETTINGS_BOOST_FRAMES, settings) != MEM_BU(CAR_BOOST_TIMER, car)) return;
-    if (side <= SIDE_RIGHT) set_effect_pan(rdram, slot, side_pan(side));
+    if (side <= SIDE_RIGHT) set_effect_pan(rdram, slot, aero_mirror_pan(rdram, side_pan(side)));
     aero_audio_play_effect(rdram, SOUND_DRIFT_DASH, slot);
 }
 
@@ -237,7 +238,8 @@ static void pan_by_bearing(uint8_t* rdram, const Ambience* ambience) {
     if (bearing > 90.0f) mirrored = bearing - 180.0f;
     if (bearing < -90.0f) mirrored = bearing + 180.0f;
     STORE_POINTEE_F32(ambience->bearing, mirrored);
-    set_effect_pan(rdram, ambience->slot, double_to_u32((double)(mirrored / 90.0f) * 56.0 + 64.0));
+    const uint32_t pan = double_to_u32((double)(mirrored / 90.0f) * 56.0 + 64.0);
+    set_effect_pan(rdram, ambience->slot, aero_mirror_pan(rdram, pan));
 }
 
 static void place_ambience(uint8_t* rdram, const Ambience* ambience, int directional) {
@@ -421,7 +423,7 @@ static void start_echo(uint8_t* rdram, const EngineEcho* echo, EchoKind kind) {
 static void update_engine_echo(uint8_t* rdram, const EngineEcho* echo) {
     const uint32_t zone = MEM_BU(ZONE_KIND, sound_zone(rdram, echo->car));
     const EchoKind kind = echo_kind(zone);
-    if (GLOBAL_W(SCENE_PHASE) == PHASE_PAUSED) {
+    if (GLOBAL_W(SCENE_PHASE) == PHASE_PAUSED || aero_race_is_frozen()) {
         MEM_B(echo->player, ECHO_START_PENDING) = 1;
         return;
     }
@@ -668,7 +670,7 @@ static void play_outcome_music(uint8_t* rdram) {
 void aero_update_race_sounds(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, 0x30);
     const int32_t phase = GLOBAL_W(SCENE_PHASE);
-    if (phase == PHASE_PAUSED) {
+    if (phase == PHASE_PAUSED || aero_race_is_frozen()) {
         pause_sounds(rdram);
     } else {
         resume_sounds(rdram);

@@ -1,6 +1,7 @@
 #include "aero_guest_math.h"
 #include "aero_port_seams.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 #include "aero_sim_rate.h"
 
 enum {
@@ -164,9 +165,9 @@ static uint32_t whole_milliseconds(uint32_t microseconds) {
 }
 
 static void total_lap_times(uint8_t* rdram, gpr racer) {
-    MEM_W(RACER_TOTAL_TIME, racer) = 0;
     const int32_t laps = MEM_BU(RACER_LAP, racer);
-    for (int32_t lap = 1; lap <= laps; ++lap) {
+    MEM_W(RACER_TOTAL_TIME, racer) = (int32_t)aero_race_dropped_time(rdram, racer, laps);
+    for (int32_t lap = 1; lap <= aero_race_lap_slot(laps); ++lap) {
         const uint32_t time = whole_milliseconds(MEM_W(FIELD_ELEMENT_W(RACER_LAP_TIMES, lap), racer));
         MEM_W(RACER_TOTAL_TIME, racer) = (int32_t)((uint32_t)MEM_W(RACER_TOTAL_TIME, racer) + time);
     }
@@ -213,7 +214,7 @@ static void add_distance(uint8_t* rdram, gpr car, gpr racer, int32_t offset) {
 static void advance_lap_time(uint8_t* rdram, recomp_context* ctx, gpr car, gpr racer) {
     const int32_t started_lap = MEM_BU(RACER_LAP, racer);
     if ((uint32_t)MEM_B(RACE_LAPS, RACE_STATE) < (uint32_t)started_lap) return;
-    const int32_t lap = started_lap == 0 ? 1 : started_lap;
+    const int32_t lap = started_lap == 0 ? 1 : aero_race_lap_slot(started_lap);
     const uint32_t elapsed = (uint32_t)cycles_to_microseconds(rdram, ctx, load_wide(rdram, FRAME_CYCLES));
     const uint32_t time = (uint32_t)MEM_W(FIELD_ELEMENT_W(RACER_LAP_TIMES, lap), racer) + elapsed;
     const uint32_t limit = MEM_W(RACE_TIME_LIMIT, RACE_STATE);
@@ -225,15 +226,17 @@ static void advance_lap_time(uint8_t* rdram, recomp_context* ctx, gpr car, gpr r
 static void complete_race_lap(uint8_t* rdram, recomp_context* ctx, gpr car, gpr racer) {
     const gpr race = RACE_STATE;
     const int32_t lap = MEM_BU(RACER_LAP, racer);
+    aero_race_make_room_for_lap(rdram, racer, lap);
     if (lap >= 2) {
         const gpr times = ADD32(racer, RACER_LAP_TIMES);
+        const int32_t slot = aero_race_lap_slot(lap);
         if (!AERO_IS_JP) {
-            const uint32_t finished = ELEMENT_W(times, lap - 1);
-            ELEMENT_W(times, lap) = (int32_t)((uint32_t)ELEMENT_W(times, lap) + finished % 1000);
+            const uint32_t finished = ELEMENT_W(times, slot - 1);
+            ELEMENT_W(times, slot) = (int32_t)((uint32_t)ELEMENT_W(times, slot) + finished % 1000);
         }
         if ((MEM_HU(RACE_FLAGS, race) & RACE_FLAG_TIMED) != 0 && car_index(car) == 0) {
-            record_best_lap(rdram, ELEMENT_W(times, lap - 1));
-            mark_best_laps(rdram, racer, lap - 1);
+            record_best_lap(rdram, ELEMENT_W(times, slot - 1));
+            mark_best_laps(rdram, racer, slot - 1);
         }
     }
     const int32_t laps_past = lap - MEM_B(RACE_LAPS, race);

@@ -1,5 +1,6 @@
 #include "aero_guest_math.h"
 #include "aero_menu_tile.h"
+#include "aero_race_options.h"
 #include "aero_save_layout.h"
 
 #define FADE_SECONDS           0x3E4CCCCD
@@ -86,7 +87,7 @@ static void validate_unlocked_craft(uint8_t* rdram) {
 }
 
 static void find_available_craft(uint8_t* rdram) {
-    const int everything = GLOBAL_BU(MENU_UNLOCK_ALL) != 0;
+    const int everything = GLOBAL_BU(MENU_UNLOCK_ALL) != 0 || aero_unlocks_everything();
     for (int craft = 0; craft < CRAFT_COUNT; ++craft) {
         const uint32_t unlocked = (uint32_t)GLOBAL_W(UNLOCKED_CRAFTS) >> CRAFT_UNLOCK_SHIFT;
         MEM_B(craft, CRAFTS_AVAILABLE) = everything || (unlocked >> craft & 1) != 0;

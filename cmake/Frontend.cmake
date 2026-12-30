@@ -36,7 +36,7 @@ foreach(frontend_target recompui recompinput rmlui_core rmlui_debugger)
     endif()
     target_include_directories(${frontend_target} PRIVATE ${SDL2_INCLUDE_DIRS})
 endforeach()
-target_sources(aerogauge_modern PRIVATE src/ui/aero_frontend_settings.cpp
+target_sources(aerogauge_modern PRIVATE src/ui/aero_frontend_settings.cpp src/ui/aero_setting_controls.cpp
     src/ui/aero_texture_pack_ui.cpp)
 target_link_libraries(aerogauge_modern PRIVATE ${CMAKE_DL_LIBS})
 if(WIN32)
@@ -111,13 +111,14 @@ endif()
 add_test(NAME controller_db_sdl COMMAND test_controller_db_sdl)
 
 add_executable(test_frontend_settings tests/test_frontend_settings.cpp
-    tests/test_multiplayer_input.cpp src/ui/aero_frontend_settings.cpp src/aero_config.cpp src/aero_gyro_sdl.cpp
+    tests/test_multiplayer_input.cpp src/ui/aero_frontend_settings.cpp src/ui/aero_setting_controls.cpp src/aero_config.cpp
+    src/aero_experience.cpp src/aero_gyro_sdl.cpp
     src/aero_cheats.cpp src/aero_audio.cpp
     src/ui/aero_texture_pack_ui.cpp src/aero_texture_pack.cpp src/aero_http.cpp)
 target_include_directories(test_frontend_settings PRIVATE src ${SDL2_INCLUDE_DIRS}
     ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include)
 target_compile_definitions(test_frontend_settings PRIVATE AERO_JAPAN_SUPPORT)
-target_link_libraries(test_frontend_settings PRIVATE recompui recompinput librecomp ultramodern rt64 Threads::Threads aero_log ${CMAKE_DL_LIBS})
+target_link_libraries(test_frontend_settings PRIVATE recompui recompinput librecomp ultramodern rt64 Threads::Threads aero_log aero_settings ${CMAKE_DL_LIBS})
 if(WIN32)
     target_link_libraries(test_frontend_settings PRIVATE winhttp)
 endif()

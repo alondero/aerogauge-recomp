@@ -1,4 +1,5 @@
 #include "aero_course_records.h"
+#include "aero_race_options.h"
 #include "aero_save_layout.h"
 
 enum {
@@ -17,7 +18,7 @@ enum {
 };
 
 static int is_course_unlocked(uint8_t* rdram, int course) {
-    if (GLOBAL_BU(MENU_UNLOCK_ALL) != 0 || course < COURSE_CHINATOWN_JAM) return 1;
+    if (GLOBAL_BU(MENU_UNLOCK_ALL) != 0 || aero_unlocks_everything() || course < COURSE_CHINATOWN_JAM) return 1;
     return (uint32_t)GLOBAL_W(UNLOCKED_COURSES) >> (COURSE_UNLOCK_SHIFT + course) & 1;
 }
 

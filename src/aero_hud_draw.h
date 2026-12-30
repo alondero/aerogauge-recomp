@@ -126,11 +126,15 @@ static inline void hud_split_time(HudDraw* draw, const HudTimeSlots* slots, int3
                     hud_stack(draw, slots->seconds), hud_stack(draw, slots->milliseconds), time);
 }
 
-static inline void hud_sprite(HudDraw* draw, gpr sprite, uint32_t x, uint32_t y) {
+static inline void hud_turned_sprite(HudDraw* draw, gpr sprite, uint32_t x, uint32_t y, int turned) {
     uint8_t* rdram = draw->rdram;
-    MEM_W(STACK_ARGUMENT(4), draw->ctx->r29) = 0;
+    MEM_W(STACK_ARGUMENT(4), draw->ctx->r29) = turned;
     aero_guest_call(rdram, draw->ctx, AERO_ENTRY(aero_draw_hud_sprite), draw->holder, (uint16_t)x, (uint16_t)y,
                     sprite);
+}
+
+static inline void hud_sprite(HudDraw* draw, gpr sprite, uint32_t x, uint32_t y) {
+    hud_turned_sprite(draw, sprite, x, y, 0);
 }
 
 #endif

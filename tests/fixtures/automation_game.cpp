@@ -22,6 +22,7 @@ static int g_pulse_period = 0, g_pulse_duty = 0, g_pulse_start = 0, g_pulse_coun
 static std::vector<AeroInputScriptEvent> g_input_script;
 static int g_eeprom_flushes = 0, g_config_flushes = 0;
 
+namespace aero::session_input { void run_script(int) {} }
 namespace aero::menu { bool captures_input() { return false; } }
 namespace aero::config { void flush_config_writes() { ++g_config_flushes; } }
 extern "C" void aero_flush_eeprom() { ++g_eeprom_flushes; }

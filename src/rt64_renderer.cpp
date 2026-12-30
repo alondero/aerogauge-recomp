@@ -30,6 +30,7 @@
 #include "aero_render_workers.h"
 #include "aero_hud_widescreen.h"
 #include "aero_paths.h"
+#include "aero_race_options.h"
 #include "aero_shadow_depth.h"
 #include "aero_log.h"
 #if defined(__ANDROID__)
@@ -374,6 +375,7 @@ public:
                          (uint32_t)task->t.data_ptr);
         }
         app->state->rsp->reset();
+        app->enhancementConfig.f3dex.mirroredViewCulling = aero_mirror_latched() != 0;
         trace_shadow_depth(aero_patch_racer_shadow_depth(app->core.RDRAM, 0x00800000u, task));
         if (task && app->core.RDRAM) {
             static const char* s_skip_env = std::getenv("AERO_DL_SKIP_DL");

@@ -39,6 +39,8 @@
   {"repository": "lib/rt64", "patch": "0063-rt64-worker-budget.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0064-rt64-worker-thread-lifecycle.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0073-rt64-hlslpp-strict-aliasing.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0076-rt64-mirrored-view-culling.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0077-rt64-reversed-view-cut.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0041-plume-variable-descriptor-pool-retry.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0043-plume-vulkan-clear-rect-bounds.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0047-plume-vulkan-surface-capabilities.patch", "platforms": ["windows", "linux", "android"]},
@@ -56,5 +58,6 @@
   {"repository": "lib/RecompFrontend", "patch": "0068-recompfrontend-menu-touch.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/RecompFrontend", "patch": "0071-recompfrontend-screen-keyboard-main-thread.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/RecompFrontend", "patch": "0072-recompfrontend-settings-sections.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0074-recompfrontend-builtin-mod-rows.patch", "platforms": ["windows", "linux", "android"]}
+  {"repository": "lib/RecompFrontend", "patch": "0074-recompfrontend-builtin-mod-rows.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/RecompFrontend", "patch": "0075-recompfrontend-game-action-inputs.patch", "platforms": ["windows", "linux", "android"]}
 ]

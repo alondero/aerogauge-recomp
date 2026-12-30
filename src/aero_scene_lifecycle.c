@@ -1,6 +1,7 @@
 #include "aero_championship_layout.h"
 #include "aero_course_record_layout.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 
 enum {
     LIFECYCLE_FRAME_SIZE = 0x18,
@@ -217,6 +218,15 @@ void aero_run_race_scene(uint8_t* rdram, recomp_context* ctx) {
         ELEMENT_H(PRESSED_BUTTONS, player) = (int16_t)ctx->r2;
     }
 
+    if (aero_race_takes_restart(rdram)) {
+        AERO_CALL(aero_stop_race_audio);
+        GLOBAL_W(SCENE_TRANSITION) = PHASE_SETUP;
+    }
+    if (aero_race_update_freeze(rdram)) {
+        AERO_CALL(aero_update_race_sounds);
+        ctx->r29 = caller_stack;
+        return;
+    }
     if ((MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_DEMO) != 0) {
         update_demo_interrupt(rdram);
     } else {
@@ -309,6 +319,8 @@ void aero_setup_race(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = ctx->r29;
     ctx->r29 = ADD32(caller_stack, -LIFECYCLE_FRAME_SIZE);
 
+    aero_skip_qualifying(rdram, ctx);
+    aero_mirror_begin_race(rdram);
     if (MEM_B(SETUP_MODE, RACE_SETUP) != RACE_MODE_REPLAY) {
         GLOBAL_W(SAVED_GHOST_SLOT) = -1;
     }

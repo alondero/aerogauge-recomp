@@ -1,3 +1,4 @@
+#include "aero_camera_effects.h"
 #include "aero_car_layout.h"
 #include "aero_guest_math.h"
 
@@ -98,7 +99,7 @@ void aero_update_car_visibility(uint8_t* rdram, recomp_context* ctx) {
             const float dot = (POINTEE_F32(to_car) * POINTEE_F32(forward) +
                                read_float(rdram, to_car, VECTOR_Y) * read_float(rdram, forward, VECTOR_Y)) +
                                read_float(rdram, to_car, VECTOR_Z) * read_float(rdram, forward, VECTOR_Z);
-            culled = dot < 0.5f;
+            culled = dot < aero_camera_cull_cosine();
         }
         gpr primary_node = 0;
         if (culled) {

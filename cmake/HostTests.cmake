@@ -72,3 +72,11 @@ add_test(NAME render_workers COMMAND test_render_workers)
 add_executable(test_render_health tests/test_render_health.cpp)
 target_include_directories(test_render_health PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME render_health COMMAND test_render_health)
+
+add_executable(test_action_script tests/test_action_script.cpp)
+target_include_directories(test_action_script PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME action_script COMMAND test_action_script)
+
+add_executable(test_camera_modernization tests/test_camera_modernization.cpp)
+target_link_libraries(test_camera_modernization PRIVATE aero_settings)
+add_test(NAME camera_modernization COMMAND test_camera_modernization)

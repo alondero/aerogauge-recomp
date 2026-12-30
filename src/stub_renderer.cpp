@@ -899,6 +899,16 @@ static void walk(RState& s, uint32_t start_addr, int depth) {
                                 m.m[8],  m.m[9],  m.m[10], m.m[11],
                                 m.m[12], m.m[13], m.m[14], m.m[15]);
                         }
+                        const float depth_scale = std::hypot(m.m[3], m.m[7], m.m[11]);
+                        if (s_proj_probe && depth_scale > 0.0f) {
+                            static int s_last_fov = -1, s_other_fov = -1;
+                            const float height_scale = std::hypot(m.m[1], m.m[5], m.m[9]) / depth_scale;
+                            const int fov = (int)std::lround(std::atan(1.0f / height_scale) * 360.0f / 3.14159265f);
+                            if (fov != s_last_fov && fov != s_other_fov)
+                                AERO_LOG_INFO("projprobe", "field of view %d degrees\n", fov);
+                            if (fov != s_last_fov) s_other_fov = s_last_fov;
+                            s_last_fov = fov;
+                        }
                         if (load) s.proj = m; else mat_mul(s.proj, m, s.proj);
                     } else {
                         if (push && s.mv_top < 9) { s.mv_stack[s.mv_top + 1] = s.mv_stack[s.mv_top]; ++s.mv_top; }

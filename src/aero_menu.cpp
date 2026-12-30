@@ -1,6 +1,7 @@
 
 #include "aero_menu.h"
 #include "aero_config.h"
+#include "aero_experience.h"
 #include "aero_mods.h"
 #include "aero_region.h"
 #include "ui/aero_frontend_settings.h"
@@ -34,6 +35,37 @@ Request request = Request::None;
 std::vector<std::function<void()>> actions;
 std::string pending_mod_error;
 
+ultramodern::renderer::Antialiasing highest_antialiasing(plume::RenderSampleCounts counts) {
+    using AA = ultramodern::renderer::Antialiasing;
+    if (counts & plume::RenderSampleCount::Bits::COUNT_8) return AA::MSAA8X;
+    if (counts & plume::RenderSampleCount::Bits::COUNT_4) return AA::MSAA4X;
+    return counts & plume::RenderSampleCount::Bits::COUNT_2 ? AA::MSAA2X : AA::None;
+}
+
+void choose_experience(aero::config::ExperiencePreset preset) {
+    enqueue([preset] {
+        aero::config::reset_to_preset(preset);
+        apply_window_settings();
+        refresh_settings();
+    });
+}
+
+void open_experience_prompt() {
+    using aero::config::ExperiencePreset;
+    if (aero::config::experience_preset_locked()) {
+        recompui::open_info_prompt("Experience preset", "AERO_EXPERIENCE_PRESET sets the preset for this run.", "OK", {},
+                                   recompui::ButtonStyle::Tertiary);
+        return;
+    }
+    const auto current = aero::config::current_experience_preset();
+    const bool modern = current == ExperiencePreset::Modern2026;
+    const auto offered = modern ? ExperiencePreset::Authentic1997 : ExperiencePreset::Modern2026;
+    recompui::open_choice_prompt("Experience preset", experience_summary(current),
+        modern ? "Use Authentic 1997" : "Use Modern 2026", "Keep current",
+        [offered] { choose_experience(offered); }, [] {},
+        recompui::ButtonStyle::Primary, recompui::ButtonStyle::Tertiary);
+}
+
 void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) {
     std::lock_guard lock(frontend_mutex);
     auto& graphics = recompui::config::get_config("graphics");
@@ -46,6 +78,9 @@ void initialize(plume::RenderInterface* interface, plume::RenderDevice* device) 
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA2X), !(counts & plume::RenderSampleCount::Bits::COUNT_2));
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA4X), !(counts & plume::RenderSampleCount::Bits::COUNT_4));
         graphics.update_enum_option_disabled("msaa_option", uint32_t(AA::MSAA8X), !(counts & plume::RenderSampleCount::Bits::COUNT_8));
+        aero::config::set_max_antialiasing(highest_antialiasing(counts));
+    } else {
+        aero::config::set_max_antialiasing(ultramodern::renderer::Antialiasing::None);
     }
     refresh_settings();
     init_hook(interface, device);
@@ -136,6 +171,7 @@ void attach(SDL_Window* value) {
             recompui::GameOptionsMenuLayout::Center);
         options->add_start_game_or_load_rom_option();
         options->add_setup_controls_option();
+        options->add_option("Experience preset", open_experience_prompt);
         options->add_option("Settings", []() {
             recompui::update_game_mod_id(AERO_BRANCH(aero::mods::game_id, aero::mods::japan_game_id));
             recompui::config::set_tab("graphics");
