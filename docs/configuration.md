@@ -116,6 +116,49 @@ A scale of 0 or anything from 100 up counts as 100 when the menu picks a label.
 Other combinations show Custom and are kept until the player picks a choice.
 Neither option changes the game's simulation cadence.
 
+## Experience presets
+
+**Experience preset** at the top of the Graphics page sets the whole game up in
+one step. It is not stored: the menu compares the current values with the table
+below and shows Custom when they match neither preset. A new installation starts
+as Custom, with the defaults listed on this page.
+
+| Setting | Authentic 1997 | Modern 2026 |
+| --- | --- | --- |
+| res_option, ds_option | Original, 1 | Auto, unchanged |
+| ar_option, hr_option | Original, Original | Expand, Clamp16x9 |
+| msaa_option, hpfb_option | None, Off | MSAA4X or the best supported, Auto |
+| rr_option | Original | Display |
+| Track visibility | Original | Whole circuit |
+| force_full_lod | false | true |
+| simulation_rate | 30 | 60 |
+| easy_turbo_boost, easy_turbo_boost_player2 | false | Unchanged |
+| camera_base_fov, camera_chase_distance, camera_chase_height | 80, 1, 0 | 80, 1, 0 |
+| camera_dynamic_fov, camera_dynamic_fov_strength | false, unchanged | true, 70 |
+| camera_shake_strength, camera_bank_follow | 0, 0 | 40, 35 |
+| camera_ultrawide_fov_scaling | false | true |
+| skip_qualifying | Off | MidPack |
+| pause_on_menu, quick_restart | false | true |
+| custom_lap_count, mirror_mode, unlock_all_content | 0, false, false | Unchanged |
+| analog_triggers, auto_accelerate_p1, auto_accelerate_p2 | false | Unchanged |
+| flight_coach | Off | Hints |
+| post_process_preset | Off | Modern |
+| texture_filtering, anisotropic_filtering | N64ThreePoint, Off | ModernBilinear, 16x |
+| upscale_2d | ScaledOnly | All |
+| atmospheric_haze | Original | Subtle |
+
+Volumes, the music pack, control bindings, rumble, tilt steering, the window and
+`vi_filtering` belong to neither preset.
+
+`AERO_EXPERIENCE_PRESET=authentic` or `modern` applies a preset for one run
+without changing any file, and locks the settings it covers. For each setting
+the first of these wins:
+
+1. the setting's own environment variable;
+2. `AERO_EXPERIENCE_PRESET`;
+3. the stored JSON value;
+4. the default.
+
 ## graphics.json
 
 The normal file contains the following keys. Enum values are case-sensitive.
@@ -142,6 +185,16 @@ The normal file contains the following keys. Enum values are case-sensitive.
 | draw_distance_scale | 0, or a number from 1 to 10000 | 100 | Far-plane multiplier; the menu sets it through Track visibility |
 | full_track | true or false | true | Register all course geometry; the menu sets it through Track visibility |
 | force_full_lod | true or false | false | Maximum car model detail and no car distance cutoff |
+| post_process_preset | Off, Subtle, Modern, Neon, Custom | Off | Bloom, speed blur, filmic colour and vignette in race views |
+| bloom_intensity | integer 0 to 100 | 45 | Bloom strength; used by Custom only |
+| speed_blur_strength | integer 0 to 100 | 40 | Blur at the screen edges at speed; used by Custom only |
+| tonemap_mode | Off, ACES | ACES | Filmic colour curve; used by Custom only |
+| vignette_strength | integer 0 to 100 | 25 | Darker corners; used by Custom only |
+| texture_filtering | N64ThreePoint, ModernBilinear, Nearest | N64ThreePoint | Texture smoothing |
+| anisotropic_filtering | Off, 4x, 8x, 16x | 16x | Affects HD texture packs only; applies after a restart |
+| upscale_2d | Original, ScaledOnly, All | ScaledOnly | Which menu and race display images are drawn at full resolution |
+| vi_filtering | Linear, PixelAA, Nearest | PixelAA | How a low-resolution picture is stretched to the window |
+| atmospheric_haze | Original, Subtle, Cinematic, Off | Original | Distance haze; Original is the game's own fog. See the [renderer reference](reference/renderer.md) |
 
 The current settings menu exposes the common graphics settings on the supported
 Windows, Linux, and Android paths. Android omits desktop-only window, API, and
@@ -176,7 +229,7 @@ For example, this branch has no supported macOS window path.
 
 ## enhancements.json
 
-The file contains separate player assist and rumble settings:
+The file contains the gameplay, camera, audio, rumble and motion settings:
 
 | Key | Values | Default | Meaning |
 | --- | --- | --- | --- |
@@ -189,6 +242,34 @@ The file contains separate player assist and rumble settings:
 | simulation_rate | 30, 60, or 120 | 30 | Craft physics and collision steps per second; other values mean 30 |
 | master_volume | integer 0 to 100 | 100 | Host master volume percentage; 0 mutes the game |
 | master_muted | true or false | false | Silences the game's music, effects and announcer |
+| camera_base_fov | number 60 to 110 | 80 | Race camera field of view in degrees; split-screen views scale by the same proportion |
+| camera_dynamic_fov | true or false | false | Widens the view with speed and Turbo |
+| camera_dynamic_fov_strength | integer 0 to 100 | 70 | At 100, up to 15 degrees for speed and 8 for Turbo |
+| camera_shake_strength | integer 0 to 100 | 0 | Shake on Turbo and on collisions |
+| camera_chase_distance | number 0.7 to 1.4 | 1 | Multiplies the chase camera's distance |
+| camera_chase_height | number -1 to 2 | 0 | Raises or lowers the chase camera |
+| camera_bank_follow | integer 0 to 100 | 0 | How far the horizon leans with the craft |
+| camera_ultrawide_fov_scaling | true or false | false | Trims the vertical view on screens wider than 16:9 |
+| skip_qualifying | Off, RandomGrid, MidPack, Pole | Off | Starts Single Race and Grand Prix from the chosen place |
+| pause_on_menu | true or false | false | Freezes the race while the settings menu is open |
+| quick_restart | true or false | false | Adds Retry to the pause menu in every race |
+| custom_lap_count | integer 0 to 20 | 0 | Laps in a race; 0 keeps the original length |
+| mirror_mode | true or false | false | Flips every circuit from the next race; never applies to Time Trial |
+| unlock_all_content | true or false | false | Makes every craft and circuit selectable without changing saved progress |
+| analog_triggers | true or false | false | Right trigger accelerates and left trigger brakes, in proportion |
+| auto_accelerate_p1, auto_accelerate_p2 | true or false | false | Holds that player's throttle during a race |
+| flight_coach | Off, Hints, Full | Off | Boost, Turbo and engine heat prompts for Player 1 |
+| flight_coach_learned | integer 0 to 15 | 0 | Lessons Hints has retired. The port writes it; turning the coach on from Off clears it |
+| volume_music, volume_sfx, volume_engine, volume_announcer | integer 0 to 100 | 100 | Volume of each part of the mix, under the master volume |
+| music_crossfade_ms | integer 250 to 500 | 400 | Length of a music pack's cross-fade into the final lap |
+| music_pack | text | empty | Id of the selected [music pack](music-packs.md); empty plays the original songs |
+
+Settings > Camera, Gameplay and Audio edit the new keys, and changes apply at
+once. Choice names in both files and in environment variables ignore case. An
+invalid value keeps the default, and a number outside its range is clamped.
+Races with a custom length, skipped qualifying or mirrored circuits keep the
+rest of the original rules; best lap and course records are not taken from a
+race with a custom length.
 
 Each rumble object contains:
 
@@ -265,6 +346,18 @@ setting, its value wins for that run.
 | AERO_EASY_TURBO_P2 | 0 or 1 | Overrides Player 2's easy_turbo_boost_player2 |
 | AERO_SIM_RATE | 30, 60, or 120 | Overrides simulation_rate; other values mean 30 |
 | AERO_MASTER_VOLUME | 0 to 100 | Overrides the saved master_volume percentage; 0 mutes the game |
+| AERO_EXPERIENCE_PRESET | authentic or modern | Applies an [experience preset](#experience-presets) for this run |
+| AERO_CAMERA_BASE_FOV, AERO_CAMERA_DYNAMIC_FOV, AERO_CAMERA_DYNAMIC_FOV_STRENGTH, AERO_CAMERA_SHAKE, AERO_CAMERA_CHASE_DISTANCE, AERO_CAMERA_CHASE_HEIGHT, AERO_CAMERA_BANK_FOLLOW, AERO_CAMERA_ULTRAWIDE_FOV | As the JSON setting | Override the matching `camera_` setting; AERO_CAMERA_SHAKE sets camera_shake_strength and AERO_CAMERA_ULTRAWIDE_FOV sets camera_ultrawide_fov_scaling |
+| AERO_SKIP_QUALIFYING, AERO_PAUSE_ON_MENU, AERO_QUICK_RESTART, AERO_CUSTOM_LAP_COUNT, AERO_MIRROR_MODE | As the JSON setting | Override the setting of the same name |
+| AERO_UNLOCK_ALL | 0 or 1 | Overrides unlock_all_content |
+| AERO_ANALOG_TRIGGERS, AERO_AUTO_ACCELERATE_P1, AERO_AUTO_ACCELERATE_P2, AERO_FLIGHT_COACH, AERO_FLIGHT_COACH_LEARNED | As the JSON setting | Override the setting of the same name |
+| AERO_VOLUME_MUSIC, AERO_VOLUME_SFX, AERO_VOLUME_ENGINE, AERO_VOLUME_ANNOUNCER | 0 to 100 | Override the volume of one part of the mix |
+| AERO_MUSIC_CROSSFADE_MS | 250 to 500 | Overrides music_crossfade_ms |
+| AERO_MUSIC_PACK | pack id or absolute folder path | Overrides music_pack |
+| AERO_POST_PROCESS | Off, Subtle, Modern, Neon, Custom, 0, or 1 | Overrides post_process_preset; 1 means Modern |
+| AERO_BLOOM_INTENSITY, AERO_SPEED_BLUR, AERO_VIGNETTE | 0 to 100 | Override the Custom strengths |
+| AERO_TONEMAP | Off or ACES | Overrides tonemap_mode |
+| AERO_TEXTURE_FILTERING, AERO_ANISOTROPIC_FILTERING, AERO_UPSCALE_2D, AERO_VI_FILTERING, AERO_ATMOSPHERIC_HAZE | As the JSON setting | Override the setting of the same name |
 | AERO_HEADLESS | 1 | Skips the window and RT64 and uses the software test renderer |
 | RECOMPLAUNCHER_DATA | directory path | Selects the single application data directory when `--data` is absent |
 
@@ -308,7 +401,7 @@ interface.
 | AERO_INPUT_EXIT_ON_END | 0 or 1 | Controls whether completed playback exits; default 1 |
 | AERO_HARNESS_RESULT | file path | Writes the native automation result JSON on bounded exits |
 | AERO_AUDIO_STATS | present | Prints audio device and queue statistics |
-| AERO_AUDIO_RMS | present | Prints a periodic RMS value for submitted PCM |
+| AERO_AUDIO_RMS | present | Prints a periodic RMS value for submitted PCM, and `music=` for the music pack mix |
 | AERO_AUDIO_BACKLOG_DRAIN | 0 | Keeps the ROM scheduler's one-audio-start-per-append rule |
 | AERO_HARNESS_LOG | 1 | Enables low-rate thread diagnostics; an alias for the `--verbose` switch |
 | AERO_LOG_DIR | file path | Replaces the directory that holds the session log and crash reports |
