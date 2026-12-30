@@ -64,6 +64,11 @@ void report_speed(bool as_expected, const char* change) {
                   double(checked_speed), double(craft_speed()));
 }
 
+void shorten_race_to_one_lap() {
+    uint8_t* rdram = guest_memory.load();
+    if (rdram != nullptr) MEM_B(RACE_LAPS, RACE_STATE) = 1;
+}
+
 void perform(action_script::Action action, int vi) {
     using action_script::Action;
     switch (action) {
@@ -76,6 +81,7 @@ void perform(action_script::Action action, int vi) {
         case Action::CheckSpeed: checked_speed = craft_speed(); break;
         case Action::ExpectFaster: report_speed(craft_speed() > checked_speed, "sped up"); break;
         case Action::ExpectSlower: report_speed(craft_speed() < checked_speed, "slowed"); break;
+        case Action::OneLap: shorten_race_to_one_lap(); break;
     }
 }
 

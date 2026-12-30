@@ -4,6 +4,7 @@
 #include "aero_cheats.h"
 #include "aero_menu.h"
 #include "aero_mods.h"
+#include "aero_music_player.h"
 #include "aero_region.h"
 #include "aero_gyro_sdl.h"
 #include "aero_texture_pack_ui.h"
@@ -13,6 +14,7 @@
 #include "recompinput/input_mapping.h"
 #include "recompinput/players.h"
 #include "recompinput/input_types.h"
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <array>
@@ -450,11 +452,19 @@ void create_rumble_motion_page() {
     refresh_motion_settings();
 }
 
+std::vector<std::string> music_packs;
+
+uint32_t music_pack_index(const std::string& id) {
+    const auto found = std::find(music_packs.begin(), music_packs.end(), id);
+    return found == music_packs.end() ? 0 : uint32_t(found - music_packs.begin());
+}
+
 void seed_audio() {
     auto& page = recompui::config::get_config("audio");
     sync(page, "master_volume", double(aero::config::master_volume()));
     sync(page, "master_muted", aero::config::master_muted());
     sync_settings(page, "audio");
+    sync(page, "music_pack", music_pack_index(aero::config::music_pack()));
 }
 
 void create_audio_page() {
@@ -477,6 +487,28 @@ void create_audio_page() {
                 enqueue([muted = std::get<bool>(value)] { aero::config::set_master_muted(muted); });
         });
     add_settings(page, "audio");
+    music_packs = {std::string()};
+    std::vector<recomp::config::ConfigOptionEnumOption> soundtracks{{0u, "Original", "Original"}};
+    const auto offer = [&](const std::string& id, const std::string& label) {
+        soundtracks.emplace_back(uint32_t(music_packs.size()), "pack" + std::to_string(music_packs.size()), label);
+        music_packs.push_back(id);
+    };
+    for (const auto& pack : aero::music::installed_packs()) offer(pack.id, pack.name);
+    const std::string selected = aero::config::music_pack();
+    if (music_pack_index(selected) == 0 && !selected.empty()) offer(selected, selected + " (not installed)");
+    page.add_enum_option("music_pack", "Soundtrack",
+        "Plays a music pack in place of the game's own songs. Songs the pack does not include stay original. "
+        "Put packs in the music folder and restart to list them here.",
+        soundtracks, music_pack_index(selected));
+    lock(page, "music_pack", {"AERO_MUSIC_PACK"});
+    page.add_option_change_callback("music_pack",
+        [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
+            if (context != OptionChangeContext::Permanent) return;
+            enqueue([id = music_packs.at(std::get<uint32_t>(value))] {
+                aero::config::set_music_pack(id);
+                aero::music::select_pack(id);
+            });
+        });
 }
 
 void create_camera_page() {

@@ -42,6 +42,7 @@
 #endif
 #include "aero_rt64.h"
 #include "aero_audio.h"
+#include "aero_music_player.h"
 #include "aero_cli.h"
 #include "aero_config.h"
 #include "aero_mods.h"
@@ -1146,6 +1147,8 @@ static int application_main(int argc, char** argv) {
 
     aero::audio::init(48000);
     aero::audio::get_callbacks(&cfg.audio_callbacks);
+    aero::music::select_pack(aero::config::music_pack());
+    aero::music::start();
     AERO_LOG_INFO("probe", "audio: callbacks wired (queue_samples/get_frames_remaining/set_frequency)\n");
 
     if (const char* e = std::getenv("AERO_QUIT_AFTER_MS")) {
@@ -1167,6 +1170,7 @@ static int application_main(int argc, char** argv) {
 
     aero::menu::shutdown();
 
+    aero::music::shutdown();
     aero::audio::shutdown();
     if (g_port_window != nullptr) {
         SDL_DestroyWindow(g_port_window);

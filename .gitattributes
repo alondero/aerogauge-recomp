@@ -1,4 +1,5 @@
 patches/*.patch -whitespace
+third_party/audio_decoders/*.[ch] -whitespace
 
 aerogauge.syms.toml text eol=lf
 aerogauge.us.toml text eol=lf

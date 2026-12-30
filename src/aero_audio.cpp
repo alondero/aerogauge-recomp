@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <type_traits>
 #include <vector>
 #include "aero_log.h"
 
@@ -36,6 +37,7 @@ std::atomic<bool> g_first_hit_logged{false};
 std::atomic<bool> g_first_nonsilent_logged{false};
 
 std::atomic<float> g_master_gain{1.0f};
+std::atomic<aero::audio::MusicSource> g_music_source{nullptr};
 
 std::mutex g_lifecycle_mtx;
 std::mutex g_state_mtx;
@@ -103,6 +105,71 @@ void queue_if_current(uint64_t generation, const void* data, uint32_t bytes) {
     queue_output_locked(data, bytes);
 }
 
+bool probes_rms() {
+    static const bool enabled = std::getenv("AERO_AUDIO_RMS") != nullptr;
+    return enabled;
+}
+
+struct RmsMeter {
+    double sum = 0.0;
+    uint64_t count = 0;
+
+    void add(double sample) {
+        sum += sample * sample;
+        ++count;
+    }
+    double take() {
+        const double rms = count == 0 ? 0.0 : std::sqrt(sum / double(count));
+        *this = {};
+        return rms;
+    }
+};
+
+RmsMeter g_music_rms;
+
+bool render_music(std::vector<float>& music, size_t frames, uint32_t rate) {
+    const aero::audio::MusicSource source = g_music_source.load(std::memory_order_acquire);
+    if (source == nullptr) return false;
+    music.resize(frames * 2);
+    if (!source(music.data(), frames, rate)) return false;
+    const float gain = g_master_gain.load(std::memory_order_relaxed);
+    for (float& sample : music) sample *= gain;
+    if (probes_rms()) for (const float sample : music) g_music_rms.add(double(sample) * 32768.0);
+    return true;
+}
+
+template <typename Sample>
+void add_music(Sample* output, size_t frames, uint32_t channels, const float* music, double full_scale) {
+    for (size_t i = 0; i < frames; ++i) {
+        Sample* frame = output + i * channels;
+        for (uint32_t channel = 0; channel < std::min(channels, 2u); ++channel) {
+            const float added = channels == 1 ? (music[i * 2] + music[i * 2 + 1]) * 0.5f : music[i * 2 + channel];
+            const double sum = double(frame[channel]) / full_scale + double(added);
+            const double heard = double(aero::audio::soft_limit(float(sum)));
+            if constexpr (std::is_floating_point_v<Sample>) frame[channel] = Sample(heard);
+            else frame[channel] = Sample(std::llround(heard * (full_scale - 1.0)));
+        }
+    }
+}
+
+void mix_music(void* output, size_t bytes, const SDL_AudioSpec& device) {
+    const size_t frame_bytes = size_t(device.channels) * (SDL_AUDIO_BITSIZE(device.format) / 8);
+    if (frame_bytes == 0 || g_music_source.load(std::memory_order_relaxed) == nullptr) return;
+    const size_t frames = bytes / frame_bytes;
+    thread_local std::vector<float> music;
+    if (!render_music(music, frames, uint32_t(device.freq))) return;
+    switch (device.format) {
+        case AUDIO_S16SYS: add_music(static_cast<int16_t*>(output), frames, device.channels, music.data(), 32768.0); break;
+        case AUDIO_S32SYS: add_music(static_cast<int32_t*>(output), frames, device.channels, music.data(), 2147483648.0); break;
+        case AUDIO_F32SYS: add_music(static_cast<float*>(output), frames, device.channels, music.data(), 1.0); break;
+        default: {
+            static std::atomic<bool> reported{false};
+            if (!reported.exchange(true))
+                AERO_LOG_WARN("music", "music packs cannot play on audio format %x\n", unsigned(device.format));
+        }
+    }
+}
+
 void submit(const int16_t* pcm, size_t sample_count) {
     if (pcm == nullptr || sample_count == 0) {
         return;
@@ -133,6 +200,8 @@ void submit(const int16_t* pcm, size_t sample_count) {
         }
     }
     if (!device_opened) {
+        thread_local std::vector<float> unheard;
+        render_music(unheard, sample_count / 2, desired_rate);
         return;
     }
     const uint32_t byte_count = (uint32_t)(sample_count * sizeof(int16_t));
@@ -154,6 +223,7 @@ void submit(const int16_t* pcm, size_t sample_count) {
     const bool native_fmt   = obtained.format == AUDIO_S16LSB;
     const bool native_chan  = obtained.channels == 2;
     if (native_rate && native_fmt && native_chan) {
+        mix_music(swapped.data(), byte_count, obtained);
         queue_if_current(generation, swapped.data(), byte_count);
     } else {
         std::unique_lock<std::mutex> stream_lock(g_stream_mtx);
@@ -187,6 +257,7 @@ void submit(const int16_t* pcm, size_t sample_count) {
             const int got = SDL_AudioStreamGet(g_stream, out.data(), avail);
             stream_lock.unlock();
             if (got > 0) {
+                mix_music(out.data(), size_t(got), obtained);
                 queue_if_current(generation, out.data(), (Uint32)got);
             }
         }
@@ -208,21 +279,13 @@ void queue_samples(int16_t* pcm, size_t sample_count) {
         std::lock_guard<std::mutex> lock(g_state_mtx);
         if (!g_suspended) ai_fifo_queue_locked(sample_count / 2);
     }
-    static int rms_probe = -1;
-    if (rms_probe < 0) rms_probe = (std::getenv("AERO_AUDIO_RMS") != nullptr) ? 1 : 0;
-    if (rms_probe == 1) {
-        static uint64_t acc = 0, n = 0, block = 0;
-        for (size_t i = 0; i < sample_count; i++) {
-            int64_t s = pcm[i];
-            acc += (uint64_t)(s * s);
-            n++;
-        }
-        if (n >= 44100) {
-            double rms = n ? __builtin_sqrt((double)acc / (double)n) : 0.0;
-            AERO_LOG_DEBUG("rms", "t=%llus rms=%.0f\n", (unsigned long long)block, rms);
-            block++;
-            acc = 0;
-            n = 0;
+    if (probes_rms()) {
+        static RmsMeter guest;
+        static uint64_t block = 0;
+        for (size_t i = 0; i < sample_count; i++) guest.add(pcm[i]);
+        if (guest.count >= 44100) {
+            const double rms = guest.take();
+            AERO_LOG_INFO("rms", "t=%llus rms=%.0f music=%.0f\n", (unsigned long long)block++, rms, g_music_rms.take());
         }
     }
     submit(pcm, sample_count);
@@ -387,6 +450,17 @@ void set_master_gain(float gain) {
         AERO_LOG_INFO("probe", "audio: %s (gain %.3f)\n",
                      gain <= 0.0f ? "muted" : "unmuted", (double)gain);
     }
+}
+
+void set_music_source(MusicSource source) {
+    g_music_source.store(source, std::memory_order_release);
+}
+
+float soft_limit(float sample) {
+    constexpr float knee = 0.8f;
+    const float size = std::fabs(sample);
+    if (size <= knee) return sample;
+    return std::copysign(knee + (1.0f - knee) * std::tanh((size - knee) / (1.0f - knee)), sample);
 }
 
 float master_gain() {

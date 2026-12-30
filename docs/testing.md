@@ -419,6 +419,13 @@ The current CMake file registers these tests:
 | --- | --- | --- |
 | audio_playback_buffering | Host | SDL2 test libraries; no ROM |
 | audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, one gain per buffer under concurrent changes, an oversize request dropped without being read, and the virtual drain while muted |
+| music_pack | Host | SDL2 test libraries; no ROM. Checks music pack manifests, Ogg Vorbis, FLAC, WAV and MP3 decoding from generated tones in `tests/fixtures/music`, damaged files, click-free loop points, final-lap cross-fades, game fades, the four volume buses, mixed output on 16-bit and float devices, and concurrent switching, muting and suspending |
+| music_pack_race | ROM | Races headless with a generated pack. Passes when both the race song and the final-lap song start in order, the rendered music is not silent and the game shuts down cleanly. Takes about 35 seconds |
+| race_qol | Host | No ROM. Checks the race options: skipping qualifying, pausing behind the menu, quick restart, custom lap counts, mirror mode and unlocking everything |
+| experience_presets | Host | No ROM. Checks what each experience preset sets, how a preset is recognized, and the order of environment, preset and stored values |
+| action_script | Host | No ROM. Checks parsing of `AERO_ACTION_SCRIPT` |
+| camera_modernization | Host | No ROM. Checks the camera math: neutral settings keep the original view, dynamic field of view, shake decay, bank following and ultrawide correction |
+| analog_and_coach | Host | No ROM. Checks pedal curves, trigger rules, auto-accelerate, drift-boost detection and the flight coach's lesson order |
 | audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery seam; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
 | audio_sequence_open | Host | N64Recomp headers; no ROM. Calls the recovered sequence parser with guest addresses whose high bit is set, checking the parsed track table, cursor, initial track delta and tempo division |
 | audio_decoder_commands | Host | N64Recomp headers; no ROM; not built on Windows. Calls the recovered decoder with a command list that overlaps its wave, book, loop state or decode state, checking that each command stores its first word before it loads the address for the second, as the ROM does at 0x80072488, 0x8007238C and 0x800723EC |

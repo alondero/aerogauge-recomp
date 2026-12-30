@@ -7,7 +7,8 @@
 
 namespace aero::action_script {
 
-enum class Action { Restart, MenuOpen, CheckFreeze, MenuClose, LookBehind, LookAhead, CheckSpeed, ExpectFaster, ExpectSlower };
+enum class Action { Restart, MenuOpen, CheckFreeze, MenuClose, LookBehind, LookAhead, CheckSpeed, ExpectFaster, ExpectSlower,
+                    OneLap };
 
 struct Event {
     int vi;
@@ -25,6 +26,7 @@ inline std::optional<Action> action_named(std::string_view name) {
     if (name == "check_speed") return Action::CheckSpeed;
     if (name == "expect_faster") return Action::ExpectFaster;
     if (name == "expect_slower") return Action::ExpectSlower;
+    if (name == "one_lap") return Action::OneLap;
     return std::nullopt;
 }
 

@@ -1,3 +1,4 @@
+#include "aero_audio_buses.h"
 #include "aero_audio_library.h"
 #include "aero_guest_assets.h"
 #include "aero_libaudio.h"
@@ -210,6 +211,15 @@ static void start_loaded_sequence(uint8_t* rdram, recomp_context* ctx, gpr slot,
     }
 }
 
+static int32_t sequence_volume(uint8_t* rdram, gpr slot, gpr player) {
+    const int32_t change = MEM_W(SEQUENCE_STATE, slot);
+    AeroMusicState state = {AERO_MUSIC_KEEP, MEM_BU(SEQUENCE_NUMBER, slot),
+                            MEM_W(SEQPLAYER_STATE, player) == PLAYBACK_PLAYING, 0.0f};
+    if (change == CHANGE_STOP) state.change = AERO_MUSIC_STOP;
+    if (change == CHANGE_PLAY) state.change = AERO_MUSIC_PLAY;
+    return aero_music_bus_volume(&state, MEM_H(SEQUENCE_VOLUME, slot));
+}
+
 static void update_sequences(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x50, MESSAGE = 0x48 };
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
@@ -217,7 +227,8 @@ static void update_sequences(uint8_t* rdram, recomp_context* ctx) {
     for (uint32_t i = 0; i < SEQUENCE_SLOT_COUNT; ++i) {
         const gpr slot = aero_sequence_slot(i);
         const gpr player = MEM_W(SEQUENCE_PLAYER, slot);
-        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_player_volume), player, MEM_H(SEQUENCE_VOLUME, slot), 0, 0);
+        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_player_volume), player, sequence_volume(rdram, slot, player), 0,
+                        0);
         switch (MEM_W(SEQUENCE_STATE, slot)) {
             case CHANGE_STOP:
                 aero_guest_call(rdram, ctx, AERO_ENTRY(aero_stop_sequence), player, 0, 0, 0);
@@ -549,7 +560,8 @@ static void update_effects(uint8_t* rdram, recomp_context* ctx) {
         const gpr slot = aero_effect_slot(i);
         const gpr player = MEM_W(EFFECT_PLAYER, slot);
         aero_guest_call(rdram, ctx, AERO_ENTRY(aero_select_sound), player, MEM_H(EFFECT_ID, slot), 0, 0);
-        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_sound_volume), player, MEM_H(EFFECT_VOLUME, slot), 0, 0);
+        const int32_t volume = aero_effect_bus_volume(i, MEM_BU(EFFECT_SOUND, slot), MEM_H(EFFECT_VOLUME, slot));
+        aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_sound_volume), player, volume, 0, 0);
         aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_sound_pan), player, MEM_BU(EFFECT_PAN, slot), 0, 0);
         aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_sound_effect), player, MEM_BU(EFFECT_MIX, slot), 0, 0);
         aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_sound_pitch), player, MEM_W(EFFECT_PITCH, slot), 0, 0);

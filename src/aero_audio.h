@@ -19,6 +19,11 @@ void shutdown();
 
 void set_suspended(bool suspended);
 
+using MusicSource = bool (*)(float* stereo, size_t frames, uint32_t rate);
+
+void set_music_source(MusicSource source);
+float soft_limit(float sample);
+
 void set_master_gain(float gain);
 float master_gain();
 

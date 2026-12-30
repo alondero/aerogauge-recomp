@@ -29,6 +29,8 @@ Developers need clear build steps, evidence, and ownership.
   change a file by hand. The normal settings screen is the preferred path.
 - [Modding](modding.md) explains installing packages and the experimental
   code-mod and texture-pack support.
+- [Music packs](music-packs.md) explains installing and making a replacement
+  soundtrack.
 - [Cheats](cheats.md) covers the session-only damage and standings toggles,
   their ROM entry points, and verification limits.
 - [Controllers and accessories](controllers.md) explains input, Controller

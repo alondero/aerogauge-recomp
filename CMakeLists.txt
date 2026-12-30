@@ -96,6 +96,16 @@ if(NOT WIN32)
     find_package(SDL2 REQUIRED)
 endif()
 
+add_library(aero_music STATIC src/aero_music_pack.cpp src/aero_music_player.cpp
+    src/aero_music_decoder.cpp src/aero_audio_decoder_libraries.c)
+target_include_directories(aero_music PRIVATE third_party/audio_decoders
+    ${N64MR}/thirdparty ${SDL2_INCLUDE_DIRS})
+set_target_properties(aero_music PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(aero_music PUBLIC aero_settings aero_log Threads::Threads)
+if(ANDROID)
+    target_link_libraries(aero_music PUBLIC SDL2::SDL2)
+endif()
+
 add_subdirectory(${N64MR})
 
 file(GLOB FUNC_C_SOURCES   CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/RecompiledFuncs/*.c)
@@ -137,6 +147,7 @@ endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aero_japan_support.txt" "${AERO_HAS_JAPAN}")
 
 set(AERO_FEATURE_SOURCES
+    src/aero_audio_buses.c
     src/aero_camera_effects.c
     src/aero_driving_assists.c
     src/aero_race_options.c)
@@ -306,7 +317,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         endif()
         target_link_libraries(aerogauge_modern PRIVATE nfd)
     endif()
-    target_link_libraries(aerogauge_modern PRIVATE aero_settings)
+    target_link_libraries(aerogauge_modern PRIVATE aero_settings aero_music)
     if(WIN32)
         target_compile_definitions(aerogauge_modern PRIVATE SDL_MAIN_HANDLED)
     endif()
@@ -394,6 +405,19 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 $<TARGET_FILE_DIR:test_audio_gain>)
     endif()
     add_test(NAME audio_gain COMMAND test_audio_gain)
+    add_executable(test_music_pack tests/test_music_pack.cpp src/aero_audio_buses.c)
+    target_include_directories(test_music_pack PRIVATE
+        ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include
+        ${N64MR}/thirdparty ${N64MR}/thirdparty/concurrentqueue ${SDL2_INCLUDE_DIRS})
+    target_link_libraries(test_music_pack PRIVATE aero_music ${SDL2_LIBRARIES})
+    if(WIN32)
+        add_custom_command(TARGET test_music_pack POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${SDL2_WIN32_DEPS}/lib/x64/SDL2.dll
+                $<TARGET_FILE_DIR:test_music_pack>)
+    endif()
+    add_test(NAME music_pack COMMAND test_music_pack ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/music)
+    set_tests_properties(music_pack PROPERTIES TIMEOUT 60)
     add_executable(test_audio_locking tests/test_audio_locking.cpp)
     target_include_directories(test_audio_locking PRIVATE
         ${N64MR}/ultramodern/include ${N64MR}/N64Recomp/include
@@ -724,6 +748,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                         --exe $<TARGET_FILE:aerogauge_modern>
                         --usa "${CMAKE_CURRENT_SOURCE_DIR}/AeroGauge (USA).z64" ${startup_japan_args})
             set_tests_properties(rom_startup_e2e PROPERTIES TIMEOUT 900)
+            aero_add_rom_test(music_pack_race
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_music_pack_race.py
+                        $<TARGET_FILE:aerogauge_modern>)
+            set_tests_properties(music_pack_race PROPERTIES TIMEOUT 180)
         endif()
         foreach(region IN ITEMS us jp)
             if(region STREQUAL "jp" AND NOT TARGET RecompiledFuncsJP)

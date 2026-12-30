@@ -75,6 +75,10 @@ struct IsolatedConfig {
         }
         set_environment("XDG_CONFIG_HOME", root.string().c_str());
 #endif
+        const auto pack = root / "AeroGaugeRecomp" / "music" / "test";
+        std::filesystem::create_directories(pack);
+        std::ofstream(pack / "music_pack.json")
+            << R"({"schema":1,"id":"test.pack","name":"Test pack","tracks":{"RUSHING_WIND":"wind.wav"}})";
         if (const char* previous = std::getenv("AERO_GRAPHICS_CONFIG")) {
             previous_graphics_config = previous;
             had_previous_graphics_config = true;
@@ -384,6 +388,32 @@ int main(int argc, char** argv) {
         flush();
         require(std::get<double>(audio.get_option_value("master_volume")) == 35.0,
                 "the audio page did not show the persisted level");
+        const char* const mixers[] = {"volume_music", "volume_sfx", "volume_engine", "volume_announcer"};
+        require(audio.get_config_schema().options_by_id.contains("music_pack") &&
+                std::get<uint32_t>(audio.get_option_value("music_pack")) == 0,
+                "the original soundtrack must be the default");
+        for (int i = 0; i < 4; ++i) audio.set_option_value(mixers[i], 80.0 - i * 10.0);
+        audio.set_option_value("music_pack", 1u);
+        flush();
+        aero::config::flush_config_writes();
+        const auto saved_mix = read(path / "enhancements.json");
+        for (int i = 0; i < 4; ++i)
+            require(saved_mix.at(mixers[i]) == 80 - i * 10, "a mixer slider did not persist");
+        require(saved_mix.at("music_pack") == "test.pack", "the selected music pack did not persist");
+        audio.set_option_value("music_pack", 0u);
+        for (const char* mixer : mixers) audio.set_option_value(mixer, 100.0);
+        flush();
+        require(aero::config::music_pack().empty(), "the original soundtrack could not be restored");
+        aero::config::flush_config_writes();
+        { std::ofstream file(path / "enhancements.json"); file << saved_mix; }
+        aero::config::load_and_apply_graphics();
+        aero::menu::refresh_settings();
+        flush();
+        for (int i = 0; i < 4; ++i)
+            require(std::get<double>(audio.get_option_value(mixers[i])) == 80.0 - i * 10.0,
+                    "a mixer slider did not survive a reload");
+        require(std::get<uint32_t>(audio.get_option_value("music_pack")) == 1,
+                "the selected music pack did not survive a reload");
         auto hand_edit = read(path / "graphics.json");
         hand_edit["future_option"] = "preserve me";
         { std::ofstream file(path / "graphics.json"); file << hand_edit; }
