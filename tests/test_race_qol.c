@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include "aero_race.h"
 #include "aero_race_options.h"
 #include "aero_settings.h"
+#include "../src/aero_savestate.c"
 
 enum { RAM_BYTES = 0x800000, STACK = 0x3F0000, NO_CRAFT = -1, LAP_MICROSECONDS = 60000000 };
 
@@ -25,6 +27,10 @@ recomp_func_t aero_setup_race_rules, aero_update_racer_lap, aero_update_camera_m
 
 
 int aero_sim_steps_per_frame(void) { return 1; }
+
+uint64_t osGetTime(void) { return 0; }
+
+void ultramodern_relink_thread_contexts(uint8_t* ram) { (void)ram; }
 
 static void expect(int condition, const char* what) {
     if (condition) return;
@@ -248,6 +254,50 @@ static int32_t steer(int32_t stick) {
     return (int32_t)(MEM_HU(CAR_CONTROLS, CARS) >> CONTROLS_STEER_SHIFT & CONTROLS_STICK_MASK) - CONTROLS_STICK_LIMIT;
 }
 
+static void truncate_state(const char* from, const char* to, long removed, uint32_t version) {
+    FILE* source = fopen(from, "rb");
+    FILE* target = fopen(to, "wb");
+    static uint8_t bytes[RAM_BYTES + 256];
+    const size_t size = fread(bytes, 1, sizeof(bytes), source);
+    memcpy(bytes + offsetof(state_header_t, version), &version, sizeof(version));
+    fwrite(bytes, 1, size - (size_t)removed, target);
+    fclose(source);
+    fclose(target);
+}
+
+static void test_saved_lap(void) {
+    scene = "save state";
+    static const char saved[] = "race_qol_test.astate", older[] = "race_qol_test_v2.astate";
+    static uint32_t times[20];
+    for (int i = 0; i < 20; ++i) times[i] = LAP_MICROSECONDS + (uint32_t)i * 1000000u;
+    set_option("AERO_CUSTOM_LAP_COUNT", "20");
+    start(RACE_MODE_SINGLE_RACE, 0);
+    aero_race_begin_options(rdram);
+    expect(aero_race_best_dropped_lap() == 0, "a new race starts without a dropped lap");
+    call(aero_setup_race_rules, 0, 0, 0, 0);
+    MEM_W(RACE_TIME_LIMIT, RACE_STATE) = -1;
+    drive_laps(20, times);
+    const uint32_t best = aero_race_best_dropped_lap();
+    expect(best != 0, "a long race drops laps");
+    do_save(rdram, saved);
+    aero_race_begin_options(rdram);
+    do_load(rdram, saved);
+    expect(aero_race_best_dropped_lap() == best, "a save state brings back its own best dropped lap");
+
+    truncate_state(saved, older, (long)sizeof(uint32_t), STATE_VERSION_WITHOUT_DROPPED_LAP);
+    do_load(rdram, older);
+    expect(aero_race_best_dropped_lap() == 0, "an older state never keeps a lap from another race");
+    aero_race_restore_options(rdram, best);
+    truncate_state(saved, older, 1, STATE_VERSION);
+    MEM_B(RACE_LAPS, RACE_STATE) = 7;
+    do_load(rdram, older);
+    expect(MEM_B(RACE_LAPS, RACE_STATE) == 7 && aero_race_best_dropped_lap() == best,
+           "a cut-off state changes nothing");
+    remove(saved);
+    remove(older);
+    set_option("AERO_CUSTOM_LAP_COUNT", "0");
+}
+
 static void test_mirror(void) {
     scene = "mirror";
     const gpr race_camera = CAMERAS + RACE_CAMERA_SCENE;
@@ -375,6 +425,7 @@ static void test_look_behind(void) {
 int main(void) {
     test_skip_qualifying();
     test_custom_laps();
+    test_saved_lap();
     test_mirror();
     test_unlock();
     test_freeze_and_restart();

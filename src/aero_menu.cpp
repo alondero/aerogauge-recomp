@@ -45,7 +45,9 @@ ultramodern::renderer::Antialiasing highest_antialiasing(plume::RenderSampleCoun
 
 void choose_experience(aero::config::ExperiencePreset preset) {
     enqueue([preset] {
+        const std::string soundtrack = aero::config::music_pack();
         aero::config::reset_to_preset(preset);
+        reload_soundtrack(soundtrack);
         apply_window_settings();
         refresh_settings();
     });

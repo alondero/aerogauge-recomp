@@ -320,7 +320,7 @@ void aero_setup_race(uint8_t* rdram, recomp_context* ctx) {
     ctx->r29 = ADD32(caller_stack, -LIFECYCLE_FRAME_SIZE);
 
     aero_skip_qualifying(rdram, ctx);
-    aero_mirror_begin_race(rdram);
+    aero_race_begin_options(rdram);
     if (MEM_B(SETUP_MODE, RACE_SETUP) != RACE_MODE_REPLAY) {
         GLOBAL_W(SAVED_GHOST_SLOT) = -1;
     }

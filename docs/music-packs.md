@@ -14,6 +14,10 @@ The original soundtrack is the default, and choosing it again takes effect at
 once. `AERO_MUSIC_PACK` selects a pack for one run by its id or by the absolute
 path of its folder.
 
+The Authentic 1997 preset plays the original soundtrack. Choosing it in the
+menu selects Original; `AERO_EXPERIENCE_PRESET=authentic` ignores the saved
+pack for one run and keeps the selection. `AERO_MUSIC_PACK` wins over both.
+
 ## Make a pack
 
 A pack is a folder with a `music_pack.json` manifest and its audio files:
@@ -57,8 +61,12 @@ channels; the first two channels are played. Prefer Ogg Vorbis or FLAC, whose
 loop points are exact to the sample. A FLAC file must state its length, which
 every encoder does unless it writes to a pipe.
 
+Each file can be up to 64 MiB, about six minutes of uncompressed CD-quality
+sound. The port keeps the compressed file in memory while it plays, and two
+files during a cross-fade. A larger file is refused.
+
 A pack with an unreadable manifest is left out of the list, and the log says
-why. A track whose file is missing or damaged falls back to the original song.
+why. A track whose file is missing, damaged or too large falls back to the original song.
 
 ## Songs
 

@@ -180,6 +180,7 @@ static void test_manifests(const fs::path& root) {
     require(!pack->tracks.at(SONG_GOAL_IN).loop, "jingles must play once");
     for (const char* bad : {
              "", "[]", "{", R"({"schema":2,"tracks":{"0":"a.wav"}})", R"({"schema":1})", R"({"schema":1,"tracks":{}})",
+             R"({"schema":1,"tracks":["a.wav","b.wav"]})", R"({"schema":1,"tracks":"a.wav"})",
              R"({"schema":1,"tracks":{"26":"a.wav"}})", R"({"schema":1,"tracks":{"NO_SONG":"a.wav"}})",
              R"({"schema":1,"tracks":{"0":"../a.wav"}})", R"({"schema":1,"tracks":{"0":"/a.wav"}})",
              R"({"schema":1,"tracks":{"0":{"file":"a.wav","gain_db":90}}})",
@@ -229,6 +230,9 @@ static void test_corrupt_files(const fs::path& root, const fs::path& fixtures) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         render(player, 48000);
     }
+    write_wav(root / "large.wav", 44100, 0.2, tone(440.0, 0.5));
+    fs::resize_file(root / "large.wav", music::kLargestFile + 1);
+    broken.push_back(root / "large.wav");
     std::ofstream(root / "text.wav") << "this is not audio at all, only words in a file";
     broken.push_back(root / "text.wav");
     for (const auto& file : broken) {
@@ -483,7 +487,12 @@ static void test_contention(const fs::path& root) {
     std::this_thread::sleep_for(std::chrono::seconds(2));
     done = true;
     for (auto& thread : threads) thread.join();
+    static int followed;
+    aero_set_music_follower([](const AeroMusicState*) { return ++followed; });
     music::shutdown();
+    const AeroMusicState playing = state(AERO_MUSIC_KEEP, SONG_RUSHING_WIND);
+    require(aero_music_bus_volume(&playing, MUSIC_FULL_VOLUME) != 0 && followed == 0,
+            "shutting down must hand the music back to the game");
     aero::audio::shutdown();
 }
 

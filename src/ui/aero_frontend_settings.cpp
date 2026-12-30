@@ -500,7 +500,9 @@ void create_audio_page() {
         "Plays a music pack in place of the game's own songs. Songs the pack does not include stay original. "
         "Put packs in the music folder and restart to list them here.",
         soundtracks, music_pack_index(selected));
-    lock(page, "music_pack", {"AERO_MUSIC_PACK"});
+    if (std::getenv("AERO_MUSIC_PACK") != nullptr) lock(page, "music_pack", {"AERO_MUSIC_PACK"});
+    else if (aero::options::run_preset() == aero::options::RunPreset::Authentic)
+        lock(page, "music_pack", {"AERO_EXPERIENCE_PRESET"});
     page.add_option_change_callback("music_pack",
         [](ConfigValueVariant value, ConfigValueVariant, OptionChangeContext context) {
             if (context != OptionChangeContext::Permanent) return;
@@ -556,7 +558,9 @@ void save_graphics() {
             TAKE(res_option); TAKE(ds_option); TAKE(ar_option); TAKE(hr_option);
             TAKE(msaa_option); TAKE(rr_option); TAKE(hpfb_option);
 #undef TAKE
+            const std::string soundtrack = aero::config::music_pack();
             aero::config::apply_experience_state(state);
+            reload_soundtrack(soundtrack);
         } else {
             for (const AeroSetting setting : changed_settings)
                 aero::config::set_setting(setting, choices.settings[setting]);
@@ -929,6 +933,11 @@ void create_mods_page() {
         });
     recompui::update_mod_list(false);
 }
+}
+
+void reload_soundtrack(const std::string& previous) {
+    const std::string selected = aero::config::music_pack();
+    if (selected != previous) aero::music::select_pack(selected);
 }
 
 void refresh_settings() {

@@ -42,7 +42,7 @@ bool matches(const ExperienceState& state, ExperiencePreset preset, Antialiasing
            state.draw_distance_scale == expected.draw_distance_scale &&
            state.force_full_lod == expected.force_full_lod && state.simulation_rate == expected.simulation_rate &&
            state.easy_turbo == expected.easy_turbo && state.easy_turbo_player2 == expected.easy_turbo_player2 &&
-           state.settings == expected.settings;
+           state.settings == expected.settings && state.music_pack == expected.music_pack;
 }
 
 }
@@ -54,6 +54,7 @@ ExperienceState with_preset(ExperienceState state, ExperiencePreset preset, Anti
         apply_authentic_picture(state.graphics);
         state.easy_turbo = false;
         state.easy_turbo_player2 = false;
+        state.music_pack.clear();
     } else {
         apply_modern_picture(state.graphics, maximum);
     }

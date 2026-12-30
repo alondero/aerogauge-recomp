@@ -80,6 +80,36 @@ void test_every_member(ExperiencePreset preset) {
     }
 }
 
+void test_soundtrack() {
+    const auto maximum = Antialiasing::MSAA8X;
+    ExperienceState state = experience_state();
+    state.music_pack = "arranged";
+    const auto authentic = with_preset(state, ExperiencePreset::Authentic1997, maximum);
+    expect(authentic.music_pack.empty(), "Authentic plays the original songs");
+    ExperienceState changed = authentic;
+    changed.music_pack = "arranged";
+    expect(detect_experience_preset(changed, maximum) == ExperiencePreset::Custom, "Authentic with a pack is custom");
+    const auto modern = with_preset(state, ExperiencePreset::Modern2026, maximum);
+    expect(modern.music_pack == "arranged" && detect_experience_preset(modern, maximum) == ExperiencePreset::Modern2026,
+           "Modern keeps the chosen pack");
+
+    set_music_pack("arranged");
+    set_environment("AERO_EXPERIENCE_PRESET", "authentic");
+    load_and_apply_graphics();
+    expect(music_pack().empty(), "an authentic run plays the original songs");
+    set_environment("AERO_MUSIC_PACK", "tested");
+    expect(music_pack() == "tested", "the pack's own variable wins over the preset variable");
+    set_environment("AERO_MUSIC_PACK", nullptr);
+    set_environment("AERO_EXPERIENCE_PRESET", nullptr);
+    flush_config_writes();
+    load_and_apply_graphics();
+    expect(music_pack() == "arranged", "an authentic run keeps the saved pack");
+    reset_to_preset(ExperiencePreset::Authentic1997);
+    flush_config_writes();
+    load_and_apply_graphics();
+    expect(music_pack().empty(), "choosing Authentic saves the original soundtrack");
+}
+
 void test_antialiasing_limit() {
     const auto modern = with_preset(experience_state(), ExperiencePreset::Modern2026, Antialiasing::MSAA2X);
     expect(modern.graphics.msaa_option == Antialiasing::MSAA2X, "Modern uses the most samples the device has");
@@ -140,6 +170,7 @@ int main() {
     test_every_member(ExperiencePreset::Authentic1997);
     test_every_member(ExperiencePreset::Modern2026);
     test_antialiasing_limit();
+    test_soundtrack();
     test_round_trip(directory);
     flush_config_writes();
     std::filesystem::remove_all(directory);

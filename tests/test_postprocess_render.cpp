@@ -110,6 +110,7 @@ int main(int argc, char** argv) {
         {"modern", 1, {whole}, strengths(0.4f, 0.6f, 0.3f, 1.0f)},
         {"modern_msaa", 4, {whole}, strengths(0.4f, 0.6f, 0.3f, 1.0f)},
         {"top_view", 1, {top}, strengths(0.85f, 0.8f, 0.45f, 1.0f)},
+        {"thin_view", 1, {RenderRect(328, 0, 329, kHeight)}, strengths(0.0f, 1.0f, 1.0f, 0.0f)},
         {"both_views", 1, {top, RenderRect(0, kHeight / 2, kWidth, kHeight)}, strengths(0.85f, 0.8f, 0.45f, 1.0f)},
     };
     for (const Case& test : cases) run(interface.get(), device.get(), test, argv[1]);

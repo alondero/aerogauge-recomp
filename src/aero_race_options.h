@@ -23,7 +23,8 @@ int aero_skip_qualifying(uint8_t* rdram, recomp_context* ctx);
 
 int8_t aero_race_laps(int32_t mode, int8_t laps);
 int aero_race_is_custom_length(void);
-void aero_race_restore_options(uint8_t* rdram);
+void aero_race_begin_options(uint8_t* rdram);
+void aero_race_restore_options(uint8_t* rdram, uint32_t dropped_lap);
 uint32_t aero_race_scale_to_length(uint8_t* rdram, uint32_t value);
 uint32_t aero_race_time_limit(uint8_t* rdram, uint32_t retail);
 int32_t aero_race_full_laps(uint8_t* rdram, int32_t shown);

@@ -681,7 +681,7 @@ index 7fa602d..23870c3 100644
          ShaderRecord textureResolve;
 diff --git a/src/shaders/SceneEffectsPS.hlsl b/src/shaders/SceneEffectsPS.hlsl
 new file mode 100644
-index 0000000..0e03dfb
+index 0000000..d20d91d
 --- /dev/null
 +++ b/src/shaders/SceneEffectsPS.hlsl
 @@ -0,0 +1,137 @@
@@ -793,7 +793,7 @@ index 0000000..0e03dfb
 +}
 +
 +float4 PSMain(in float4 pos : SV_Position, in float2 uv : TEXCOORD0) : SV_TARGET {
-+    const float2 size = gConstants.uvMax - gConstants.uvMin;
++    const float2 size = max(gConstants.uvMax - gConstants.uvMin, float2(1e-6f, 1e-6f));
 +    const float2 centerOffset = uv - (gConstants.uvMin + size * 0.5f);
 +    const float2 halves = centerOffset / size * 2.0f;
 +    const float reach = length(halves * float2(gConstants.aspectRatio, 1.0f)) / length(float2(gConstants.aspectRatio, 1.0f));

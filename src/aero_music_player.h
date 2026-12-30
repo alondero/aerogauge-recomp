@@ -15,6 +15,8 @@
 
 namespace aero::music {
 
+inline constexpr uint64_t kLargestFile = 64ull * 1024 * 1024;
+
 class Voice;
 
 class Player {

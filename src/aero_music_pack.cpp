@@ -133,7 +133,9 @@ std::optional<Pack> read_pack(const std::filesystem::path& directory, std::strin
         if (pack.id.empty()) throw std::runtime_error("the pack has no id");
         pack.name = manifest.value("name", pack.id);
         pack.author = manifest.value("author", std::string());
-        for (const auto& [name, entry] : manifest.at("tracks").items()) {
+        const auto& tracks = manifest.at("tracks");
+        if (!tracks.is_object()) throw std::runtime_error("tracks must be an object");
+        for (const auto& [name, entry] : tracks.items()) {
             const auto song = find_song(name);
             if (!song) throw std::runtime_error("unknown song " + name);
             pack.tracks[*song] = read_track(directory, *song, entry);

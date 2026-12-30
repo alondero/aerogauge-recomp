@@ -1,5 +1,6 @@
 #include "aero_audio_buses.h"
 
+#include <stdatomic.h>
 #include <stddef.h>
 
 #include "aero_race_layout.h"
@@ -8,10 +9,10 @@
 
 enum { ANNOUNCER_EFFECT_SLOT = 6, FULL_PERCENT = 100 };
 
-static AeroMusicFollower music_follower;
+static _Atomic(AeroMusicFollower) music_follower;
 
 void aero_set_music_follower(AeroMusicFollower follower) {
-    music_follower = follower;
+    atomic_store_explicit(&music_follower, follower, memory_order_release);
 }
 
 static int32_t scale(int32_t volume, AeroSetting bus) {
@@ -20,11 +21,12 @@ static int32_t scale(int32_t volume, AeroSetting bus) {
 }
 
 int32_t aero_music_bus_volume(const AeroMusicState* state, int32_t volume) {
-    if (music_follower != NULL) {
+    const AeroMusicFollower follower = atomic_load_explicit(&music_follower, memory_order_acquire);
+    if (follower != NULL) {
         AeroMusicState heard = *state;
         const float level = (float)volume / (float)MUSIC_FULL_VOLUME;
         heard.level = level <= 0.0f ? 0.0f : level * aero_setting(AERO_SETTING_VOLUME_MUSIC) / (float)FULL_PERCENT;
-        if (music_follower(&heard)) return 0;
+        if (follower(&heard)) return 0;
     }
     return scale(volume, AERO_SETTING_VOLUME_MUSIC);
 }

@@ -22,14 +22,17 @@ namespace {
 constexpr float kHeadroom = 0.5f;
 constexpr uint32_t kClickFreeMs = 30;
 constexpr uint32_t kUnexpectedUpdateLimit = 60;
-constexpr uint64_t kLargestFile = 512ull * 1024 * 1024;
 constexpr size_t kChunkFrames = 1024;
 constexpr size_t kChannels = 2;
 
 std::vector<uint8_t> read_file(const std::filesystem::path& path) {
     std::error_code ec;
     const uint64_t size = std::filesystem::file_size(path, ec);
-    if (ec || size == 0 || size > kLargestFile) return {};
+    if (ec || size == 0) return {};
+    if (size > kLargestFile) {
+        AERO_LOG_WARN("music", "%s is larger than %u MiB\n", path.string().c_str(), unsigned(kLargestFile >> 20));
+        return {};
+    }
     std::vector<uint8_t> bytes(static_cast<size_t>(size));
     std::ifstream file(path, std::ios::binary);
     if (!file.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(size))) return {};
@@ -343,6 +346,7 @@ void start() {
 }
 
 void shutdown() {
+    aero_set_music_follower(nullptr);
     aero::audio::set_music_source(nullptr);
     player().close();
 }

@@ -2,6 +2,7 @@
 #define AERO_EXPERIENCE_H
 
 #include <array>
+#include <string>
 
 #include "ultramodern/config.hpp"
 #include "aero_settings.h"
@@ -19,6 +20,7 @@ struct ExperienceState {
     bool easy_turbo;
     bool easy_turbo_player2;
     std::array<float, AERO_SETTING_COUNT> settings;
+    std::string music_pack;
 };
 
 ExperienceState with_preset(ExperienceState state, ExperiencePreset preset,

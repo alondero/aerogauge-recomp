@@ -934,7 +934,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/aero_vehicle_controls.c src/aero_sim_rate.c src/aero_math.c ${AERO_FEATURE_SOURCES})
     target_include_directories(test_race_qol PRIVATE src ${N64MR}/N64Recomp/include)
     target_compile_options(test_race_qol PRIVATE -fno-strict-aliasing)
-    target_link_libraries(test_race_qol PRIVATE aero_settings)
+    target_link_libraries(test_race_qol PRIVATE aero_settings aero_log)
     add_test(NAME race_qol COMMAND test_race_qol)
     set_tests_properties(race_qol PROPERTIES TIMEOUT 30)
 

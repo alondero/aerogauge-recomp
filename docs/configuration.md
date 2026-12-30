@@ -146,8 +146,9 @@ as Custom, with the defaults listed on this page.
 | texture_filtering, anisotropic_filtering | N64ThreePoint, Off | ModernBilinear, 16x |
 | upscale_2d | ScaledOnly | All |
 | atmospheric_haze | Original | Subtle |
+| music_pack | Empty (original songs) | Unchanged |
 
-Volumes, the music pack, control bindings, rumble, tilt steering, the window and
+Volumes, control bindings, rumble, tilt steering, the window and
 `vi_filtering` belong to neither preset.
 
 `AERO_EXPERIENCE_PRESET=authentic` or `modern` applies a preset for one run

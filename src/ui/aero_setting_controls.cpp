@@ -223,16 +223,17 @@ std::string experience_summary(aero::config::ExperiencePreset current) {
         : current == ExperiencePreset::Authentic1997 ? "Authentic 1997" : "your own settings";
     return std::string("You are using ") + name + ". Modern 2026 fills the screen at your display's frame rate, adds a "
         "camera that reacts to speed, bloom and haze, runs physics at 60 Hz and skips qualifying. Authentic 1997 plays "
-        "exactly like the Nintendo 64 game. Volume, controls and rumble stay as they are.";
+        "exactly like the Nintendo 64 game. That includes the original soundtrack. "
+        "Volume, controls and rumble stay as they are.";
 }
 
 std::string experience_description() {
     return "Sets the whole game up in one step. You can change anything afterwards."
         "<br /><br />Authentic 1997 plays exactly like the Nintendo 64 game: original picture, camera, handling "
-        "rate, race rules and audio."
+        "rate, race rules and soundtrack."
         "<br /><br />Modern 2026 fills the screen at your display's frame rate, draws the whole circuit with bloom, "
         "speed blur and haze, adds a camera that reacts to speed, runs physics at 60 Hz, and skips qualifying."
-        "<br /><br />This changes Graphics, Camera and Gameplay settings. It leaves volume, controls, rumble and your "
+        "<br /><br />This changes Graphics, Camera and Gameplay settings, and Authentic 1997 selects the original soundtrack. It leaves volume, controls, rumble and your "
         "window alone.";
 }
 

@@ -78,6 +78,9 @@ def main():
     check(top.rows(half, HEIGHT) == plain.rows(half, HEIGHT), "effects leak into the other view")
     check(top.rows(0, half) == both.rows(0, half), "the second view changes the first")
     check(both.rows(half, HEIGHT) != plain.rows(half, HEIGHT), "the second view has no effects")
+
+    thin = pictures["thin_view"]
+    check(largest_difference(thin.pixel(328, 240), plain.pixel(328, 240)) <= 2, "a one-pixel view loses its picture")
     print("postprocess_render: PASS")
 
 

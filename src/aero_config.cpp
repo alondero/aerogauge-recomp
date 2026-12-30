@@ -974,6 +974,7 @@ void set_setting(AeroSetting setting, float value) {
 
 std::string music_pack() {
     if (const char* value = std::getenv("AERO_MUSIC_PACK")) return value;
+    if (authentic_run()) return {};
     std::lock_guard lock(g_music_pack_mutex);
     return g_music_pack;
 }
@@ -997,8 +998,10 @@ ultramodern::renderer::Antialiasing max_antialiasing() { return g_max_antialiasi
 ExperienceState experience_state() {
     ExperienceState state{g_current_graphics, g_full_track.load(), g_draw_distance_scale.load(),
                           g_force_full_lod.load(), g_simulation_rate.load(), g_easy_turbo_boost.load(),
-                          g_easy_turbo_boost_player2.load(), {}};
+                          g_easy_turbo_boost_player2.load(), {}, {}};
     for (int i = 0; i < AERO_SETTING_COUNT; ++i) state.settings[i] = aero::options::stored(AeroSetting(i));
+    std::lock_guard lock(g_music_pack_mutex);
+    state.music_pack = g_music_pack;
     return state;
 }
 
@@ -1012,6 +1015,10 @@ void apply_experience_state(const ExperienceState& state) {
     g_easy_turbo_boost.store(state.easy_turbo);
     g_easy_turbo_boost_player2.store(state.easy_turbo_player2);
     for (int i = 0; i < AERO_SETTING_COUNT; ++i) aero::options::store(AeroSetting(i), state.settings[i]);
+    {
+        std::lock_guard lock(g_music_pack_mutex);
+        g_music_pack = state.music_pack;
+    }
     updates["full_track"] = g_full_track.load();
     updates["draw_distance_scale"] = g_draw_distance_scale.load();
     updates["force_full_lod"] = g_force_full_lod.load();

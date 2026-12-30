@@ -69,8 +69,14 @@ static int32_t course_laps(uint8_t* rdram) {
 
 int aero_race_is_custom_length(void) { return custom_length; }
 
-void aero_race_restore_options(uint8_t* rdram) {
+void aero_race_begin_options(uint8_t* rdram) {
+    best_dropped_lap = 0;
+    aero_mirror_begin_race(rdram);
+}
+
+void aero_race_restore_options(uint8_t* rdram, uint32_t dropped_lap) {
     const int32_t mode = aero_race_mode(rdram);
+    best_dropped_lap = dropped_lap;
     aero_mirror_begin_race(rdram);
     custom_length = is_race_with_rivals(mode) && MEM_B(RACE_LAPS, RACE_STATE) != course_laps(rdram);
 }
@@ -97,7 +103,7 @@ void aero_race_make_room_for_lap(uint8_t* rdram, gpr racer, int32_t lap) {
     const gpr distances = ADD32(racer, RACER_LAP_DISTANCES);
     const uint32_t dropped = (uint32_t)ELEMENT_W(times, 1);
     ELEMENT_W(times, 0) = (int32_t)((uint32_t)ELEMENT_W(times, 0) + dropped / 1000 * 1000);
-    if (racer == aero_racer(0) && (lap == AERO_LAPS_KEPT + 1 || dropped < best_dropped_lap)) {
+    if (racer == aero_racer(0) && (best_dropped_lap == 0 || dropped < best_dropped_lap)) {
         best_dropped_lap = dropped;
     }
     for (int32_t slot = 1; slot < AERO_LAPS_KEPT; ++slot) {
@@ -126,7 +132,6 @@ uint32_t aero_race_best_dropped_lap(void) { return best_dropped_lap; }
 
 void aero_mirror_begin_race(uint8_t* rdram) {
     const int32_t mode = aero_race_mode(rdram);
-    best_dropped_lap = 0;
     atomic_store_explicit(&mirrored, aero_setting_int(AERO_SETTING_MIRROR_MODE) != 0 &&
                           mode > RACE_MODE_TIME_ATTACK && mode <= RACE_MODE_VERSUS, memory_order_relaxed);
 }
