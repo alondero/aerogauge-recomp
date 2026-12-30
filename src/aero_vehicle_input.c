@@ -1,5 +1,6 @@
 #include "aero_car_layout.h"
 #include "aero_control_tape.h"
+#include "aero_driving_assists.h"
 #include "aero_guest.h"
 #include "aero_port_seams.h"
 
@@ -7,6 +8,10 @@ enum {
     INPUT_FRAME_SIZE = 0x30,
     REPLAY_FRAME_LIMIT = 0x16E3,
 };
+
+static gpr player_controls(uint8_t* rdram, int player) {
+    return MEM_W(FIELD_ELEMENT_W(SETUP_CONTROLS, player), RACE_SETUP);
+}
 
 static void read_controls(uint8_t* rdram, recomp_context* ctx, gpr car, int player) {
     ctx->r4 = player;
@@ -19,9 +24,10 @@ static void read_controls(uint8_t* rdram, recomp_context* ctx, gpr car, int play
     AERO_CALL(aero_pad_stick_y);
     const int8_t stick_y = (int8_t)ctx->r2;
 
-    MEM_W(STACK_ARGUMENT(4), ctx->r29) = MEM_W(FIELD_ELEMENT_W(SETUP_CONTROLS, player), RACE_SETUP);
+    MEM_W(STACK_ARGUMENT(4), ctx->r29) = (int32_t)player_controls(rdram, player);
     aero_guest_call(rdram, ctx, AERO_ENTRY(aero_map_vehicle_controls), car, buttons,
                     (gpr)(int64_t)stick_x, (gpr)(int64_t)stick_y);
+    MEM_B(CAR_CONTROLS, car) = (int8_t)aero_assists_controls(rdram, car, player, MEM_BU(CAR_CONTROLS, car));
 }
 
 static void record_replay_controls(uint8_t* rdram, gpr car, int turbo_started) {
@@ -56,6 +62,10 @@ static void update_vehicle_input(uint8_t* rdram, recomp_context* ctx, int player
         record_replay_controls(rdram, car, turbo_started);
     }
     apply_control_mode(rdram, ctx, car);
+    if (player == 0 && aero_assists_is_coaching()) {
+        const gpr config = player_controls(rdram, player);
+        aero_assists_watch(rdram, car, MEM_HU(CONFIG_ACCELERATE, config), MEM_HU(CONFIG_BRAKE, config));
+    }
 
     ctx->r4 = ELEMENT_W(PLAYER_PANELS, player);
     ctx->r5 = car;

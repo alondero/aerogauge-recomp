@@ -54,6 +54,7 @@ const Description kDescriptions[] = {
     {"auto_accelerate_p1", "AERO_AUTO_ACCELERATE_P1", kEnhancements, kToggle, 0, 1, 0, nullptr, 0, kFree},
     {"auto_accelerate_p2", "AERO_AUTO_ACCELERATE_P2", kEnhancements, kToggle, 0, 1, 0, nullptr, 0, kFree},
     {"flight_coach", "AERO_FLIGHT_COACH", kEnhancements, kChoice, 0, 2, 0, kCoachNames, 0, 1},
+    {"flight_coach_learned", "AERO_FLIGHT_COACH_LEARNED", kEnhancements, kWhole, 0, 15, 0, nullptr, kFree, kFree},
     {"post_process_preset", "AERO_POST_PROCESS", kGraphics, kChoice, 0, 4, 0, kPostNames, 0, 2},
     {"bloom_intensity", "AERO_BLOOM_INTENSITY", kGraphics, kWhole, 0, 100, 45, nullptr, kFree, kFree},
     {"speed_blur_strength", "AERO_SPEED_BLUR", kGraphics, kWhole, 0, 100, 40, nullptr, kFree, kFree},

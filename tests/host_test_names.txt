@@ -22,3 +22,4 @@ render_workers
 render_health
 action_script
 camera_modernization
+analog_and_coach

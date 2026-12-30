@@ -10,13 +10,17 @@
 #include "aero_action_script.h"
 #include "aero_guest_globals.h"
 #include "aero_race_layout.h"
+#include "aero_car_layout.h"
 #include "aero_camera_effects.h"
+#include "aero_driving_assists.h"
 #include "aero_log.h"
 #include "aero_race_options.h"
+#include "aero_settings.h"
 #include "recompinput/recompinput.h"
 #include "recompinput/profiles.h"
 
 extern "C" uint32_t aero_ws_get_output_aspect_bits(void);
+extern "C" int aero_easy_turbo_enabled_for_player(int player);
 
 namespace aero::session_input {
 namespace {
@@ -51,6 +55,15 @@ void report_restart() {
     AERO_LOG_INFO("input", "race restarted %s\n", cleared ? "with its clock at zero" : "without clearing its clock");
 }
 
+float checked_speed = 0.0f;
+
+float craft_speed() { return std::bit_cast<float>(word_at(CARS + CAR_SPEED)); }
+
+void report_speed(bool as_expected, const char* change) {
+    AERO_LOG_INFO("input", "the craft %s%s from %.1f to %.1f\n", as_expected ? "" : "should have ", change,
+                  double(checked_speed), double(craft_speed()));
+}
+
 void perform(action_script::Action action, int vi) {
     using action_script::Action;
     switch (action) {
@@ -60,6 +73,9 @@ void perform(action_script::Action action, int vi) {
         case Action::MenuClose: report_freeze(vi); scripted_menu.store(false); aero_race_set_menu_open(0); break;
         case Action::LookBehind: aero_camera_set_look_behind(0, 1); break;
         case Action::LookAhead: aero_camera_set_look_behind(0, 0); break;
+        case Action::CheckSpeed: checked_speed = craft_speed(); break;
+        case Action::ExpectFaster: report_speed(craft_speed() > checked_speed, "sped up"); break;
+        case Action::ExpectSlower: report_speed(craft_speed() < checked_speed, "slowed"); break;
     }
 }
 
@@ -92,6 +108,10 @@ void sample(bool menu_open) {
     aero_race_set_menu_open(menu_open || scripted_menu.load());
     aero_camera_set_output_aspect(std::bit_cast<float>(aero_ws_get_output_aspect_bits()));
 
+    recompinput::profiles::set_trigger_bindings_ignored(aero_setting_int(AERO_SETTING_ANALOG_TRIGGERS) != 0);
+
+    aero_assists_set_easy_turbo(aero_easy_turbo_enabled_for_player(0));
+
     bool restart = false;
     for (int player = 0; player < 2; ++player) {
         const auto held = [&](GameInput input) {
@@ -99,6 +119,12 @@ void sample(bool menu_open) {
         };
         if (script.empty()) aero_camera_set_look_behind(player, held(GameInput::GAME_ACTION_1));
         restart = restart || held(GameInput::GAME_ACTION_2);
+        const auto trigger = [&](SDL_GameControllerAxis axis) {
+            return menu_open ? 0.0f
+                : recompinput::get_input_analog(player, recompinput::InputField::controller_analog(axis));
+        };
+        aero_assists_set_triggers(player, trigger(SDL_CONTROLLER_AXIS_TRIGGERRIGHT),
+                                  trigger(SDL_CONTROLLER_AXIS_TRIGGERLEFT));
     }
     restart = restart || (!menu_open && restart_chord());
     static bool restart_was_held = false;

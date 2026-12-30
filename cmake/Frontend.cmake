@@ -36,7 +36,7 @@ foreach(frontend_target recompui recompinput rmlui_core rmlui_debugger)
     endif()
     target_include_directories(${frontend_target} PRIVATE ${SDL2_INCLUDE_DIRS})
 endforeach()
-target_sources(aerogauge_modern PRIVATE src/ui/aero_frontend_settings.cpp src/ui/aero_setting_controls.cpp
+target_sources(aerogauge_modern PRIVATE src/ui/aero_flight_coach.cpp src/ui/aero_frontend_settings.cpp src/ui/aero_setting_controls.cpp
     src/ui/aero_texture_pack_ui.cpp)
 target_link_libraries(aerogauge_modern PRIVATE ${CMAKE_DL_LIBS})
 if(WIN32)

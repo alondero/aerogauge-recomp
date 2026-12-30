@@ -4,6 +4,7 @@
 #include "aero_experience.h"
 #include "aero_mods.h"
 #include "aero_region.h"
+#include "ui/aero_flight_coach.h"
 #include "ui/aero_frontend_settings.h"
 #include "ui/aero_texture_pack_ui.h"
 #include "recompui/recompui.h"
@@ -103,7 +104,8 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         recompui::open_info_prompt("Unable to load mods", message, "OK", {},
                                    recompui::ButtonStyle::Tertiary);
     }
-    if (!ultramodern::is_game_started() || capture.load()) draw_hook(commands, framebuffer);
+    const bool coaching = ultramodern::is_game_started() && update_flight_coach(capture.load());
+    if (!ultramodern::is_game_started() || capture.load() || coaching) draw_hook(commands, framebuffer);
     capture.store(recompui::is_context_capturing_input(), std::memory_order_release);
 }
 
@@ -111,6 +113,7 @@ void deinitialize() {
     std::lock_guard lock(frontend_mutex);
     ready = false;
     capture.store(false, std::memory_order_release);
+    destroy_flight_coach();
     deinit_hook();
 }
 }
@@ -145,6 +148,7 @@ void update() {
     actions.clear();
     for (auto& action : pending) action();
     tick_texture_packs();
+    sync_flight_coach_lessons();
     recompui::apply_screen_keyboard_request(window);
 }
 

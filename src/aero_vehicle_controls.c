@@ -11,10 +11,6 @@ enum {
     TUNING_WRECKED_HEIGHT = 0x08,
     TUNING_WRECKED_DAMPING = 0x0C,
 
-    CONFIG_KEEP_PITCH = 0x00,
-    CONFIG_ACCELERATE = 0x02,
-    CONFIG_BRAKE = 0x04,
-    CONFIG_DRIFT = 0x06,
 };
 
 static uint8_t controls(uint8_t* rdram, gpr car) {

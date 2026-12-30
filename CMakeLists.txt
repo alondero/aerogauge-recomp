@@ -22,7 +22,8 @@ add_library(aero_log STATIC src/aero_log.cpp)
 target_include_directories(aero_log PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_log PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_library(aero_settings STATIC src/aero_settings.cpp src/aero_camera_math.c)
+add_library(aero_settings STATIC src/aero_settings.cpp src/aero_camera_math.c
+    src/aero_assist_rules.c)
 target_include_directories(aero_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_settings PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT WIN32)
@@ -137,6 +138,7 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aero_japan_support.txt" "${AERO_HAS_JAPA
 
 set(AERO_FEATURE_SOURCES
     src/aero_camera_effects.c
+    src/aero_driving_assists.c
     src/aero_race_options.c)
 set(AERO_DIFFERENTIAL_SOURCES
     src/aero_controller.c
@@ -865,7 +867,8 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     target_include_directories(test_turbo_boost PRIVATE ${N64MR}/N64Recomp/include)
     add_test(NAME turbo_boost_gate COMMAND test_turbo_boost)
     add_executable(test_control_tape tests/test_control_tape.c src/aero_vehicle_input.c
-        src/aero_car_motion.c src/aero_turbo_boost.c src/aero_sim_rate.c src/aero_math.c)
+        src/aero_car_motion.c src/aero_turbo_boost.c src/aero_sim_rate.c src/aero_math.c ${AERO_FEATURE_SOURCES})
+    target_link_libraries(test_control_tape PRIVATE aero_settings)
     target_include_directories(test_control_tape PRIVATE src ${N64MR}/N64Recomp/include)
     target_compile_definitions(test_control_tape PRIVATE AERO_JAPAN_SUPPORT)
     target_compile_options(test_control_tape PRIVATE -fno-strict-aliasing)

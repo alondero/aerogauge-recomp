@@ -1,0 +1,7 @@
+{"type":"header","format":"aero-input-trace","version":1,"clock":"input-read","ports":1}
+{"type":"run","frames":560,"buttons":0,"stick_x":0,"stick_y":0}
+{"type":"run","frames":258,"buttons":49152,"stick_x":0,"stick_y":0}
+{"type":"run","frames":60,"buttons":32768,"stick_x":0,"stick_y":0}
+{"type":"run","frames":60,"buttons":40960,"stick_x":70,"stick_y":0}
+{"type":"run","frames":400,"buttons":32768,"stick_x":0,"stick_y":0}
+{"type":"end","frames":1338}

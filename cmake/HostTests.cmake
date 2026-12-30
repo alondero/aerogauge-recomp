@@ -80,3 +80,7 @@ add_test(NAME action_script COMMAND test_action_script)
 add_executable(test_camera_modernization tests/test_camera_modernization.cpp)
 target_link_libraries(test_camera_modernization PRIVATE aero_settings)
 add_test(NAME camera_modernization COMMAND test_camera_modernization)
+
+add_executable(test_analog_and_coach tests/test_analog_and_coach.cpp)
+target_link_libraries(test_analog_and_coach PRIVATE aero_settings)
+add_test(NAME analog_and_coach COMMAND test_analog_and_coach)
