@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
-        part: [named, shards]
+        part: [named]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
@@ -49,15 +49,15 @@ jobs:
         env: {PART: "${{ matrix.part }}"}
         run: |
           mkdir -p logs
-          F="aero_run_versus_controller_setup aero_run_note_menu aero_handle_disk_interrupt aero_draw_standings_points aero_sweep_course_side_flashing aero_show_next_picture aero_draw_ghost_details aero_count_pak_links aero_draw_energy_gauge aero_transfer_pak_note aero_run_ghost_save aero_open_listed_pak aero_run_course_select aero_allocate_pak_pages"
-          for r in us jp; do
-            if [ "$PART" = named ]; then for f in $F; do for s in 0 1 2 3 4 5 6 7; do echo "$s $r $f"; done; done
+          F="aero_run_ghost_save aero_transfer_pak_note aero_allocate_pak_pages aero_check_pak_id aero_run_sequence_player aero_create_pak_note"
+          for r in jp; do
+            if [ "$PART" = named ]; then for f in $F; do for s in 0 1 2 3 4 5 6 7 8 9 10 11; do echo "$s $r $f"; done; done
             else for s in 3 4; do for i in $(seq 0 11); do echo "$s $r $i/12"; done; done; fi
           done > jobs
           run() { rom="AeroGauge (USA).z64"; [ "$2" = jp ] && rom="AeroGauge (Japan) (Rev A).z64"
             DIFFERENTIAL_SHOW=4 DIFFERENTIAL_SEED=$1 timeout 900 "build/test_rom_differential_$2" "$rom" "$3" > "logs/$1.$2.${3%/*}" 2>&1 || echo "seed $1 $2 $3 failed: $?"; }
           export -f run
           time xargs -P4 -L1 bash -c 'run "$0" "$1" "$2"' < jobs
-          for f in logs/*; do grep -q FAIL "$f" && { echo "=== $f"; grep -v '^PASS' "$f" | cut -c1-1500 | head -260; }; done; true
+          grep -h 'aero_run_sequence_player:' logs/*; for f in logs/*; do grep -qE 'FAIL|REDUCED' "$f" && { echo "=== $f"; grep -v '^PASS' "$f" | cut -c1-1500 | head -400; }; done; true
       - if: always()
         run: rm -rf rom-assets ./*.z64 ./*.n64 RecompiledFuncs RecompiledFuncsJP build

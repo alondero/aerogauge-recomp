@@ -119,7 +119,20 @@ static uint8_t* device_register(uint32_t address, unsigned size);
 
 int aero_sim_steps_per_frame(void) { return 1; }
 
+static int tracing;
+static const char* trace_side = "";
+
+static void trace_access(uint32_t address, unsigned size) {
+    static const uint32_t k_ranges[][2] = {{0x8008D120u, 0x8008D144u}, {0x8019B990u, 0x8019B998u}, {0x8008CFF0u, 0x8008CFF2u}, {0x8008CFF8u, 0x8008CFFAu}, {0x80090D10u, 0x80090D12u}, {0x8019BE02u, 0x8019BE04u}};
+    for (unsigned i = 0; i < sizeof(k_ranges) / sizeof(k_ranges[0]); ++i) {
+        if (address >= k_ranges[i][0] && address < k_ranges[i][1]) {
+            fprintf(stderr, "  %s touch %08X/%u holding %08X\n", trace_side, address, size, ((uint32_t*)rdram)[physical((gpr)address) / 4]);
+        }
+    }
+}
+
 uint8_t* differential_memory(uint8_t* memory, gpr address, unsigned size) {
+    if (tracing) trace_access((uint32_t)address, size);
     if (memory != rdram) siglongjmp(escape, CRASHED);
     if (is_device_register((uint32_t)address)) return device_register((uint32_t)address, size);
     if (((uint32_t)address & 0xDF800000u) != 0x80000000u) siglongjmp(escape, TRAPPED);
@@ -413,11 +426,14 @@ void differential_call(uint8_t* memory, recomp_context* ctx, unsigned index) {
                         (function->native == NULL && active->stub_seed % 3 != 0 && next_random(&choice) % 4 != 0 &&
                          !points_to_stack(ctx, function->flags));
     if (!stubbed) {
+        if (tracing) fprintf(stderr, "  %s call %08X r16 %08X r17 %08X\n", trace_side, function->address, (uint32_t)ctx->r16, (uint32_t)ctx->r17);
         ctx->r2 = 0;
         function->rom(memory, ctx);
+        if (tracing) fprintf(stderr, "  %s back from %08X r2 %08X r16 %08X r17 %08X\n", trace_side, function->address, (uint32_t)ctx->r2, (uint32_t)ctx->r16, (uint32_t)ctx->r17);
         return;
     }
     record(ctx, function->address, function->flags, function->stack_words);
+    if (tracing) fprintf(stderr, "  %s stubbed call %08X\n", trace_side, function->address);
     stub(ctx, function->flags);
     if (isolated()) answer_isolated_call(ctx);
 }
@@ -792,6 +808,7 @@ static void forget_inputs(void) {
 static unsigned trial(const Input* input, int silent, int* overlaps) {
     recomp_context rom_ctx, native_ctx;
     candidate = *input;
+    trace_side = "ROM   ";
     const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, EDGE_BUDGET);
     for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
     const uint32_t generation = differential_generation;
@@ -807,6 +824,7 @@ static unsigned trial(const Input* input, int silent, int* overlaps) {
     note_run_blocks(generation);
     rom_event_count = event_count;
     memcpy(rom_events, events, event_count * sizeof(events[0]));
+    trace_side = "native";
     const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, EDGE_BUDGET * 8ll);
     for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
     quiet = silent;
@@ -839,12 +857,28 @@ static void reduce(unsigned long iteration) {
             attempt.stub_seed = (uint64_t)seed;
             if (trial(&attempt, 1, &overlaps) != 0) { best = attempt; break; }
         }
+        for (unsigned i = best.probe_count; i-- > 0;) {
+            attempt = best;
+            attempt.probes[i] = attempt.probes[--attempt.probe_count];
+            if (trial(&attempt, 1, &overlaps) != 0) best = attempt;
+        }
         fprintf(stderr, "REDUCED %s (%08X) iteration %lu stub %llX probes %u\n", subject->name, subject->address, iteration,
                 (unsigned long long)best.stub_seed, best.probe_count);
+        for (unsigned i = 0; i < best.probe_count; ++i) fprintf(stderr, "  probe %08X\n", best.probes[i] + 0x80000000u);
+        tracing = 1;
         trial(&best, 0, &overlaps);
+        tracing = 0;
         fprintf(stderr, "  overlap flags %d\n", overlaps);
         describe(&best);
         print_run_blocks();
+        for (uint32_t channel = 0; strstr(subject->name, "_pak_") != NULL && channel < 4; ++channel) {
+            attempt = best;
+            unsigned slot = attempt.mutation_count;
+            for (unsigned i = 0; i < attempt.mutation_count; ++i) if (attempt.mutations[i].address == physical((gpr)best.arguments[0]) + 8) slot = i;
+            if (slot == attempt.mutation_count) ++attempt.mutation_count;
+            attempt.mutations[slot] = (Mutation){physical((gpr)best.arguments[0]) + 8, 4, channel};
+            fprintf(stderr, "  channel %u: %u errors\n", channel, trial(&attempt, 1, &overlaps));
+        }
     } else {
         fprintf(stderr, "REDUCED %s iteration %lu did not repeat\n", subject->name, iteration);
     }
