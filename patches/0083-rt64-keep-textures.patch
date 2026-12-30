@@ -1,0 +1,20 @@
+diff --git a/src/render/rt64_texture_cache.cpp b/src/render/rt64_texture_cache.cpp
+index 3f3f9be..c60a37e 100644
+--- a/src/render/rt64_texture_cache.cpp
++++ b/src/render/rt64_texture_cache.cpp
+@@ -339,8 +339,14 @@ namespace RT64 {
+             const uint64_t age = submissionFrame - it->second;
+             const uint64_t maxAge = std::clamp(it->second - creationFrames[it->first], MinimumMaxAge, MaximumMaxAge);
+ 
++            // Keep unused textures while there are few of them, as uploading them again stalls the frame that needs them.
++            // Textures holding a reference to a replacement are excluded so the replacement pool can stay within its limit.
++            const size_t MaximumRetainedTextures = 1024;
++            const bool holdsReplacement = textureReplacementReferenceCounted[it->first] && (textureReplacements[it->first] != nullptr);
++            const bool retain = !holdsReplacement && (hashMap.size() <= MaximumRetainedTextures);
++
+             // Evict all entries that are present in the access list and are older than the frame by the specified margin.
+-            if (age >= maxAge) {
++            if (!retain && (age >= maxAge)) {
+                 const uint32_t textureIndex = it->first;
+                 const uint64_t textureHash = hashes[textureIndex];
+                 evictedTextures.emplace_back(textures[textureIndex]);
