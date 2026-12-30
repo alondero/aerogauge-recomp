@@ -55,9 +55,9 @@ jobs:
             else for s in 3 4; do for i in $(seq 0 11); do echo "$s $r $i/12"; done; done; fi
           done > jobs
           run() { rom="AeroGauge (USA).z64"; [ "$2" = jp ] && rom="AeroGauge (Japan) (Rev A).z64"
-            DIFFERENTIAL_SHOW=$([ "$PART" = named ] && echo 3 || echo 0) DIFFERENTIAL_SEED=$1 timeout 900 "build/test_rom_differential_$2" "$rom" "$3" > "logs/$1.$2.${3%/*}" 2>&1 || echo "seed $1 $2 $3 failed: $?"; }
+            DIFFERENTIAL_SHOW=4 DIFFERENTIAL_SEED=$1 timeout 900 "build/test_rom_differential_$2" "$rom" "$3" > "logs/$1.$2.${3%/*}" 2>&1 || echo "seed $1 $2 $3 failed: $?"; }
           export -f run
           time xargs -P4 -L1 bash -c 'run "$0" "$1" "$2"' < jobs
-          for f in logs/*; do grep -q FAIL "$f" && { echo "=== $f"; grep -v '^PASS' "$f" | head -150; }; done; true
+          for f in logs/*; do grep -q FAIL "$f" && { echo "=== $f"; grep -v '^PASS' "$f" | cut -c1-1500 | head -260; }; done; true
       - if: always()
         run: rm -rf rom-assets ./*.z64 ./*.n64 RecompiledFuncs RecompiledFuncsJP build

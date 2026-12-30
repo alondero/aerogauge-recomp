@@ -789,6 +789,69 @@ static void forget_inputs(void) {
     corpus_count = unfinished_count = pool_count = deepest_touch = 0;
 }
 
+static unsigned trial(const Input* input, int silent, int* overlaps) {
+    recomp_context rom_ctx, native_ctx;
+    candidate = *input;
+    const Outcome outcome = execute(subject->rom, &candidate, &rom_ctx, EDGE_BUDGET);
+    for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
+    const uint32_t generation = differential_generation;
+    rom_touch_count = touch_count;
+    memcpy(rom_touches, touches, touch_count * sizeof(touches[0]));
+    for (unsigned i = 0; i < touch_count; ++i) {
+        rom_stamp[touches[i].word] = generation;
+        rom_value[touches[i].word] = ((uint32_t*)rdram)[touches[i].word];
+    }
+    const int mixed = mixed_sizes;
+    undo();
+    if (!comparable_outcome(outcome)) return 0;
+    note_run_blocks(generation);
+    rom_event_count = event_count;
+    memcpy(rom_events, events, event_count * sizeof(events[0]));
+    const Outcome native_outcome = execute(subject->native, &candidate, &native_ctx, EDGE_BUDGET * 8ll);
+    for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
+    quiet = silent;
+    unsigned errors = native_outcome != outcome;
+    if (errors) complain("  outcome ROM %d native %d\n", outcome, native_outcome);
+    else errors = (outcome == FINISHED ? check_registers(&rom_ctx, &native_ctx) : 0) + check_events() + check_memory(generation);
+    *overlaps = (mixed != 0) | shares_pointer(generation) << 1 | candidate.related << 2;
+    undo();
+    return errors;
+}
+
+static void reduce(unsigned long iteration) {
+    static Input best, attempt;
+    const uint64_t saved_random = random_state;
+    const Input original = candidate;
+    int overlaps = 0;
+    best = candidate;
+    if (trial(&best, 1, &overlaps) != 0) {
+        for (int pass = 0; pass < 3; ++pass) {
+            for (unsigned i = best.mutation_count; i-- > 0;) {
+                attempt = best;
+                memmove(&attempt.mutations[i], &attempt.mutations[i + 1], (attempt.mutation_count - i - 1) * sizeof(Mutation));
+                --attempt.mutation_count;
+                if (trial(&attempt, 1, &overlaps) != 0) best = attempt;
+            }
+        }
+        for (int seed = 1; seed < 40; ++seed) {
+            attempt = best;
+            attempt.probe_count = 0;
+            attempt.stub_seed = (uint64_t)seed;
+            if (trial(&attempt, 1, &overlaps) != 0) { best = attempt; break; }
+        }
+        fprintf(stderr, "REDUCED %s (%08X) iteration %lu stub %llX probes %u\n", subject->name, subject->address, iteration,
+                (unsigned long long)best.stub_seed, best.probe_count);
+        trial(&best, 0, &overlaps);
+        fprintf(stderr, "  overlap flags %d\n", overlaps);
+        describe(&best);
+        print_run_blocks();
+    } else {
+        fprintf(stderr, "REDUCED %s iteration %lu did not repeat\n", subject->name, iteration);
+    }
+    candidate = original;
+    random_state = saved_random;
+}
+
 static int run_function(unsigned long iterations, int list) {
     memset(reached, 0, sizeof(reached));
     memset(mismatched, 0, sizeof(mismatched));
@@ -839,7 +902,7 @@ static int run_function(unsigned long iterations, int list) {
         for (unsigned i = 0; i < run_edge_count; ++i) run_map[run_edges[i]] = 0;
         unsigned errors = 0;
         const int overlaps = aliased || shares_pointer(rom_generation);
-        quiet = overlaps && show == 0;
+        quiet = overlaps;
         if (native_outcome != outcome) {
             complain("  native stopped with outcome %d\n", native_outcome);
             ++errors;
@@ -848,13 +911,15 @@ static int run_function(unsigned long iterations, int list) {
         }
         if (errors != 0 && overlaps) {
             ++overlapped;
-            if (show > 0) {
+            for (unsigned i = 0; i < run_block_count; ++i) mismatched[run_blocks[i]] = 1;
+            int unmatched = 0;
+            for (unsigned i = 0; i < run_block_count; ++i) unmatched |= reached[run_blocks[i]] == 0;
+            if (show > 0 && unmatched) {
                 --show;
                 fprintf(stderr, "OVERLAP %s (%08X) iteration %lu outcome %d/%d\n", subject->name, subject->address, iteration, outcome, native_outcome);
-                describe(&candidate);
-                print_run_blocks();
+                undo();
+                reduce(iteration);
             }
-            for (unsigned i = 0; i < run_block_count; ++i) mismatched[run_blocks[i]] = 1;
             undo();
             continue;
         }
@@ -863,6 +928,7 @@ static int run_function(unsigned long iterations, int list) {
             describe(&candidate);
             print_run_blocks();
             undo();
+            reduce(iteration);
             return 1;
         }
         undo();
@@ -880,6 +946,11 @@ static int run_function(unsigned long iterations, int list) {
     printf("%s %s: %u compared, %u features, %u inputs kept, %u calls, %u trapped, %u unbounded, %u overlapped, ",
            inconclusive ? "FAIL (inconclusive)" : "PASS", subject->name, completed, edges, corpus_count,
            calls, trapped, exhausted, overlapped);
+    if (inconclusive) {
+        printf("never matched");
+        for (unsigned i = 0; i < subject->block_count && i < MAX_BLOCKS; ++i) if (mismatched[i] && !reached[i]) printf(" %08X", subject->blocks[i]);
+        printf(" ; ");
+    }
     report_blocks(list);
     return inconclusive;
 }
