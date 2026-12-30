@@ -84,3 +84,7 @@ add_test(NAME camera_modernization COMMAND test_camera_modernization)
 add_executable(test_analog_and_coach tests/test_analog_and_coach.cpp)
 target_link_libraries(test_analog_and_coach PRIVATE aero_settings)
 add_test(NAME analog_and_coach COMMAND test_analog_and_coach)
+
+add_executable(test_filtering_and_haze tests/test_filtering_and_haze.cpp)
+target_link_libraries(test_filtering_and_haze PRIVATE aero_settings)
+add_test(NAME filtering_and_haze COMMAND test_filtering_and_haze)

@@ -54,7 +54,8 @@ const std::vector<Control>& controls() {
          "Sharp shows every texel.",
          {"Original", "Modern", "Sharp"}},
         {AERO_SETTING_ANISOTROPIC_FILTERING, "graphics", "filtering", nullptr, "Anisotropic filtering",
-         "Keeps the track surface clear as it stretches into the distance. Texture smoothing must be Modern.",
+         "Keeps surfaces from HD texture packs clear as they stretch into the distance. The game's own textures are "
+         "not affected. Restart to apply.",
          {"Off", "4x", "8x", "16x"}},
         {AERO_SETTING_UPSCALE_2D, "graphics", "filtering", nullptr, "2D image scaling",
          "Which menu and race display images are drawn at full resolution. Original keeps their Nintendo 64 pixels.",

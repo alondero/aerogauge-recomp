@@ -61,7 +61,7 @@ const Description kDescriptions[] = {
     {"tonemap_mode", "AERO_TONEMAP", kGraphics, kChoice, 0, 1, 1, kTonemapNames, kFree, kFree},
     {"vignette_strength", "AERO_VIGNETTE", kGraphics, kWhole, 0, 100, 25, nullptr, kFree, kFree},
     {"texture_filtering", "AERO_TEXTURE_FILTERING", kGraphics, kChoice, 0, 2, 0, kFilterNames, 0, 1},
-    {"anisotropic_filtering", "AERO_ANISOTROPIC_FILTERING", kGraphics, kChoice, 0, 3, 0, kAnisotropyNames, 0, 3},
+    {"anisotropic_filtering", "AERO_ANISOTROPIC_FILTERING", kGraphics, kChoice, 0, 3, 3, kAnisotropyNames, 0, 3},
     {"upscale_2d", "AERO_UPSCALE_2D", kGraphics, kChoice, 0, 2, 1, kUpscaleNames, 1, 2},
     {"vi_filtering", "AERO_VI_FILTERING", kGraphics, kChoice, 0, 2, 1, kViNames, kFree, kFree},
     {"atmospheric_haze", "AERO_ATMOSPHERIC_HAZE", kGraphics, kChoice, 0, 3, 0, kHazeNames, 0, 1},

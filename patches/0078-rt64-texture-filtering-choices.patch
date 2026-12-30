@@ -1,0 +1,111 @@
+diff --git a/src/common/rt64_user_configuration.cpp b/src/common/rt64_user_configuration.cpp
+index cc35442..554c60f 100644
+--- a/src/common/rt64_user_configuration.cpp
++++ b/src/common/rt64_user_configuration.cpp
+@@ -23,6 +23,8 @@ namespace RT64 {
+         j["extAspectTarget"] = cfg.extAspectTarget;
+         j["upscale2D"] = cfg.upscale2D;
+         j["threePointFiltering"] = cfg.threePointFiltering;
++        j["pointFiltering"] = cfg.pointFiltering;
++        j["maxAnisotropy"] = cfg.maxAnisotropy;
+         j["refreshRate"] = cfg.refreshRate;
+         j["refreshRateTarget"] = cfg.refreshRateTarget;
+         j["internalColorFormat"] = cfg.internalColorFormat;
+@@ -46,6 +48,8 @@ namespace RT64 {
+         cfg.extAspectTarget = j.value("extAspectTarget", defaultCfg.extAspectTarget);
+         cfg.upscale2D = j.value("upscale2D", defaultCfg.upscale2D);
+         cfg.threePointFiltering = j.value("threePointFiltering", defaultCfg.threePointFiltering);
++        cfg.pointFiltering = j.value("pointFiltering", defaultCfg.pointFiltering);
++        cfg.maxAnisotropy = j.value("maxAnisotropy", defaultCfg.maxAnisotropy);
+         cfg.refreshRate = j.value("refreshRate", defaultCfg.refreshRate);
+         cfg.refreshRateTarget = j.value("refreshRateTarget", defaultCfg.refreshRateTarget);
+         cfg.internalColorFormat = j.value("internalColorFormat", defaultCfg.internalColorFormat);
+@@ -77,6 +81,8 @@ namespace RT64 {
+         extAspectTarget = 16.0f / 9.0f;
+         upscale2D = Upscale2D::ScaledOnly;
+         threePointFiltering = true;
++        pointFiltering = false;
++        maxAnisotropy = 16;
+         refreshRate = RefreshRate::Original;
+         refreshRateTarget = 60;
+         internalColorFormat = InternalColorFormat::Automatic;
+@@ -101,6 +107,7 @@ namespace RT64 {
+         downsampleMultiplier = std::clamp<int>(downsampleMultiplier, 1, ResolutionMultiplierLimit);
+         aspectTarget = std::clamp<double>(aspectTarget, 0.1f, 100.0f);
+         extAspectTarget = std::clamp<double>(extAspectTarget, 0.1f, 100.0f);
++        maxAnisotropy = std::clamp<int>(maxAnisotropy, 1, 16);
+         refreshRateTarget = std::clamp<int>(refreshRateTarget, 10, 1000);
+ 
+         if (!isGraphicsAPISupported(graphicsAPI)) {
+diff --git a/src/common/rt64_user_configuration.h b/src/common/rt64_user_configuration.h
+index 4857f22..f0e344d 100644
+--- a/src/common/rt64_user_configuration.h
++++ b/src/common/rt64_user_configuration.h
+@@ -96,6 +96,8 @@ namespace RT64 {
+         double extAspectTarget;
+         Upscale2D upscale2D;
+         bool threePointFiltering;
++        bool pointFiltering;
++        int maxAnisotropy;
+         RefreshRate refreshRate;
+         int refreshRateTarget;
+         InternalColorFormat internalColorFormat;
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+index 90e3d25..29ca375 100644
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -356,6 +356,7 @@ namespace RT64 {
+         // Create the shader library.
+         const RenderMultisampling multisampling = RasterShader::generateMultisamplingPattern(userConfig.msaaSampleCount(), device->getCapabilities().sampleLocations);
+         shaderLibrary = std::make_unique<ShaderLibrary>(usesHDR, usesHardwareResolve);
++        shaderLibrary->maxAnisotropy = uint32_t(userConfig.maxAnisotropy);
+         shaderLibrary->setupCommonShaders(renderInterface.get(), device.get());
+         shaderLibrary->setupMultisamplingShaders(renderInterface.get(), device.get(), multisampling);
+ 
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index d249a97..f79970b 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -971,7 +971,15 @@ namespace RT64 {
+                     const bool oneCycleHardwareBug = (callDesc.otherMode.cycleType() == G_CYC_1CYCLE);
+                     auto &flags = shaderDesc.flags;
+                     flags.rect = (proj.type == Projection::Type::Rectangle);
+-                    flags.linearFiltering = linearFiltering || forceLinearFiltering;
++
++                    // Rectangles the game draws unfiltered, such as text and tiled menu images, would show seams if they were filtered.
++                    const bool filteredByGame = (callDesc.otherMode.textFilt() != G_TF_POINT) && (callDesc.otherMode.cycleType() != G_CYC_COPY);
++                    flags.linearFiltering = (linearFiltering && ((flags.rect == 0) || filteredByGame)) || forceLinearFiltering;
++                    if (ext.userConfig->pointFiltering && !forceLinearFiltering) {
++                        flags.linearFiltering = false;
++                        shaderDesc.otherMode.H = (shaderDesc.otherMode.H & ~(3U << G_MDSFT_TEXTFILT)) | G_TF_POINT;
++                    }
++
+                     flags.usesTexture0 = callDesc.colorCombiner.usesTexture(callDesc.otherMode, 0, oneCycleHardwareBug);
+                     flags.usesTexture1 = callDesc.colorCombiner.usesTexture(callDesc.otherMode, 1, oneCycleHardwareBug);
+                     flags.blenderApproximation = static_cast<unsigned>(blenderEmuReqs.approximateEmulation);
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+index d1c5273..e1df73f 100644
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -198,7 +198,8 @@ namespace RT64 {
+         
+         auto fillSamplerSet = [&](SamplerSet &set, RenderFilter filter, bool anisotropyEnabled) {
+             RenderSamplerDesc samplerDesc;
+-            samplerDesc.anisotropyEnabled = anisotropyEnabled;
++            samplerDesc.anisotropyEnabled = anisotropyEnabled && (maxAnisotropy > 1);
++            samplerDesc.maxAnisotropy = maxAnisotropy;
+             samplerDesc.minFilter = filter;
+             samplerDesc.magFilter = filter;
+             samplerDesc.addressW = RenderTextureAddressMode::CLAMP;
+diff --git a/src/render/rt64_shader_library.h b/src/render/rt64_shader_library.h
+index 641f3ec..7fa602d 100644
+--- a/src/render/rt64_shader_library.h
++++ b/src/render/rt64_shader_library.h
+@@ -14,6 +14,7 @@ namespace RT64 {
+ 
+     struct ShaderLibrary {
+         SamplerLibrary samplerLibrary;
++        uint32_t maxAnisotropy = 16;
+         bool usesHDR = false;
+         bool usesHardwareResolve = false;
+ 

@@ -23,7 +23,7 @@ target_include_directories(aero_log PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_log PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aero_settings STATIC src/aero_settings.cpp src/aero_camera_math.c
-    src/aero_assist_rules.c)
+    src/aero_assist_rules.c src/aero_haze_math.c)
 target_include_directories(aero_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_settings PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT WIN32)
@@ -147,6 +147,7 @@ endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/aero_japan_support.txt" "${AERO_HAS_JAPAN}")
 
 set(AERO_FEATURE_SOURCES
+    src/aero_atmosphere.c
     src/aero_audio_buses.c
     src/aero_camera_effects.c
     src/aero_driving_assists.c
@@ -544,7 +545,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     foreach(region us jp)
         add_executable(test_shadow_pipeline_${region} tests/test_shadow_pipeline.cpp
             src/aero_shadow_depth.cpp src/aero_hud_layers.c src/aero_render_nodes.c
-            src/aero_model_drawing.c src/aero_race_views.c src/aero_car_effects.c)
+            src/aero_model_drawing.c src/aero_race_views.c src/aero_car_effects.c
+            src/aero_atmosphere.c)
+        target_link_libraries(test_shadow_pipeline_${region} PRIVATE aero_settings)
         target_include_directories(test_shadow_pipeline_${region} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/src
             ${N64MR}/ultramodern/include
@@ -752,6 +755,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                 COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_music_pack_race.py
                         $<TARGET_FILE:aerogauge_modern>)
             set_tests_properties(music_pack_race PROPERTIES TIMEOUT 180)
+            aero_add_rom_test(haze_render
+                COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_haze_render.py
+                        $<TARGET_FILE:aerogauge_modern>)
+            set_tests_properties(haze_render PROPERTIES TIMEOUT 180)
         endif()
         foreach(region IN ITEMS us jp)
             if(region STREQUAL "jp" AND NOT TARGET RecompiledFuncsJP)
@@ -934,10 +941,12 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         add_test(NAME audio_decoder_commands COMMAND test_audio_decoder)
     endif()
 
-    add_executable(test_draw_distance tests/test_draw_distance.cpp src/aero_draw_distance.cpp)
+    add_executable(test_draw_distance tests/test_draw_distance.cpp src/aero_draw_distance.cpp
+        src/aero_atmosphere.c)
     target_include_directories(test_draw_distance PRIVATE src
         ${N64MR}/N64Recomp/include ${N64MR}/ultramodern/include ${N64MR}/thirdparty)
     target_compile_options(test_draw_distance PRIVATE -fno-strict-aliasing)
+    target_link_libraries(test_draw_distance PRIVATE aero_settings)
     add_test(NAME draw_distance COMMAND test_draw_distance)
 
     add_executable(test_warp_gating tests/test_warp_gating.c src/aero_warp.c tests/warp_loader_stub.c)

@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "aero_atmosphere.h"
 #include "aero_config.h"
 #include "aero_guest.h"
 
@@ -32,8 +33,10 @@ extern "C" void guPerspectiveF(uint8_t* rdram, recomp_context* ctx) {
 
     float mf[4][4];
     uint16_t persp_norm = 0;
+    const float far_scale = aero::config::draw_distance_scale();
+    aero_haze_set_draw_distance(far_scale);
     aero_gu_perspective_f(mf, &persp_norm, fovy_deg, aspect, near_plane, far_plane,
-                          scale, aero::config::draw_distance_scale());
+                          scale, far_scale);
 
     for (int i = 0; i < 4; i++) {
         for (int j = 0; j < 4; j++) {

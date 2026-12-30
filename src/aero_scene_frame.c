@@ -1,3 +1,4 @@
+#include "aero_atmosphere.h"
 #include "aero_guest.h"
 #include "aero_port_seams.h"
 #include "aero_race_options.h"
@@ -9,6 +10,7 @@ void aero_run_scene_frame(uint8_t* rdram, recomp_context* ctx) {
     aero_warp_tick(rdram, ctx);
     aero_savestate_tick(rdram);
     aero_race_options_tick();
+    aero_haze_tick(rdram);
 
     const gpr caller_stack = ctx->r29;
     ctx->r29 = ADD32(caller_stack, -SCENE_FRAME_SIZE);

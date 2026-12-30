@@ -133,6 +133,26 @@ default scale of 100, the finite far plane is 50,000 world units; geometry
 that the original game could show remains unfogged, distant geometry retains
 gradual haze, and anything still clipped at the far plane enters fully fogged.
 
+`atmospheric_haze` replaces that window with one made for the current draw
+distance. `aero_setup_course_lighting()` asks `aero_haze_course_fog()` for the
+fog record; under Original it returns the ROM's values unchanged.
+`src/aero_haze_math.c` holds the rest:
+
+- **Tint:** one colour per course, sampled from the sky just above the horizon.
+- **Strength:** Subtle reaches 50% and Cinematic 80% at infinity. When the far
+  plane is 2,000 units or closer, both reach 100% there to hide pop-in.
+- **Range:** `fog far - fog near` must be a power of two. The game divides the
+  fog offset as an unsigned number, and for a near value above 500 the wrapped
+  quotient is only right for a range that divides 2^32. Other ranges fog the
+  whole scene or none of it. The start distance therefore moves a little to fit.
+- **Off:** starts the fog at the far plane.
+- **Live changes:** `aero_haze_tick()` rewrites the scene's fog record on the
+  game thread each scene frame while haze is on, and once more when it returns
+  to Original.
+
+Fog is computed per vertex, so a long polygon that starts beside the car picks
+up a little haze before the start distance.
+
 The replacement keeps libultra's `guPerspectiveF` math and ROM-derived
 rounding behavior, including the ROM's degree-to-radian constant and the
 `perspNorm` branch. `draw_distance_scale` means:

@@ -25,6 +25,7 @@
 
 #include "aero_rt64.h"
 #include "aero_config.h"
+#include "aero_filtering.h"
 #include "aero_mods.h"
 #include "aero_render_health.h"
 #include "aero_render_workers.h"
@@ -145,6 +146,7 @@ void set_application_user_config(RT64::Application* application, const ultramode
     application->userConfig.refreshRateTarget = config.rr_manual_value;
     application->userConfig.internalColorFormat = to_rt64(config.hpfb_option);
     application->userConfig.displayBuffering = RT64::UserConfiguration::DisplayBuffering::Triple;
+    aero::filtering::apply(application->userConfig);
 }
 
 ultramodern::renderer::SetupResult map_setup_result(RT64::Application::SetupResult rt64_result) {
@@ -496,8 +498,18 @@ public:
         }
     }
 
+    void apply_changed_filtering() {
+        const uint32_t revision = aero::options::revision();
+        if (revision == filtering_revision) return;
+        filtering_revision = revision;
+        if (aero::filtering::apply(app->userConfig)) app->updateUserConfig(false);
+    }
+
+    uint32_t filtering_revision = aero::options::revision();
+
     void update_screen() override {
         const aero::render_health::StepScope health_step(aero::render_health::Step::ScreenUpdate);
+        apply_changed_filtering();
         if (auto paths = aero::mods::take_texture_pack_update()) {
             std::vector<RT64::ReplacementDirectory> directories;
             directories.reserve(paths->size() + 1);

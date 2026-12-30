@@ -547,7 +547,7 @@ static void xform_vertex(RState& s, uint32_t phys, SVtx& out, bool lighting) {
     }
     if (s.geom_mode & G_FOG) {
         float w = clip[3];
-        float ndc_z = (std::fabs(w) > 1e-6f) ? clip[2] / w : 1.0f;
+        float ndc_z = (std::fabs(w) > 1e-6f) ? std::max(clip[2], 0.0f) / w : 1.0f;
         float fog = ndc_z * (float)s.fog_mul + (float)s.fog_off;
         if (fog < 0.0f) fog = 0.0f; else if (fog > 255.0f) fog = 255.0f;
         out.a = (uint8_t)(fog + 0.5f);
