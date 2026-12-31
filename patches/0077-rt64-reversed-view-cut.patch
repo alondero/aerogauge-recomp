@@ -1,0 +1,18 @@
+diff --git a/src/hle/rt64_game_frame.cpp b/src/hle/rt64_game_frame.cpp
+index cf2bb6d..f278e98 100644
+--- a/src/hle/rt64_game_frame.cpp
++++ b/src/hle/rt64_game_frame.cpp
+@@ -497,6 +497,13 @@ namespace RT64 {
+                     viewProjMap.mapped = (curProjGroup.matrixId == G_EX_ID_AUTO);
+                 }
+ 
++                // Blending two views that face away from each other collapses the frames in between.
++                const hlslpp::float3 curForward(curView[0].z, curView[1].z, curView[2].z);
++                const hlslpp::float3 prevForward(prevView[0].z, prevView[1].z, prevView[2].z);
++                if (float(hlslpp::dot(curForward, prevForward)) < 0.0f) {
++                    viewProjMap.mapped = false;
++                }
++
+                 if (viewProjMap.mapped) {
+                     if (firstPrevWorkloadMap != nullptr) {
+                         const GameFrameMap::ViewProjectionMap &prevViewProjMap = firstPrevWorkloadMap->viewProjections[prevProj.transformsIndex];

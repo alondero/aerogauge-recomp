@@ -105,6 +105,26 @@ The runner rejects unknown scenario keys instead of silently ignoring a
 misspelled expectation. `developer_env` is available for additional `AERO_*`
 diagnostics, but values must be strings.
 
+### Scripted port actions
+
+An input trace cannot reach the port's own features. `AERO_ACTION_SCRIPT` in
+`developer_env` runs them at chosen VI counts, as comma-separated `vi:action`
+entries in rising order. An invalid list is ignored with a warning.
+
+| Action | Effect |
+| --- | --- |
+| `restart` | Requests a quick restart, then logs whether the race clock started again |
+| `menu_open`, `menu_close` | Tells the game the settings menu opened or closed, without drawing it |
+| `check_freeze` | Remembers the race clock; `menu_close` then logs whether it stood still |
+| `look_behind`, `look_ahead` | Holds or releases Player 1's look-behind camera |
+| `check_speed` | Remembers Player 1's speed |
+| `expect_faster`, `expect_slower` | Logs whether that speed has risen or fallen since |
+| `one_lap` | Shortens the current race to one lap by writing the race's lap count |
+
+Match the logged lines with `log_contains`. The checked-in scenarios cover both
+experience presets, quick restart, the menu freeze, skipped qualifying,
+auto-accelerate and the speed-sensitive camera.
+
 ## Current limits
 
 - Only controller one is recorded or replayed.

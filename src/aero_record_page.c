@@ -1,4 +1,5 @@
 #include "aero_record_page.h"
+#include "aero_race_options.h"
 #include "aero_results_screen.h"
 #include "aero_save_layout.h"
 
@@ -300,6 +301,11 @@ void aero_update_course_records(uint8_t* rdram, recomp_context* ctx) {
     GLOBAL_B(NAME_ENTRY_NEEDED) = 0;
     GLOBAL_B(NAME_ENTRY_DONE) = 0;
     if (MEM_BU(RESULT_LAP, RACE_RESULT) > 1) {
+        const uint32_t earlier_lap = aero_race_best_dropped_lap();
+        if (earlier_lap != 0) {
+            POINTEE_W(lap_time_of(0)) = (int32_t)earlier_lap;
+            insert_lap_record(rdram, ctx, lap_time_of(0));
+        }
         for (int lap = 1; lap < MEM_BU(RESULT_LAP, RACE_RESULT); ++lap) {
             insert_lap_record(rdram, ctx, lap_time_of(lap));
         }
@@ -308,7 +314,7 @@ void aero_update_course_records(uint8_t* rdram, recomp_context* ctx) {
             mark_lap_record(rdram, ctx, lap, lap_time_of(lap));
         }
     }
-    if (!hides_race_time(rdram) &&
+    if (!hides_race_time(rdram) && !aero_race_is_custom_length() &&
         MEM_BU(RESULT_LAPS, RACE_RESULT) < MEM_BU(RESULT_LAP, RACE_RESULT)) {
         insert_race_record(rdram, ctx);
     }

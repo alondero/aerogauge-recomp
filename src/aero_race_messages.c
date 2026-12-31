@@ -1,5 +1,6 @@
 #include "aero_hud_draw.h"
 #include "aero_port_seams.h"
+#include "aero_race_options.h"
 
 #define MESSAGE_COLOR 0xFFFFFFC8u
 #define ARROW_TINT   0xFFFF0096u
@@ -156,7 +157,7 @@ void aero_draw_wrong_way(uint8_t* rdram, recomp_context* ctx) {
     const unsigned turn = MEM_BU(PANEL_TURN, panel);
     if (turn == WRONG_WAY_TURN_RIGHT || turn == WRONG_WAY_TURN_LEFT) {
         draw_sprite(&draw, MEM_HU(HUD_ANCHOR_X, panel), MEM_HU(HUD_ANCHOR_Y, panel),
-                    MEM_W(PANEL_ARROW, panel), turn == WRONG_WAY_TURN_LEFT);
+                    MEM_W(PANEL_ARROW, panel), (turn == WRONG_WAY_TURN_LEFT) != aero_mirror_active(rdram));
     }
     close_message(&draw);
 }
@@ -194,12 +195,28 @@ void aero_draw_race_outcome(uint8_t* rdram, recomp_context* ctx) {
     close_message(&draw);
 }
 
+static int32_t laps_scrolled_away(uint8_t* rdram, gpr racer, int32_t laps) {
+    const int32_t lap = MEM_BU(RACER_LAP, racer);
+    if (!aero_race_is_custom_length() || laps <= AERO_LAPS_SHOWN || lap <= AERO_LAPS_SHOWN) return 0;
+    return (lap < laps ? lap : laps) - AERO_LAPS_SHOWN;
+}
+
+static gpr lap_number_text(MessageDraw* draw, int32_t number, gpr labels) {
+    uint8_t* rdram = draw->rdram;
+    if (!aero_race_is_custom_length() || number <= AERO_LAPS_SHOWN) return ELEMENT_W(labels, number);
+    const gpr text = ADD32(draw->ctx->r29, LAP_TEXT_SLOT);
+    aero_guest_call(rdram, draw->ctx, AERO_ENTRY(aero_format_text), text, HUD_PANELS_RANK_FORMAT, number, 0);
+    return text;
+}
+
 static void draw_lap_labels(MessageDraw* draw, gpr panel, gpr racer, int32_t laps) {
     uint8_t* rdram = draw->rdram;
-    for (int32_t lap = 0; lap < laps; ++lap) {
-        set_lap_color(draw, (MEM_BU(RACER_BEST_LAPS, racer) >> ((lap + 1) & 31)) & 1);
+    const int32_t scrolled = laps_scrolled_away(rdram, racer, laps);
+    for (int32_t lap = 0; lap < aero_race_shown_laps(laps); ++lap) {
+        const int32_t slot = lap + 1 + (scrolled > 0 && MEM_BU(RACER_LAP, racer) <= laps);
+        set_lap_color(draw, (MEM_BU(RACER_BEST_LAPS, racer) >> (slot & 31)) & 1);
         set_position(draw, MEM_HU(HUD_ANCHOR_X, panel), MEM_HU(HUD_ANCHOR_Y, panel) + lap * LINE_HEIGHT + 2);
-        draw_text(draw, ELEMENT_W(LAP_LABELS, lap), FONT_LAP_LABEL);
+        draw_text(draw, lap_number_text(draw, scrolled + lap + 1, LAPS_LEFT_LABELS), FONT_LAP_LABEL);
     }
 }
 
@@ -218,11 +235,14 @@ static void draw_race_lap_times(MessageDraw* draw, gpr panel, gpr racer, int32_t
         draw_text(draw, text, FONT_TIME);
         return;
     }
-    for (int32_t lap = 1; lap <= MEM_BU(RACER_LAP, racer) && lap <= laps; ++lap) {
-        split_time(draw, &k_lap_time, MEM_W(FIELD_ELEMENT_W(RACER_LAP_TIMES, lap), racer));
+    const int32_t scrolled = laps_scrolled_away(rdram, racer, laps);
+    const int skips_first = scrolled > 0 && MEM_BU(RACER_LAP, racer) <= laps;
+    for (int32_t lap = 1; lap + scrolled <= MEM_BU(RACER_LAP, racer) && lap <= aero_race_shown_laps(laps); ++lap) {
+        const int32_t slot = lap + skips_first;
+        split_time(draw, &k_lap_time, MEM_W(FIELD_ELEMENT_W(RACER_LAP_TIMES, slot), racer));
         const gpr text = format_time(draw, &k_lap_time, LAP_TIME_FORMAT);
-        const int best = (MEM_BU(RACER_BEST_LAPS, racer) >> (lap & 31)) & 1;
-        set_lap_color(draw, best && !best_lap_flash(rdram, racer, lap));
+        const int best = (MEM_BU(RACER_BEST_LAPS, racer) >> (slot & 31)) & 1;
+        set_lap_color(draw, best && !best_lap_flash(rdram, racer, scrolled + lap));
         set_position(draw, MEM_HU(HUD_ANCHOR_X, panel) + TIME_COLUMN,
                      MEM_HU(HUD_ANCHOR_Y, panel) + lap * LINE_HEIGHT - 6);
         draw_text(draw, text, FONT_TIME);
@@ -262,7 +282,7 @@ static void draw_laps_left(MessageDraw* draw, gpr panel, gpr racer, int32_t laps
         draw_text(draw, FINAL_LAP_TEXT, FONT_MESSAGE);
         return;
     }
-    draw_text(draw, ELEMENT_W(LAPS_LEFT_LABELS, remaining), FONT_MESSAGE);
+    draw_text(draw, lap_number_text(draw, remaining, LAPS_LEFT_LABELS), FONT_MESSAGE);
     move_position(draw, 4, 3);
     draw_text(draw, LAPS_TEXT, FONT_SMALL);
     move_position(draw, 4, 0);

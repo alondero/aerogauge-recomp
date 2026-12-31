@@ -1,0 +1,25 @@
+diff --git a/src/hle/rt64_vi.cpp b/src/hle/rt64_vi.cpp
+index a870166..956098e 100644
+--- a/src/hle/rt64_vi.cpp
++++ b/src/hle/rt64_vi.cpp
+@@ -162,13 +162,15 @@ namespace RT64 {
+     }
+ 
+     uint32_t VIHistory::logicalRateFromFactors() {
+-        if ((factors[0] != 0) && std::all_of(factors.begin(), factors.end(), [&](uint32_t factor) { return factor == factors[0]; })) {
+-            const uint32_t FullRate = 60; // TODO: PAL support.
+-            return FullRate / factors[0];
+-        }
+-        else {
++        // A single early or late frame must not change the rate, as that stops interpolation until the history is uniform again.
++        std::array<uint32_t, 3> sortedFactors = factors;
++        std::sort(sortedFactors.begin(), sortedFactors.end());
++        if (sortedFactors.front() == 0) {
+             return 0;
+         }
++
++        const uint32_t FullRate = 60; // TODO: PAL support.
++        return FullRate / sortedFactors[sortedFactors.size() / 2];
+     }
+ 
+     const VIHistory::Present &VIHistory::top() const {

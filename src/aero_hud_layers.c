@@ -1,12 +1,14 @@
 #include "aero_display_list.h"
 #include "aero_guest_math.h"
 #include "aero_port_seams.h"
+#include "aero_scene_effects.h"
 
 enum {
     HUD_FRAME_SIZE = 0x80,
     SCISSOR_TOP = 8,
     SCISSOR_BOTTOM = 232,
     CUTOUT_ALPHA = 254,
+    COURSE_CAMERA = 0,
 };
 
 static void call_optional(uint8_t* rdram, recomp_context* ctx, int32_t callback, gpr owner) {
@@ -60,6 +62,7 @@ static void draw_layer(uint8_t* rdram, recomp_context* ctx, gpr frame, int32_t i
         const gpr camera = MEM_W(LAYER_CAMERAS + i * WORD_SIZE, layer);
         if (camera != 0) {
             draw_scene_camera(rdram, ctx, camera);
+            if (i == COURSE_CAMERA) aero_scene_effects_finish_view(rdram, DISPLAY_LIST_HOLDER, index);
         }
     }
     call_optional(rdram, ctx, MEM_W(LAYER_CALLBACK, layer), layer);

@@ -1,5 +1,6 @@
 #include "aero_audio_library.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 #include "aero_sequence_layout.h"
 #include "aero_sound_numbers.h"
 
@@ -320,7 +321,7 @@ static void move_pause_choice(uint8_t* rdram, recomp_context* ctx, int32_t step)
     if (step != GLOBAL_B(PAUSE_LAST_STEP)) {
         GLOBAL_H(PAUSE_CHOICE) = (int16_t)(GLOBAL_H(PAUSE_CHOICE) + step);
         if (step != 0) aero_play_sound(rdram, ctx, SOUND_MOVE_CURSOR);
-        if (aero_race_mode(rdram) != RACE_MODE_TIME_ATTACK && GLOBAL_H(PAUSE_CHOICE) == PAUSE_RESTART) {
+        if (!aero_race_offers_retry(rdram) && GLOBAL_H(PAUSE_CHOICE) == PAUSE_RESTART) {
             GLOBAL_H(PAUSE_CHOICE) = (int16_t)(PAUSE_RESTART + step);
         }
         if (GLOBAL_H(PAUSE_CHOICE) >= PAUSE_CHOICES) GLOBAL_H(PAUSE_CHOICE) = PAUSE_CONTINUE;

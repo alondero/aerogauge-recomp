@@ -547,7 +547,7 @@ static void xform_vertex(RState& s, uint32_t phys, SVtx& out, bool lighting) {
     }
     if (s.geom_mode & G_FOG) {
         float w = clip[3];
-        float ndc_z = (std::fabs(w) > 1e-6f) ? clip[2] / w : 1.0f;
+        float ndc_z = (std::fabs(w) > 1e-6f) ? std::max(clip[2], 0.0f) / w : 1.0f;
         float fog = ndc_z * (float)s.fog_mul + (float)s.fog_off;
         if (fog < 0.0f) fog = 0.0f; else if (fog > 255.0f) fog = 255.0f;
         out.a = (uint8_t)(fog + 0.5f);
@@ -898,6 +898,16 @@ static void walk(RState& s, uint32_t start_addr, int depth) {
                                 m.m[4],  m.m[5],  m.m[6],  m.m[7],
                                 m.m[8],  m.m[9],  m.m[10], m.m[11],
                                 m.m[12], m.m[13], m.m[14], m.m[15]);
+                        }
+                        const float depth_scale = std::hypot(m.m[3], m.m[7], m.m[11]);
+                        if (s_proj_probe && depth_scale > 0.0f) {
+                            static int s_last_fov = -1, s_other_fov = -1;
+                            const float height_scale = std::hypot(m.m[1], m.m[5], m.m[9]) / depth_scale;
+                            const int fov = (int)std::lround(std::atan(1.0f / height_scale) * 360.0f / 3.14159265f);
+                            if (fov != s_last_fov && fov != s_other_fov)
+                                AERO_LOG_INFO("projprobe", "field of view %d degrees\n", fov);
+                            if (fov != s_last_fov) s_other_fov = s_last_fov;
+                            s_last_fov = fov;
                         }
                         if (load) s.proj = m; else mat_mul(s.proj, m, s.proj);
                     } else {

@@ -9,6 +9,8 @@
 #include "ultramodern/config.hpp"
 #include "aero_haptics.h"
 #include "aero_gyro.h"
+#include "aero_experience.h"
+#include "aero_settings.h"
 
 namespace aero {
 namespace config {
@@ -20,6 +22,7 @@ ultramodern::renderer::GraphicsConfig default_graphics_config();
 ultramodern::renderer::GraphicsConfig load_and_apply_graphics();
 
 ultramodern::renderer::GraphicsConfig current_graphics();
+ultramodern::renderer::GraphicsConfig effective_graphics();
 std::string graphics_summary(const ultramodern::renderer::GraphicsConfig& cfg);
 void apply_graphics(const ultramodern::renderer::GraphicsConfig& cfg, bool apply_live = true);
 
@@ -74,6 +77,15 @@ void set_rumble_settings(int player, haptics::Settings settings);
 
 gyro::Settings gyro_settings(int player);
 void set_gyro_settings(int player, gyro::Settings settings);
+
+void set_setting(AeroSetting setting, float value);
+std::string music_pack();
+void set_music_pack(std::string id);
+
+void set_max_antialiasing(ultramodern::renderer::Antialiasing maximum);
+ultramodern::renderer::Antialiasing max_antialiasing();
+ExperienceState experience_state();
+void apply_experience_state(const ExperienceState& state);
 
 int master_volume();
 void set_master_volume(int percent);

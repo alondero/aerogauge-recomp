@@ -1,6 +1,7 @@
 #include "aero_game_random.h"
 #include "aero_guest_math.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 
 enum {
     HUD_PICTURE_SIZE = 0x0C,
@@ -295,7 +296,8 @@ static void place_marker(uint8_t* rdram, uint32_t slot, uint32_t car_index) {
     const float x = (float)((double)across * 0.051) + (float)(MEM_HU(MINIMAP_X, MINIMAP) + CENTER_X);
     const float y = (float)((double)down * 0.051) + (float)(MEM_HU(MINIMAP_Y, MINIMAP) + CENTER_Y);
     const gpr marker = marker_at(slot);
-    MEM_H(MINIMAP_MARKER_X, marker) = (int16_t)aero_float_to_u32(x - 4.0f);
+    const float shown_x = aero_mirror_active(rdram) ? 2.0f * (float)(MEM_HU(MINIMAP_X, MINIMAP) + CENTER_X) - x : x;
+    MEM_H(MINIMAP_MARKER_X, marker) = (int16_t)aero_float_to_u32(shown_x - 4.0f);
     MEM_H(MINIMAP_MARKER_Y, marker) = (int16_t)aero_float_to_u32(y - 4.0f);
 }
 

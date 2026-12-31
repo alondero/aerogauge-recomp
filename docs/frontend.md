@@ -24,7 +24,10 @@ the game is fullscreen. Use the mouse, keyboard, controller D-pad, or touch. The
 page shows the active button prompts.
 
 While the menu has focus, RecompFrontend disables gameplay mappings and the
-port queues the raw SDL events for the frontend. The race is not paused.
+port queues the raw SDL events for the frontend. The race keeps running unless
+**Pause while settings are open** is on, which freezes the game thread's race
+update and quiets the race sounds as the game's own pause does. Music,
+presentation and the menu keep running.
 Hotplug events continue to be handled. Closing the menu returns input to the
 game.
 
@@ -32,9 +35,10 @@ The shared frontend has these pages:
 
 | Page | Options | Save behavior |
 | --- | --- | --- |
-| Graphics | Display (window, aspect ratio, frame rate), Graphics quality, and Track visibility. Show advanced settings reveals resolution, supersampling, anti-aliasing, colour precision, distant craft detail, HUD position, and troubleshooting options | Apply saves the edited graphics fields. Discard restores the page snapshot. Graphics API, the developer overlay, and the texture dump folder take effect after restart. |
-| Gameplay | Easy Turbo for each player, simulation rate, and the Player 1 cheats | Immediate. The port saves Easy Turbo and the simulation rate in `enhancements.json`; cheats are session-only. See [Cheats](cheats.md). |
-| Audio | Volume and Mute | Immediate; the port saves them in `enhancements.json`. The volume slider is disabled while muted. |
+| Graphics | Experience preset, Display (window, aspect ratio, frame rate), Graphics quality, Track visibility, and Effects (post-processing and haze). Show advanced settings reveals resolution, supersampling, anti-aliasing, colour precision, distant craft detail, HUD position, texture and picture filtering, and troubleshooting options | Apply saves the edited graphics fields. Discard restores the page snapshot. Graphics API, anisotropic filtering, the developer overlay, and the texture dump folder take effect after restart. |
+| Camera | Field of view, chase distance and height, speed effect, shake, and lean | Immediate; the port saves them in `enhancements.json`. |
+| Gameplay | Easy Turbo for each player, simulation rate, race options, analog triggers, auto-accelerate, flight coach, and the Player 1 cheats | Immediate. The port saves these in `enhancements.json`; cheats are session-only. See [Cheats](cheats.md). |
+| Audio | Volume, Mute, Soundtrack, and separate Music, Engines, Effects and Announcer volumes | Immediate; the port saves them in `enhancements.json`. The volume slider is disabled while muted. |
 | Controls | Assign up to two players and edit each player's keyboard or controller profile for driving and menu actions | The frontend saves bindings to `controls.json` when the page closes. |
 | Rumble & Motion | Rumble strength and tilt steering for each player. Show advanced settings reveals collision and Turbo rumble strength and the tilt dead zone | Immediate; the port saves them in `enhancements.json`. |
 | Mods | Install and manage AeroGauge code packages and RT64 texture packs | The runtime stores package enablement and order in `mods.json`; code mods load at game start, while texture packs can be toggled and reordered during play. |
@@ -61,6 +65,17 @@ Each page shows everyday options first and keeps the rest out of the way:
 - Graphics quality is derived. While edits are staged only its staged value
   follows them. The committed value changes when the page loads saved settings
   or the player presses Apply, so Discard restores it like any other option.
+
+- Experience preset is derived in the same way and covers the Camera and Gameplay
+  pages too. Choosing one stages its Graphics fields; Apply saves the whole
+  preset, including edits made on the page after choosing it, and Discard drops
+  it. [Configuration](configuration.md#experience-presets) lists the values.
+- Bloom, Speed blur, Tone mapping and Vignette appear only when Post-processing
+  is Custom.
+
+The options in `src/ui/aero_setting_controls.cpp` are listed in one table, and
+`src/aero_settings.cpp` holds each one's key, environment variable, range,
+default and preset values. Add a setting to both.
 
 Section headings come from `recompui::config::add_section`, added by patch
 [0072](../patches/README.md). The port creates the Graphics page itself in
@@ -156,6 +171,10 @@ disabled when one is present, and its help text names the variable:
 - AERO_SIM_RATE
 - AERO_DRAW_DISTANCE_SCALE
 - AERO_MASTER_VOLUME
+- AERO_MUSIC_PACK
+- AERO_EXPERIENCE_PRESET, which disables every option the preset covers
+- the variable of each camera, gameplay, audio, effects and filtering option;
+  [Configuration](configuration.md#player-and-normal-launch-settings) lists them
 
 The override wins for that run. The menu must not copy an overridden value into
 the user's JSON file.

@@ -87,6 +87,27 @@ version at startup. The settings are logged again when a renderer setting such
 as resolution, anti-aliasing or frame rate changes during play. Changing only
 draw_distance_scale, full_track or force_full_lod does not add a line.
 
+When a race ends, or the game quits during one, a `[pace]` line sums it up:
+
+~~~text
+[pace] race: 2850 game frames, 14 late (0.5%), longest 50 ms | display lists over one refresh: 3, longest 21.4 ms | display 144 Hz
+~~~
+
+The game draws a frame every two N64 refreshes (33 ms). A late one took longer.
+Time spent paused is left out. Late frames without slow display lists point
+away from RT64's display list processing. If few frames are late but motion is
+uneven, capture displayed-frame intervals as described in
+[Testing](testing.md#frame-pacing); this line does not measure presentation.
+
+When display lists took over one refresh, up to six of the slowest follow:
+
+~~~text
+[pace] slow display list at 12.4 s: 36.0 ms | waited for GPU 24.1, textures 6.3, render queue 0.0 | other 5.6
+~~~
+
+The time counts from the start of the race, without pauses. "Other" is mostly
+CPU work.
+
 If the game draws fewer than 10 frames per second over about 10 seconds, the
 log gets a `[render]` warning. It repeats at most once a minute while the
 slowdown lasts, and one line records the recovery.

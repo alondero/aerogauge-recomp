@@ -1,0 +1,73 @@
+diff --git a/src/common/rt64_enhancement_configuration.cpp b/src/common/rt64_enhancement_configuration.cpp
+index 1194a96..8bb555d 100644
+--- a/src/common/rt64_enhancement_configuration.cpp
++++ b/src/common/rt64_enhancement_configuration.cpp
+@@ -13,6 +13,7 @@ namespace RT64 {
+         presentation.removeBlackBorders = true;
+         rect.fixRectLR = true;
+         f3dex.forceBranch = false;
++        f3dex.mirroredViewCulling = false;
+         s2dex.fixBilerpMismatch = true;
+         s2dex.framebufferFastPath = true;
+         textureLOD.scale = false;
+diff --git a/src/common/rt64_enhancement_configuration.h b/src/common/rt64_enhancement_configuration.h
+index 9ac8087..bc0bf2d 100644
+--- a/src/common/rt64_enhancement_configuration.h
++++ b/src/common/rt64_enhancement_configuration.h
+@@ -29,6 +29,7 @@ namespace RT64 {
+ 
+         struct F3DEX {
+             bool forceBranch;
++            bool mirroredViewCulling;
+         };
+ 
+         struct S2DEX {
+diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
+index ee2030b..9252623 100644
+--- a/src/hle/rt64_rsp.cpp
++++ b/src/hle/rt64_rsp.cpp
+@@ -476,6 +476,11 @@ namespace RT64 {
+                 drawData.viewportClipRatios.emplace_back(clipRatios[j]);
+             }
+ 
++            // A perspective view that flips handedness turns every front face into a back face.
++            const hlslpp::float4x4 &viewProj = viewProjMatrixStack[projectionMatrixStackSize - 1];
++            const hlslpp::float3x3 handedness(viewProj[0].xyw, viewProj[1].xyw, viewProj[2].xyw);
++            extended.mirroredView = (type == Projection::Type::Perspective) && (float(hlslpp::determinant(handedness)) > 0.0f);
++
+             projectionMatrixChanged = false;
+             viewportChanged = false;
+         }
+@@ -1090,8 +1095,10 @@ namespace RT64 {
+         const bool usesFog = geometryMode & G_FOG;
+         const bool computeSmoothNormals = !usesLighting;
+ 
+-        // Swap the indices around if and only if front face culling is enabled.
+-        if ((geometryMode & cullBothMask) == cullFrontMask) {
++        // Swap the indices around if front face culling is enabled or if the view is mirrored, but not for both.
++        const uint32_t cullMode = geometryMode & cullBothMask;
++        const bool mirroredCulling = (cullMode != 0) && extended.mirroredView && state->ext.enhancementConfig->f3dex.mirroredViewCulling;
++        if ((cullMode == cullFrontMask) != mirroredCulling) {
+             uint8_t swap = c;
+             c = a;
+             a = swap;
+@@ -1291,6 +1298,7 @@ namespace RT64 {
+         extended.baseSegmentAddresses = {};
+         extended.vertexSegmentEnabled = {};
+         extended.forceBranch = false;
++        extended.mirroredView = false;
+     }
+ 
+     void RSP::setGBI(GBI *gbi) {
+diff --git a/src/hle/rt64_rsp.h b/src/hle/rt64_rsp.h
+index 61bb3b1..0112d1e 100644
+--- a/src/hle/rt64_rsp.h
++++ b/src/hle/rt64_rsp.h
+@@ -227,6 +227,7 @@ namespace RT64 {
+             std::array<uint32_t, G_EX_VERTEX_MAX> baseSegmentAddresses;
+             std::array<bool, G_EX_VERTEX_MAX> vertexSegmentEnabled;
+             bool forceBranch;
++            bool mirroredView;
+         } extended;
+ 
+         RSP(State *state);

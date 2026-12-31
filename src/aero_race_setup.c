@@ -1,6 +1,7 @@
 #include "aero_championship_layout.h"
 #include "aero_course_record_layout.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 
 enum {
     GHOST_SIZE = 0x2DE0,
@@ -91,6 +92,7 @@ static void apply_mode_rules(uint8_t* rdram, recomp_context* ctx, int32_t mode, 
         GLOBAL_W(RECORDING_GHOST) = 0;
         GLOBAL_W(PLAYBACK_GHOST) = (int32_t)ghost_buffer(GLOBAL_W(SAVED_GHOST_SLOT));
     }
+    laps = aero_race_laps(mode, laps);
     aero_set_race_flags(rdram, (uint16_t)rule->flags);
     MEM_B(RACE_CAR_COUNT, race) = cars;
     MEM_B(RACE_LAPS, race) = laps;
@@ -133,7 +135,7 @@ void aero_setup_race_rules(uint8_t* rdram, recomp_context* ctx) {
     MEM_W(RACE_COUNTDOWN, race) = COUNTDOWN_IDLE;
     MEM_W(RACE_OUTCOMES, race) = OUTCOME_NONE;
     MEM_W(FIELD_ELEMENT_W(RACE_OUTCOMES, 1), race) = OUTCOME_NONE;
-    MEM_W(RACE_TIME_LIMIT, race) = TIME_LIMIT;
+    MEM_W(RACE_TIME_LIMIT, race) = (int32_t)aero_race_time_limit(rdram, TIME_LIMIT);
     const int32_t loaded_track = MEM_B(SETUP_COURSE, RACE_SETUP);
     const gpr best_laps = ADD32(COURSE_RECORDS, loaded_track * COURSE_RECORD_SIZE);
     for (int32_t place = 0; place < RACE_BEST_LAP_COUNT; ++place) {

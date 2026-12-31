@@ -1,6 +1,7 @@
 #include "aero_hud_draw.h"
 #include "aero_guest_math.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 
 #define TEXT_AMBER 181, 96, 20, 255
 #define TEXT_BLUE  0, 21, 174, 255
@@ -126,7 +127,8 @@ void aero_draw_minimap(uint8_t* rdram, recomp_context* ctx) {
     hud_render_mode(&draw, RENDER_BLENDED_FIRST_CYCLE);
     hud_modulate_primitive(&draw);
     hud_primitive_color(&draw, HUD_WHITE);
-    hud_sprite(&draw, MEM_W(MINIMAP_PICTURE, MINIMAP), MEM_HU(MINIMAP_X, MINIMAP), MEM_HU(MINIMAP_Y, MINIMAP));
+    hud_turned_sprite(&draw, MEM_W(MINIMAP_PICTURE, MINIMAP), MEM_HU(MINIMAP_X, MINIMAP),
+                      MEM_HU(MINIMAP_Y, MINIMAP), aero_mirror_active(rdram));
     for (int32_t i = MEM_BU(RACE_CAR_COUNT, RACE_STATE) - 1; i >= 0; --i) {
         const gpr marker = ADD32(MINIMAP, MINIMAP_MARKERS + i * MINIMAP_MARKER_SIZE);
         hud_primitive_color(&draw, hud_load_color(rdram, ADD32(marker, MINIMAP_MARKER_COLOR)));

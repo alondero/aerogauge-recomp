@@ -383,6 +383,26 @@ and is asserted by `rom_equivalence_us` and `rom_equivalence_jp`.
 | Course section registrar | Entry | Full-track sections; nonzero means the enhancement registered them and the retail walk is skipped |
 | Course object registrar | After the course table is known to be loaded | Full-track objects, with the same return rule |
 
+The optional presentation and race features use the functions below. All of them
+run on the game thread, read their settings when called, and leave the retail
+result unchanged while the setting has its default value.
+
+| Function | Point | Seam and guest state it touches |
+| --- | --- | --- |
+| Camera matrices | Around the retail camera build | Field of view, lean, shake and look-behind in `aero_camera_effects.c`. Changes the camera record, then restores the retail values after the build |
+| Chase camera | Eye position | Distance and height factors; writes nothing |
+| Scene camera setup | After the projection is built | Mirror mode negates the horizontal axis of the projection |
+| Race setup | Lap count and time limit | Custom lap count; limits scale with the length |
+| Race clock and results | Lap table writes | Races longer than the original table shift older laps out before writing, so no write leaves the racer record |
+| Scene lifecycle | Race entry and each race update | Skipped qualifying, quick restart, the menu freeze, and mirror mode's per-race latch |
+| Vehicle input | After the semantic mapper | Auto-accelerate and trigger-to-button rules change car+0x40 before the control modes read it |
+| Vehicle steering | Stick value | Mirror mode negates it |
+| Car physics | Thrust and brake force | Partial pedal amounts scale the target thrust and the brake weight |
+| Course lighting | Scene fog call | Haze replaces the near and far values and rewrites the scene fog record |
+| Layer drawing | After the course camera, before the race display | Post-processing appends one display-list command |
+| Sequence and sound players | Volume calls | Volume buses scale the value; music packs replace it with zero |
+| Craft page and course records | Unlock checks | Unlock everything answers yes without writing the save |
+
 The scene driver at 0x80015C8C runs every frame in every scene and dispatches
 through the ten-entry table at 0x800969C0. The function at 0x80015FD0 is only
 the race runner, case 5 of that table, so a frame seam there would go silent in

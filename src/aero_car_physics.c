@@ -1,4 +1,6 @@
 #include "aero_car_state.h"
+#include "aero_player.h"
+#include "aero_port_seams.h"
 #include "aero_race.h"
 
 #define CAR_WEIGHT       34.323274999999995
@@ -71,6 +73,13 @@ static float braking_drag(uint8_t* rdram, gpr car, int frames) {
     return 0.10625f;
 }
 
+static float ease_brake(uint8_t* rdram, gpr car, float drag) {
+    const float brake = aero_analog_pedals(aero_car_player(rdram, car)).brake;
+    if (brake >= 1.0f) return drag;
+    const float coasting = car_setting(rdram, car, SETTINGS_FORWARD_DRAG);
+    return coasting + (drag - coasting) * brake;
+}
+
 static void update_forward_drag(uint8_t* rdram, recomp_context* ctx, gpr car) {
     if ((car_flags(rdram, car) & CAR_FLAG_WRECKED) != 0) {
         approach_wreck_drag(rdram, ctx, car, CAR_FORWARD_DRAG);
@@ -78,7 +87,7 @@ static void update_forward_drag(uint8_t* rdram, recomp_context* ctx, gpr car) {
     }
     const uint8_t frames = MEM_BU(CAR_BRAKE_FRAMES, car);
     if (frames > 0 && 0.1 < (double)aero_car_f32(rdram, car, CAR_FORWARD_SPEED)) {
-        aero_guest_store_f32(rdram, car, CAR_FORWARD_DRAG, braking_drag(rdram, car, frames));
+        aero_guest_store_f32(rdram, car, CAR_FORWARD_DRAG, ease_brake(rdram, car, braking_drag(rdram, car, frames)));
         MEM_B(CAR_BOOST_TIMER, car) = 0;
     } else {
         aero_guest_store_f32(rdram, car, CAR_FORWARD_DRAG, car_setting(rdram, car, SETTINGS_FORWARD_DRAG));
@@ -167,6 +176,19 @@ static void cool_down(uint8_t* rdram, gpr car) {
     aero_guest_store_f32(rdram, car, CAR_HEAT, cooled < 0.0f ? 0.0f : cooled);
 }
 
+static float approach_partial_thrust(uint8_t* rdram, gpr car, float target) {
+    float thrust = aero_car_f32(rdram, car, CAR_THRUST);
+    if (thrust <= target) {
+        thrust += aero_sim_amount(THRUST_RISE);
+        if (target < thrust) thrust = target;
+    } else {
+        thrust -= aero_sim_amount(THRUST_FALL);
+        if (thrust < target) thrust = target;
+    }
+    aero_guest_store_f32(rdram, car, CAR_THRUST, thrust);
+    return thrust;
+}
+
 static float approach_thrust(uint8_t* rdram, gpr car, float target) {
     float thrust = aero_car_f32(rdram, car, CAR_THRUST);
     if (MEM_BU(CAR_ACCELERATING, car) != 0 && thrust <= target) {
@@ -189,6 +211,10 @@ static float update_thrust(uint8_t* rdram, gpr car) {
         run_boost(rdram, car, target);
     } else {
         cool_down(rdram, car);
+        const float throttle = aero_analog_pedals(aero_car_player(rdram, car)).throttle;
+        if (throttle < 1.0f && MEM_BU(CAR_ACCELERATING, car) != 0) {
+            return approach_partial_thrust(rdram, car, target * throttle);
+        }
     }
     return approach_thrust(rdram, car, target);
 }
@@ -200,7 +226,7 @@ static void add_thrust(uint8_t* rdram, gpr car, AeroMotion* motion) {
     motion->force = add_weighted(motion->force, forward, (double)(thrust * scale) * CAR_WEIGHT);
     const int is_slow = (double)aero_car_f32(rdram, car, CAR_FORWARD_SPEED) <= 1.0;
     if (is_slow && MEM_BU(CAR_BRAKE_FRAMES, car) != 0) {
-        motion->force = add_weighted(motion->force, forward, -CAR_WEIGHT);
+        motion->force = add_weighted(motion->force, forward, -CAR_WEIGHT * aero_analog_pedals(aero_car_player(rdram, car)).brake);
     }
 }
 

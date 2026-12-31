@@ -126,8 +126,8 @@ current implementation guarantees:
 
 - The guest's source buffer is never written to, so a buffer the game reuses
   is never attenuated twice.
-- The guest's own music, effects and announcer balance is unchanged. Nothing
-  in the generated mixer is touched.
+- The master gain leaves the guest's own music, effects and announcer balance
+  unchanged. Nothing in the generated mixer is touched.
 - Scaling rounds half away from zero and saturates to the int16 range. A gain
   of 1.0 is an exact pass-through and 0.0 is exact silence.
 - The published gain is clamped to [0, 1]. The port attenuates; it never
@@ -137,6 +137,13 @@ The gain is a cross-thread snapshot: the settings layer publishes it from the
 SDL main thread, and the audio path reads it once per submitted buffer. A
 change therefore lands on the next buffer, without a lock, without reopening
 the device, and without resetting the conversion stream.
+
+The Music, Engines, Effects and Announcer volumes work earlier, on the game
+thread. `src/aero_audio_buses.c` scales the volume that the recovered sequence
+and sound players hand to libaudio, choosing a bus from the sound's number and
+the effect slot it plays in. At 100 the value passes through unchanged. A selected
+[music pack](../music-packs.md) silences the matching sequence the same way and
+is mixed into the host output under the same master gain.
 
 Muting silences the host output only. The game keeps synthesising at the same
 cadence, the virtual AI FIFO keeps advancing, and the guest-side backpressure

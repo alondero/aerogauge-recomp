@@ -1,4 +1,5 @@
 #include "aero_render_layout.h"
+#include "aero_race_options.h"
 #include "aero_results_screen.h"
 
 enum {
@@ -268,13 +269,14 @@ static uint32_t unfinished_winner_time(uint8_t* rdram, recomp_context* ctx) {
     if (reached < SECOND_LAP) {
         const int32_t delay = (int32_t)aero_random(rdram) % LAP_DELAY;
         const int32_t course = MEM_B(SETUP_COURSE, RACE_SETUP);
-        return (uint32_t)POINTEE_W(ADD32(COURSE_THIRD_RACE_TIMES, course * COURSE_RECORD_SIZE)) + (uint32_t)delay;
+        const uint32_t third_time = (uint32_t)POINTEE_W(ADD32(COURSE_THIRD_RACE_TIMES, course * COURSE_RECORD_SIZE));
+        return aero_race_scale_to_length(rdram, third_time) + (uint32_t)delay;
     }
     if (MEM_BU(RESULT_RANK, RACE_RESULT) == FIRST_PLACE) {
         aero_estimate_finish_time(rdram, ctx);
         return (uint32_t)ctx->r2;
     }
-    const uint32_t estimate = estimate_from_best_lap(rdram, reached, race_laps);
+    const uint32_t estimate = estimate_from_best_lap(rdram, reached, aero_race_full_laps(rdram, race_laps));
     return estimate - (uint32_t)((int32_t)aero_random(rdram) % WINNER_LEAD);
 }
 

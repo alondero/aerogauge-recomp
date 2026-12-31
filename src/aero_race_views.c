@@ -1,3 +1,4 @@
+#include "aero_atmosphere.h"
 #include "aero_display_list.h"
 #include "aero_guest_math.h"
 #include "aero_race.h"
@@ -35,9 +36,9 @@ void aero_setup_course_lighting(uint8_t* rdram, recomp_context* ctx) {
             MEM_B(byte, light) = byte < COURSE_LIGHT_SIZE ? MEM_B(i * COURSE_LIGHT_SIZE + byte, lights) : 0;
         }
     }
-    for (int32_t i = 0; i < COLOR_SIZE; ++i) MEM_W(ARG_COLOR + i * WORD_SIZE, ctx->r29) = MEM_BU(FOG_COLOR + i, fog);
-    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_scene_fog), RENDER_STATE, 0, MEM_W(FOG_NEAR, fog),
-                    MEM_W(FOG_FAR, fog));
+    const AeroHaze haze = aero_haze_course_fog(rdram, fog);
+    for (int32_t i = 0; i < COLOR_SIZE; ++i) MEM_W(ARG_COLOR + i * WORD_SIZE, ctx->r29) = haze.color[i];
+    aero_guest_call(rdram, ctx, AERO_ENTRY(aero_set_scene_fog), RENDER_STATE, 0, haze.near, haze.far);
     ctx->r29 = caller_stack;
 }
 

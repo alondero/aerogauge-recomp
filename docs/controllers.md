@@ -103,6 +103,48 @@ runtime, so a full-deflection stick arrives at the translated game as +-80.
 Any other divisor shrinks the whole analog range that the game's steering and
 its own menu thresholds are calibrated against, with no error and no log line.
 
+## Analog triggers and auto-accelerate
+
+**Settings > Gameplay > Analog triggers** makes the right trigger accelerate and
+the left trigger brake, by as much as they are squeezed. It is off by default.
+While it is on, the triggers stop acting as Drift and the R button; use the left
+and right shoulders. The A and B buttons still work as full throttle and brake.
+
+- Partial throttle scales the thrust the engine aims for. During Turbo the engine
+  always gives full thrust, as in the original game.
+- In Time Trial a trigger counts as fully pressed from halfway, so ghosts and
+  records stay comparable with button driving.
+- Input traces record the N64 buttons only, not partial trigger values.
+
+**Auto-accelerate**, one switch per player, holds the throttle from the countdown
+to the finish. Braking still slows the craft. Tapping Accelerate lifts the
+throttle for three frames, so the release-and-press that starts a drift Turbo
+still works.
+
+## Look behind and quick restart
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Look behind (hold) | V | Press the left stick |
+| Quick restart | Ctrl+R | Not bound |
+
+Both can be changed for each player on the Controls page. Quick restart keeps the
+craft, course and grid. Ctrl+R always works. **Retry in the pause menu** only
+controls the extra pause menu entry.
+
+## Flight coach
+
+**Flight coach** shows Player 1 how to use the boosts the game never explains:
+
+- **Boost Start:** hold Accelerate and Brake through the countdown, then release
+  Brake on GO.
+- **Drift Turbo:** slide sideways, then release and press Accelerate again.
+- **Engine heat:** a warning when the engine is close to overheating, and a prompt
+  when the water ahead can cool it.
+
+Hints retires each tip after three successes, and Full keeps them all. The coach
+appears in single-view races only. Turning it on from Off starts the lessons over.
+
 ## Optional gyro steering
 
 Open Settings > Rumble & Motion for each player's Tilt steering switch, which is
@@ -186,8 +228,8 @@ once immediately and starts a fresh deadline. Guest updates and VI timing
 keep their existing cadence. `input_cadence` checks the limit and recovery.
 
 While the settings menu has focus, RecompFrontend disables gameplay mappings and
-the port queues raw SDL events for the frontend. The race is not paused. Closing
-the menu returns input to the game.
+the port queues raw SDL events for the frontend. The race keeps running unless
+**Pause while settings are open** is on. Closing the menu returns input to the game.
 
 ## Controller Pak and EEPROM
 

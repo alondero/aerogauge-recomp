@@ -1,5 +1,6 @@
 #include "aero_display_list.h"
 #include "aero_guest_math.h"
+#include "aero_race_options.h"
 
 enum {
     DEFAULT_VI_FEATURES = 90,
@@ -126,6 +127,7 @@ static void update_camera(uint8_t* rdram, recomp_context* ctx, gpr camera) {
     MEM_W(STACK_ARGUMENT(6), ctx->r29) = MEM_W(SCENE_CAMERA_PERSPECTIVE_SCALE, camera);
     aero_guest_call(rdram, ctx, AERO_ENTRY(guPerspectiveF), projection, ADD32(camera, SCENE_CAMERA_PERSPECTIVE_NORMAL),
                     MEM_W(SCENE_CAMERA_FIELD_OF_VIEW, camera), MEM_W(SCENE_CAMERA_ASPECT, camera));
+    aero_mirror_camera(rdram, camera, projection);
     const AeroMatrix view = aero_look_at_matrix(aero_guest_load_vector(rdram, camera, SCENE_CAMERA_EYE),
                                                 aero_guest_load_vector(rdram, camera, SCENE_CAMERA_TARGET),
                                                 aero_guest_load_vector(rdram, camera, SCENE_CAMERA_UP));

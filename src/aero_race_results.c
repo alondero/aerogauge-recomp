@@ -1,5 +1,6 @@
 #include "aero_championship_layout.h"
 #include "aero_race.h"
+#include "aero_race_options.h"
 
 enum {
     CHAMPIONSHIP_FIELD_DC = 0xDC,
@@ -51,7 +52,7 @@ static void publish_ranked_rival(uint8_t* rdram, int32_t rank, int use_total_tim
     for (int32_t i = 1; i < RACER_COUNT; ++i) {
         const gpr racer = aero_racer(i);
         if (MEM_BU(RACER_RANK, racer) != rank) continue;
-        MEM_B(RESULT_RIVAL_LAP, result) = MEM_B(RACER_LAP, racer);
+        MEM_B(RESULT_RIVAL_LAP, result) = aero_race_shown_lap(MEM_B(RACE_LAPS, RACE_STATE), MEM_BU(RACER_LAP, racer));
         for (int32_t lap = 0; lap < LAP_TIME_COUNT; ++lap) {
             copy_word(rdram, result, FIELD_ELEMENT_W(RESULT_RIVAL_LAP_TIMES, lap), racer,
                       FIELD_ELEMENT_W(RACER_LAP_TIMES, lap));
@@ -72,7 +73,7 @@ void aero_publish_ranked_rival(uint8_t* rdram, recomp_context* ctx) {
 static void publish_versus_rival(uint8_t* rdram) {
     const gpr racer = aero_racer(1);
     const gpr result = RACE_RESULT;
-    const int32_t laps = MEM_BU(RACER_LAP, racer);
+    const int32_t laps = (uint8_t)aero_race_shown_lap(MEM_B(RACE_LAPS, RACE_STATE), MEM_BU(RACER_LAP, racer));
     MEM_B(RESULT_RIVAL_LAP, result) = (int8_t)laps;
     for (int32_t lap = 0; lap < LAP_TIME_COUNT; ++lap) {
         MEM_W(FIELD_ELEMENT_W(RESULT_RIVAL_LAP_TIMES, lap),
@@ -111,8 +112,9 @@ static void publish_result_header(uint8_t* rdram) {
         MEM_B(RESULT_LAPS, result) = ENDLESS_RESULT_LAPS;
         MEM_B(RESULT_LAP, result) = (int8_t)(lap > ENDLESS_LAST_LAP ? ENDLESS_LAST_LAP : lap);
     } else {
-        MEM_B(RESULT_LAPS, result) = MEM_B(RACE_LAPS, RACE_STATE);
-        MEM_B(RESULT_LAP, result) = (int8_t)lap;
+        const int32_t laps = MEM_B(RACE_LAPS, RACE_STATE);
+        MEM_B(RESULT_LAPS, result) = (int8_t)aero_race_shown_laps(laps);
+        MEM_B(RESULT_LAP, result) = aero_race_shown_lap(laps, lap);
     }
     const int ranked = mode != RACE_MODE_VERSUS || aero_race_outcome(rdram, 0) == OUTCOME_FINISHED ||
                        aero_race_outcome(rdram, 1) == OUTCOME_FINISHED;

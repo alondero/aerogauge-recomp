@@ -25,11 +25,17 @@
 
 #include "aero_rt64.h"
 #include "aero_config.h"
+#include "aero_filtering.h"
+#include "aero_scene_effects.h"
 #include "aero_mods.h"
+#include "aero_guest_globals.h"
+#include "aero_race_layout.h"
+#include "aero_race_pacing.h"
 #include "aero_render_health.h"
 #include "aero_render_workers.h"
 #include "aero_hud_widescreen.h"
 #include "aero_paths.h"
+#include "aero_race_options.h"
 #include "aero_shadow_depth.h"
 #include "aero_log.h"
 #if defined(__ANDROID__)
@@ -144,6 +150,7 @@ void set_application_user_config(RT64::Application* application, const ultramode
     application->userConfig.refreshRateTarget = config.rr_manual_value;
     application->userConfig.internalColorFormat = to_rt64(config.hpfb_option);
     application->userConfig.displayBuffering = RT64::UserConfiguration::DisplayBuffering::Triple;
+    aero::filtering::apply(application->userConfig);
 }
 
 ultramodern::renderer::SetupResult map_setup_result(RT64::Application::SetupResult rt64_result) {
@@ -285,6 +292,7 @@ public:
                       app->textureCache->streamThreads.size());
 
         g_aero_active_app = app.get();
+        aero_scene_effects_set_supported(1);
 
         const std::string dump_dir = aero::config::texture_dump_dir();
         if (!dump_dir.empty()) {
@@ -312,6 +320,7 @@ public:
     ~RT64Context() override {
         if (g_aero_active_app == app.get()) {
             g_aero_active_app = nullptr;
+            aero_scene_effects_set_supported(0);
         }
     }
 
@@ -374,6 +383,7 @@ public:
                          (uint32_t)task->t.data_ptr);
         }
         app->state->rsp->reset();
+        app->enhancementConfig.f3dex.mirroredViewCulling = aero_mirror_latched() != 0;
         trace_shadow_depth(aero_patch_racer_shadow_depth(app->core.RDRAM, 0x00800000u, task));
         if (task && app->core.RDRAM) {
             static const char* s_skip_env = std::getenv("AERO_DL_SKIP_DL");
@@ -484,8 +494,11 @@ public:
                            count, shaders_queued, shaders_busy, shaders_ready,
                            textures_queued, textures_busy);
         }
+        const double dur = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - fp_start).count();
+        aero::race_pacing::monitor().add_display_list({
+            .total_ms = dur, .gpu_ms = app->state->syncWaits.gpu, .textures_ms = app->state->syncWaits.textures,
+            .queue_ms = app->state->syncWaits.queue});
         if (FILE* f = frame_log()) {
-            double dur = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - fp_start).count();
             if (dur > 10.0) {
                 std::fprintf(f, "[gfx-pace] t=%.1f send_dl dur=%.2fms count=%d hb=%d\n",
                              log_now_ms(), dur, count, (count % 30 == 0) ? 1 : 0);
@@ -494,8 +507,41 @@ public:
         }
     }
 
+    void apply_changed_filtering() {
+        const uint32_t revision = aero::options::revision();
+        if (revision == filtering_revision) return;
+        filtering_revision = revision;
+        if (aero::filtering::apply(app->userConfig)) app->updateUserConfig(false);
+    }
+
+    uint32_t filtering_revision = aero::options::revision();
+
+    void log_race_pacing(const std::optional<aero::race_pacing::Report>& report) const {
+        if (!report) return;
+        AERO_LOG_INFO("pace", "%s\n", aero::race_pacing::format(*report, get_display_framerate()).c_str());
+        for (const auto& list : report->slowest) {
+            if (list.total_ms <= aero::race_pacing::kRefreshMs) break;
+            AERO_LOG_INFO("pace", "%s\n", aero::race_pacing::format(list).c_str());
+        }
+    }
+
+    void track_race_pacing() const {
+        using aero::race_pacing::Stage;
+        const auto word = [this](uint32_t address) {
+            return *reinterpret_cast<const uint32_t*>(app->core.RDRAM + (address - uint32_t(RDRAM_SEGMENT)));
+        };
+        const uint32_t phase = word(SCENE_PHASE);
+        const bool in_race = word(SCENE_CURRENT) == SCENE_RACE;
+        const Stage stage = in_race && phase == PHASE_RACING ? Stage::Racing
+            : in_race && phase == PHASE_PAUSED ? Stage::Paused : Stage::Ended;
+        const uint32_t framebuffer = ultramodern::renderer::get_vi_regs()->VI_ORIGIN_REG;
+        log_race_pacing(aero::race_pacing::monitor().refresh(stage, framebuffer));
+    }
+
     void update_screen() override {
+        track_race_pacing();
         const aero::render_health::StepScope health_step(aero::render_health::Step::ScreenUpdate);
+        apply_changed_filtering();
         if (auto paths = aero::mods::take_texture_pack_update()) {
             std::vector<RT64::ReplacementDirectory> directories;
             directories.reserve(paths->size() + 1);
@@ -534,6 +580,7 @@ public:
     }
 
     void shutdown() override {
+        log_race_pacing(aero::race_pacing::monitor().finish());
         if (app != nullptr) {
             app->end();
         }

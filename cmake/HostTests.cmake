@@ -72,3 +72,26 @@ add_test(NAME render_workers COMMAND test_render_workers)
 add_executable(test_render_health tests/test_render_health.cpp)
 target_include_directories(test_render_health PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME render_health COMMAND test_render_health)
+add_executable(test_race_pacing tests/test_race_pacing.cpp)
+target_include_directories(test_race_pacing PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME race_pacing COMMAND test_race_pacing)
+
+add_executable(test_action_script tests/test_action_script.cpp)
+target_include_directories(test_action_script PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME action_script COMMAND test_action_script)
+
+add_executable(test_camera_modernization tests/test_camera_modernization.cpp)
+target_link_libraries(test_camera_modernization PRIVATE aero_settings)
+add_test(NAME camera_modernization COMMAND test_camera_modernization)
+
+add_executable(test_analog_and_coach tests/test_analog_and_coach.cpp)
+target_link_libraries(test_analog_and_coach PRIVATE aero_settings)
+add_test(NAME analog_and_coach COMMAND test_analog_and_coach)
+
+add_executable(test_filtering_and_haze tests/test_filtering_and_haze.cpp)
+target_link_libraries(test_filtering_and_haze PRIVATE aero_settings)
+add_test(NAME filtering_and_haze COMMAND test_filtering_and_haze)
+
+add_executable(test_postprocess_config tests/test_postprocess_config.cpp)
+target_link_libraries(test_postprocess_config PRIVATE aero_settings)
+add_test(NAME postprocess_config COMMAND test_postprocess_config)

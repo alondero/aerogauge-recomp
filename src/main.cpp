@@ -42,11 +42,13 @@
 #endif
 #include "aero_rt64.h"
 #include "aero_audio.h"
+#include "aero_music_player.h"
 #include "aero_cli.h"
 #include "aero_config.h"
 #include "aero_mods.h"
 #include "aero_texture_pack.h"
 #include "aero_menu.h"
+#include "aero_session_input.h"
 #include "aero_input.h"
 #include "aero_gyro_sdl.h"
 #include "aero_input_cadence.h"
@@ -145,6 +147,7 @@ static uint8_t* g_aero_rdram = nullptr;
 
 static void on_init_cb(uint8_t* rdram, recomp_context*) {
     g_aero_rdram = rdram;
+    aero::session_input::attach_memory(rdram);
     AERO_LOG_INFO("probe", "init complete; entering aero_start_program @ 0x%08x\n",
                   AERO_ENTRY(aero_start_program));
 }
@@ -268,6 +271,14 @@ static void state_probe() {
     if (scene == SCENE_RACE) {
         const uint32_t track = b8(RACE_SETUP + SETUP_COURSE);
         if (track < COURSE_COUNT) g_loaded_track.store((int)track + 1);
+        const std::array<uint32_t, 4> race = {
+            b8(RACE_STATE + RACE_CAR_COUNT), b8(RACE_SETUP + SETUP_START_POSITION), b8(RACE_STATE + RACE_LAPS), mode};
+        static std::array<uint32_t, 4> last_race{};
+        if (phase == PHASE_COUNTDOWN && race != last_race) {
+            last_race = race;
+            AERO_LOG_INFO("state", "race started: cars=%u start=%u laps=%u race_mode=%u\n",
+                         race[0], race[1], race[2], race[3]);
+        }
     }
 }
 
@@ -335,6 +346,7 @@ static void vi_cb() {
     state_probe();
     menu_probe();
     int n = ++g_vis;
+    aero::session_input::run_script(n);
     warp_at_probe(n);
     pace_probe(n);
     render_health_probe();
@@ -515,6 +527,7 @@ static void update_gfx_stub(void* ) {
             recompinput::poll_inputs();
             aero::gyro::update();
             sample_input();
+            aero::session_input::sample(aero::menu::captures_input());
             developer_input_tick();
             refresh_rumble_controller();
             rumble_apply();
@@ -962,6 +975,7 @@ static int application_main(int argc, char** argv) {
     game.thread_create_callback = thread_create_cb;
     recomp::register_game(game);
     aero::mods::register_content();
+    aero::session_input::initialize();
     if (!aero::replay_runtime::initialize_from_environment()) {
         const std::string terminal = aero::replay_runtime::terminal_reason();
         const char* reason = terminal.empty() ? "invalid_configuration" : terminal.c_str();
@@ -1133,6 +1147,8 @@ static int application_main(int argc, char** argv) {
 
     aero::audio::init(48000);
     aero::audio::get_callbacks(&cfg.audio_callbacks);
+    aero::music::select_pack(aero::config::music_pack());
+    aero::music::start();
     AERO_LOG_INFO("probe", "audio: callbacks wired (queue_samples/get_frames_remaining/set_frequency)\n");
 
     if (const char* e = std::getenv("AERO_QUIT_AFTER_MS")) {
@@ -1154,6 +1170,7 @@ static int application_main(int argc, char** argv) {
 
     aero::menu::shutdown();
 
+    aero::music::shutdown();
     aero::audio::shutdown();
     if (g_port_window != nullptr) {
         SDL_DestroyWindow(g_port_window);

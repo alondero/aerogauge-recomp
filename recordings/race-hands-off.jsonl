@@ -1,0 +1,5 @@
+{"type":"header","format":"aero-input-trace","version":1,"clock":"input-read","ports":1}
+{"type":"run","frames":1040,"buttons":0,"stick_x":0,"stick_y":0}
+{"type":"run","frames":70,"buttons":16384,"stick_x":0,"stick_y":0}
+{"type":"run","frames":90,"buttons":0,"stick_x":0,"stick_y":0}
+{"type":"end","frames":1200}

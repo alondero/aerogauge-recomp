@@ -10,6 +10,12 @@ extern "C" {
 void aero_haptics_frame(uint8_t* rdram);
 void aero_warp_tick(uint8_t* rdram, recomp_context* ctx);
 void aero_savestate_tick(uint8_t* rdram);
+typedef struct {
+    float throttle;
+    float brake;
+} AeroPedals;
+
+AeroPedals aero_analog_pedals(int player);
 int aero_turbo_boost_tick(uint8_t* rdram, gpr car);
 int aero_turbo_boost_start(uint8_t* rdram, gpr car);
 void aero_haptics_race_tick(uint8_t* rdram, gpr car);

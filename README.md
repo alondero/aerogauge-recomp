@@ -21,7 +21,10 @@ check the release notes before expecting newly merged features.
 - Frame rate: original 30 Hz game logic, with RT64 presentation-rate and
   interpolation options. Craft physics can optionally run at 60 or 120 Hz.
   This is not a full 60 FPS game-logic conversion.
-- Texture packs and mods: experimental.
+- Experience presets: **Authentic 1997** plays like the original, and
+  **Modern 2026** adds a speed-sensitive camera, bloom, haze, 60 Hz physics and
+  quicker race starts. Everything can also be set separately.
+- Texture packs, [music packs](docs/music-packs.md) and mods: experimental.
 - Steam Deck: expected to use the Linux x64 Vulkan build; device-specific
   validation is still incomplete.
 - Development is AI-assisted, with source review and regression tests in the
@@ -147,6 +150,8 @@ These are the default port bindings:
 | L button | Q | Left shoulder |
 | R button | E or R | Right shoulder or right trigger |
 | C buttons | I/J/K/L | X/Y/right stick |
+| Look behind (hold) | V | Press left stick |
+| Quick restart | Ctrl+R | Not bound |
 
 The port exposes one physical controller as Controller 1.
 
@@ -159,10 +164,12 @@ in fullscreen. Use the mouse, keyboard, or controller D-pad; the screen shows
 the active button prompts. See [Configuration](docs/configuration.md) for what
 `AERO_LAUNCHER` reaches.
 
-Settings are grouped into six pages: Graphics, Gameplay, Audio, Controls,
-Rumble & Motion, and Mods. Highlight any option to read what it does.
+Settings are grouped into seven pages: Graphics, Camera, Gameplay, Audio,
+Controls, Rumble & Motion, and Mods. Highlight any option to read what it does.
 
-**Graphics** starts with the everyday choices: window mode, aspect ratio, frame
+**Graphics** starts with the **Experience preset**, which sets up the whole game
+in one step: [Authentic 1997 or Modern 2026](docs/configuration.md#experience-presets).
+The everyday choices follow: window mode, aspect ratio, frame
 rate, **Graphics quality**, and **Track visibility**. Press **Apply** to keep
 changes or **Discard** to cancel them.
 

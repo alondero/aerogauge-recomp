@@ -10,6 +10,7 @@
 #include "aero_log.h"
 #include "aero_port_seams.h"
 #include "aero_guest.h"
+#include "aero_race_options.h"
 
 extern void ultramodern_relink_thread_contexts(uint8_t* rdram);
 
@@ -18,7 +19,8 @@ extern uint64_t osGetTime(void);
 #define RDRAM_SNAP_SIZE 0x800000u
 
 #define STATE_MAGIC "AEROSTAT"
-#define STATE_VERSION 2u
+#define STATE_VERSION 3u
+#define STATE_VERSION_WITHOUT_DROPPED_LAP 2u
 #define SETTLED_TICKS 30
 typedef struct {
     char     magic[8];
@@ -59,8 +61,10 @@ static void do_save(uint8_t* rdram, const char* path) {
     h.rdram_size = RDRAM_SNAP_SIZE;
     h.scene      = (uint32_t)GLOBAL_W(SCENE_CURRENT);
     h.os_time    = osGetTime();
+    const uint32_t dropped_lap = aero_race_best_dropped_lap();
     int ok = (fwrite(&h, 1, sizeof(h), f) == sizeof(h)) &&
-             (fwrite(rdram, 1, RDRAM_SNAP_SIZE, f) == RDRAM_SNAP_SIZE);
+             (fwrite(rdram, 1, RDRAM_SNAP_SIZE, f) == RDRAM_SNAP_SIZE) &&
+             (fwrite(&dropped_lap, 1, sizeof(dropped_lap), f) == sizeof(dropped_lap));
     ok = ok && (fflush(f) == 0);
     fclose(f);
     if (!ok) {
@@ -92,7 +96,8 @@ static void do_load(uint8_t* rdram, const char* path) {
         fclose(f);
         return;
     }
-    if (h.version != STATE_VERSION || h.rdram_size != RDRAM_SNAP_SIZE ||
+    const int has_dropped_lap = h.version == STATE_VERSION;
+    if ((!has_dropped_lap && h.version != STATE_VERSION_WITHOUT_DROPPED_LAP) || h.rdram_size != RDRAM_SNAP_SIZE ||
         h.region != AERO_BRANCH(0u, 1u)) {
         AERO_LOG_ERROR("savestate", "load: %s version/size/region mismatch (v%u size %u)\n",
                 path, h.version, h.rdram_size);
@@ -106,14 +111,18 @@ static void do_load(uint8_t* rdram, const char* path) {
         return;
     }
     size_t got = fread(buf, 1, RDRAM_SNAP_SIZE, f);
+    uint32_t dropped_lap = 0;
+    const int complete = got == RDRAM_SNAP_SIZE &&
+        (!has_dropped_lap || fread(&dropped_lap, 1, sizeof(dropped_lap), f) == sizeof(dropped_lap));
     fclose(f);
-    if (got != RDRAM_SNAP_SIZE) {
+    if (!complete) {
         AERO_LOG_ERROR("savestate", "load: %s truncated (%zu/%u bytes)\n",
                 path, got, RDRAM_SNAP_SIZE);
         free(buf);
         return;
     }
     memcpy(rdram, buf, RDRAM_SNAP_SIZE);
+    aero_race_restore_options(rdram, dropped_lap);
     free(buf);
     ultramodern_relink_thread_contexts(rdram);
     {

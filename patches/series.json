@@ -39,6 +39,13 @@
   {"repository": "lib/rt64", "patch": "0063-rt64-worker-budget.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0064-rt64-worker-thread-lifecycle.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64", "patch": "0073-rt64-hlslpp-strict-aliasing.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0076-rt64-mirrored-view-culling.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0077-rt64-reversed-view-cut.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0078-rt64-texture-filtering-choices.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0079-rt64-scene-effects.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0081-rt64-steady-frame-rate.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0082-rt64-sync-wait-times.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64", "patch": "0083-rt64-keep-textures.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0041-plume-variable-descriptor-pool-retry.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0043-plume-vulkan-clear-rect-bounds.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0047-plume-vulkan-surface-capabilities.patch", "platforms": ["windows", "linux", "android"]},
@@ -48,6 +55,7 @@
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0052-plume-vulkan-map-failure-recovery.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0053-plume-vulkan-nested-read-map-guard.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/rt64/src/contrib/plume", "patch": "0055-plume-android-surface-recovery.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/rt64/src/contrib/plume", "patch": "0080-plume-vulkan-scissor-bounds.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/N64ModernRuntime", "patch": "0057-runtime-app-suspension.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/N64ModernRuntime", "patch": "0062-runtime-main-graphics-event-waits.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "build-android/deps/SDL", "patch": "0048-sdl-android-vulkan-surface-lifecycle.patch", "platforms": ["android"]},
@@ -56,5 +64,6 @@
   {"repository": "lib/RecompFrontend", "patch": "0068-recompfrontend-menu-touch.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/RecompFrontend", "patch": "0071-recompfrontend-screen-keyboard-main-thread.patch", "platforms": ["windows", "linux", "android"]},
   {"repository": "lib/RecompFrontend", "patch": "0072-recompfrontend-settings-sections.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0074-recompfrontend-builtin-mod-rows.patch", "platforms": ["windows", "linux", "android"]}
+  {"repository": "lib/RecompFrontend", "patch": "0074-recompfrontend-builtin-mod-rows.patch", "platforms": ["windows", "linux", "android"]},
+  {"repository": "lib/RecompFrontend", "patch": "0075-recompfrontend-game-action-inputs.patch", "platforms": ["windows", "linux", "android"]}
 ]

@@ -46,7 +46,7 @@ input_trace, input_replay_unconfigured, input_replay_invalid,
 input_replay_record, input_replay_playback, input_replay_stay,
 input_replay_delay, harness_report, harness_report_failed_replay, startup_mode, rom_startup, launcher_cli,
 user_data_dir, controller_db, dev_warp_chord, logging_policy, render_workers,
-and render_health.
+render_health, and race_pacing.
 
 Run the tooling regressions with:
 
@@ -419,6 +419,18 @@ The current CMake file registers these tests:
 | --- | --- | --- |
 | audio_playback_buffering | Host | SDL2 test libraries; no ROM |
 | audio_gain | Host | SDL2 test libraries; no ROM. Checks the host master gain: unity, zero, intermediate rounding, saturation, an untouched guest buffer, a reused guest buffer that is not attenuated twice, one gain per buffer under concurrent changes, an oversize request dropped without being read, and the virtual drain while muted |
+| music_pack | Host | SDL2 test libraries; no ROM. Checks music pack manifests, Ogg Vorbis, FLAC, WAV and MP3 decoding from generated tones in `tests/fixtures/music`, damaged files, click-free loop points, final-lap cross-fades, game fades, the four volume buses, mixed output on 16-bit and float devices, and concurrent switching, muting and suspending |
+| music_pack_race | ROM | Races headless with a generated pack. Passes when both the race song and the final-lap song start in order, the rendered music is not silent and the game shuts down cleanly. Takes about 35 seconds |
+| filtering_and_haze | Host | No ROM. Checks that the filtering settings map to the renderer configuration, that unknown values keep the default, and that course haze keeps the original fog under Original, thickens with distance, leaves nearby track clear and survives the game's own fog encoding at every draw distance |
+| haze_render | ROM | Draws the same Canyon Rush frames headless with haze Off and Subtle. Passes when changed pixels move towards the haze colour and the track beside the car stays clear. Takes about 25 seconds |
+| postprocess_config | Host | No ROM. Checks that Off sets every effect to exactly zero, that speed and Turbo drive the blur, that menus and pause are never blurred, and that custom strengths are clamped |
+| postprocess_shaders | Dependency shader contract | Python 3, patched RT64 submodule and its bundled dxc; no ROM or graphics device. Compiles every effect pass for Vulkan and Direct3D 12 and rejects the operation Adreno drivers refuse. Runs `spirv-val` when it is installed |
+| postprocess_render | Renderer | Linux with a Vulkan device, which can be a software one; skipped without. No ROM. Runs the real passes on a synthetic picture and measures the halo, blurred edges, sharp centre, vignette, brightness, matching results with anti-aliasing, and separation of split-screen views |
+| race_qol | Host | No ROM. Checks the race options: skipping qualifying, pausing behind the menu, quick restart, custom lap counts, mirror mode and unlocking everything |
+| experience_presets | Host | No ROM. Checks what each experience preset sets, how a preset is recognized, and the order of environment, preset and stored values |
+| action_script | Host | No ROM. Checks parsing of `AERO_ACTION_SCRIPT` |
+| camera_modernization | Host | No ROM. Checks the camera math: neutral settings keep the original view, dynamic field of view, shake decay, bank following and ultrawide correction |
+| analog_and_coach | Host | No ROM. Checks pedal curves, trigger rules, auto-accelerate, drift-boost detection and the flight coach's lesson order |
 | audio_sched_backlog | Host | N64Recomp headers; no ROM. Models the ROM scheduler's doAudio rules: a queued audio backlog drains on the first schedule with the recovery seam; the normal state, the `AERO_AUDIO_BACKLOG_DRAIN=0` kill switch, and invalid pointers are unchanged |
 | audio_sequence_open | Host | N64Recomp headers; no ROM. Calls the recovered sequence parser with guest addresses whose high bit is set, checking the parsed track table, cursor, initial track delta and tempo division |
 | audio_decoder_commands | Host | N64Recomp headers; no ROM; not built on Windows. Calls the recovered decoder with a command list that overlaps its wave, book, loop state or decode state, checking that each command stores its first word before it loads the address for the second, as the ROM does at 0x80072488, 0x8007238C and 0x800723EC |
@@ -432,6 +444,7 @@ The current CMake file registers these tests:
 | input_cadence | Host | 250 Hz SDL-bridge deadline and stall recovery; no ROM or SDL |
 | render_workers | Host | No ROM; `AERO_RT64_WORKERS` accepts exactly three decimal counts from 0 to 64 and rejects anything else as a whole |
 | render_health | Host | No ROM or graphics device; synthetic timing for the slow-rendering warning, its likely-stall choice, repeat limit and recovery, and driver version decoding |
+| race_pacing | Host | No ROM or graphics device; synthetic timing for the end-of-race pacing line: late frames, pauses, slow display lists and an unfinished race |
 | gyro_steering | Host | Synthetic calibrated motion steering and manual input; no ROM or SDL |
 | texture_pack_download | Host | Release selection, SHA-256, staged download and pending-update install with a fake transport; N64ModernRuntime's JSON header, no ROM or network |
 | http_client | Host | The real HTTP client against `tests/http_client_server.py` on the loopback address: redirects, error replies, refusal and cancellation of stalled requests; Python and, on Linux, libcurl |
@@ -442,7 +455,7 @@ The current CMake file registers these tests:
 | main_thread_event_wait | Runtime host | Patched N64ModernRuntime; no ROM, renderer, or SDL. Checks deadline expiry, immediate consumption of a published wake, and a concurrent wake |
 | runtime_idle_waits | Dependency runtime contract | Initialized N64ModernRuntime submodule and g++; no ROM. Runs the patched main loop and graphics thread: input cadence without polling or catch-up, wakes on game start and quit, and a graphics stop that waits for the main loop |
 | racer_shadow_depth | Host | Synthetic RDRAM and runtime OSTask type; no ROM or renderer |
-| racer_shadow_pipeline, racer_shadow_pipeline_jp | Host | Recovered race drawing functions with a synthetic scene and render-mode table; no ROM or renderer |
+| racer_shadow_pipeline, racer_shadow_pipeline_jp | Host | Recovered race drawing functions with a synthetic scene and render-mode table; no ROM or renderer. Also checks that the scene effects command sits between the course and the race display in every view, and is absent when effects are Off |
 | hud_shift_scale | Host | No ROM |
 | hud_messages | Host | RT64 headers from the initialized submodule |
 | race_intro | ROM-backed | Generated regional code and RT64 headers |
@@ -941,7 +954,7 @@ fixtures and AeroGauge integration checks. With initialized submodules and
 GCC/G++ on PATH, run the suite without a ROM or GPU:
 
 ~~~text
-python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
+python -B -m unittest tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_queue_barrier tests.test_rt64_worker_budget tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order tests.test_vulkan_swapchain tests.test_vulkan_mapped_memory tests.test_vulkan_clear_bounds tests.test_vulkan_scissor_bounds tests.test_vulkan_descriptor_pool tests.test_android_presentation_lifecycle tests.test_android_sdl_surface tests.test_frontend_event_batch tests.test_android_activity_lifecycle
 ~~~
 
 The lifecycle subset is a required contract when dependency patches, thread
