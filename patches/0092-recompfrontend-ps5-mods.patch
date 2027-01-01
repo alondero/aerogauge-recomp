@@ -1,0 +1,45 @@
+diff --git a/recompui/src/composites/ui_mod_menu.cpp b/recompui/src/composites/ui_mod_menu.cpp
+index 7539bde..54252ae 100644
+--- a/recompui/src/composites/ui_mod_menu.cpp
++++ b/recompui/src/composites/ui_mod_menu.cpp
+@@ -301,12 +301,19 @@ void ModMenu::open_mods_folder() {
+ #elif defined(__APPLE__)
+     std::string command = "open \"" + mods_directory.string() + "\"";
+     std::system(command.c_str());
++#elif defined(__PROSPERO__)
++    recompui::open_info_prompt("Mods unavailable",
++        "The PS5 version cannot install or run code mods.",
++        "OK", {}, recompui::ButtonStyle::Tertiary);
+ #else
+     static_assert(false, "Not implemented for this platform.");
+ #endif
+ }
+ 
+ void ModMenu::open_install_dialog() {
++#if defined(__PROSPERO__)
++    open_mods_folder();
++#else
+     recompui::file::open_file_dialog_multiple([](bool success, const std::list<std::filesystem::path>& paths) {
+         if (success) {
+             ContextId old_context = recompui::try_close_current_context();
+@@ -318,6 +325,7 @@ void ModMenu::open_install_dialog() {
+             }
+         }
+     });
++#endif
+ }
+ 
+ void ModMenu::mod_toggled(bool enabled) {
+diff --git a/recompui/src/composites/ui_mod_installer.cpp b/recompui/src/composites/ui_mod_installer.cpp
+index 1f98b3c..528b0da 100644
+--- a/recompui/src/composites/ui_mod_installer.cpp
++++ b/recompui/src/composites/ui_mod_installer.cpp
+@@ -15,6 +15,8 @@ namespace recompui {
+         return file_path.extension() == ".so" || file_path.filename().string().find(".so.") != std::string::npos;
+ #elif defined(__APPLE__)
+         return file_path.extension() == ".dylib";
++#elif defined(__PROSPERO__)
++        return file_path.extension() == ".prx";
+ #else
+         static_assert(false, "Unimplemented for this platform.");
+ #endif

@@ -14,7 +14,8 @@ check the release notes before expecting newly merged features.
 
 - Status: **Beta / mostly playable**. The main game runs, while visual
   enhancements and less common hardware paths still need more testing.
-- Platforms: Windows x64, Linux x64 and ARM64, and Android ARM64.
+- Platforms: Windows x64, Linux x64 and ARM64, Android ARM64, and
+  experimental PS5 homebrew.
 - Multiplayer: local split-screen multiplayer. Online play is not supported.
 - Rendering: widescreen and high-resolution rendering, adjustable draw
   distance, and experimental full-course geometry.
@@ -65,6 +66,7 @@ Release targets are:
   [Android setup](docs/android.md) for touch controls, ROM import, and GPU drivers.
 - Miyoo Mini handhelds, experimental and tried on one device so far. This is
   a separate build of the stock USA game. See [Miyoo Mini](docs/miyoo.md).
+- PS5 homebrew, experimental and untested on a console. See [PS5](docs/ps5.md).
 
 macOS is not a supported target in this branch. A build that compiles on
 another system is not proof that the game runs there.
@@ -72,7 +74,8 @@ another system is not proof that the game runs there.
 ## Run a release
 
 On Android, install the APK and use **Import ROM** in the app, then **Play
-AeroGauge**. See [Android setup](docs/android.md). Desktop instructions:
+AeroGauge**. See [Android setup](docs/android.md). For the PS5 homebrew title,
+follow [PS5](docs/ps5.md). Desktop instructions:
 
 1. Download the archive for your system from
    [GitHub Releases](https://github.com/alondero/aerogauge-recomp/releases).

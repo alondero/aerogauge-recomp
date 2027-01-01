@@ -21,7 +21,7 @@ destination traversal without blocking movement into live settings controls.
 
 The exact diff is in each patch file. This table gives the local purpose
 and ownership question. [series.json](series.json) is the authoritative order
-and platform selection for all three build paths. Run
+and platform selection for the desktop, Android, and PS5 build paths. Run
 `python -B scripts/dependency_patches.py --check` after changing the manifest.
 The shared applicator preflights every dependency and preserves staged and
 unstaged local edits; conflicts stop setup instead of resetting submodules.
@@ -124,6 +124,30 @@ They follow the same pinned sources as desktop and are based on the
 RT64 and frontend presentation formats must change together. These are temporary
 platform compatibility patches; compare them with the pinned upstream before removal.
 
+PS5 additionally applies patches 0084 to 0092. They are adapted from the
+[Automobili Lamborghini PS5 port](https://github.com/alondero/automobililamborghini-recomp)
+against the same dependency families, rebased to this repository's patch
+series. They provide the SDL window-handle ABI, Prospero thread naming, the
+linked-driver Vulkan entry point, SDL video/audio/controller drivers,
+direct-memory guest memory allocation, external RT64 build targets, and the
+unavailable-code-mod boundary. `scripts/build_ps5.py` applies them through the
+same applicator; `build-ps5/deps/SDL` is a downloaded pinned source rather
+than a submodule.
+
+| Patch | Dependency | Local purpose and boundary |
+| --- | --- | --- |
+| [0084](0084-runtime-ps5-window-and-threads.patch) | N64ModernRuntime | Treat the SDL window pointer as the renderer handle on Prospero and use its thread-naming API. Platform compatibility; not AeroGauge game policy. |
+| [0085](0085-rt64-ps5-platform.patch) | RT64 | Use the SDL window handle and Prospero thread naming in the renderer platform layer. |
+| [0086](0086-recompfrontend-ps5-window.patch) | RecompFrontend | Pass the SDL window handle through the frontend boundary used by RT64 on PS5. |
+| [0087](0087-plume-ps5-linked-driver.patch) | Plume | Initialize volk from the statically linked Mesa RADV `vkGetInstanceProcAddr` instead of searching for a system Vulkan loader. The PS5 package provides no separate loader. |
+| [0088](0088-sdl-ps5-video.patch) | PS5 SDL | Add the fullscreen `VK_KHR_display` video driver and its Vulkan-surface implementation for the single game window. |
+| [0089](0089-sdl-ps5-audio-and-controller.patch) | PS5 SDL | Add user-service, controller, audio-output, hotplug, rumble, and light-bar integration. Motion sensors use SDL's dummy driver. |
+| [0090](0090-runtime-ps5-guest-memory.patch) | N64ModernRuntime | Allocate guest memory through the payload SDK's direct-memory shared-memory APIs and reserve its virtual range. Ordinary anonymous mappings exceed the title's memory budget. |
+| [0091](0091-rt64-external-build-targets.patch) | RT64 | Let the outer PS5 build supply the host `file_to_c` and `nfd` targets without target-name collisions inside RT64. |
+| [0092](0092-recompfrontend-ps5-mods.patch) | RecompFrontend | Replace the package install path with an explanation that PS5 code mods are unavailable, and recognize `.prx` only where executable-module support exists. Texture-pack installation is not exposed through this path on PS5. |
+| [0093](0093-runtime-ps5-game-thread-stacks.patch) | N64ModernRuntime | Create game threads with an explicit 4 MiB pthread stack on Prospero, and install a per-thread alternate signal stack in each. The platform's default thread stack is far smaller than desktop defaults, which is a genuine overflow hazard for deep host call chains, and POSIX alternate signal stacks are not inherited by new threads. Necessary hygiene, but the race-entry crash survives it: see issue 224. |
+| [0094](0094-runtime-guest-memory-access-validation.patch) | N64ModernRuntime | When `AERO_MEM_VALIDATE` is defined, route every guest-memory access macro through a range-checking inline that logs out-of-window accesses with register, offset and caller. Diagnostic instrumentation for the race-entry crash (issue 224); it is enabled in the tree deliberately because its memory-access cost is currently the only thing keeping the title playable on console. Remove once the underlying race is fixed. |
+
 The shared applicator reads [series.json](series.json); build scripts contain
 no separate patch lists. Inventory validation rejects unlisted patch files,
 missing files, duplicate entries, and unknown platforms. The documentation
@@ -202,9 +226,10 @@ sources lack these behaviors; no dependency pin is advanced by this series.
 | [0082](0082-rt64-sync-wait-times.patch) | RT64 | Records in `State::syncWaits` how long the last full synchronization waited for the GPU, texture uploads and the render queue. The port logs them for slow display lists after a race. Behavior is unchanged. Upstream `main` was not compared for this patch. |
 | [0083](0083-rt64-keep-textures.patch) | RT64 | Keeps up to 1,024 textures instead of dropping each one within 128 frames of its last use. Scenery was dropped and uploaded again every lap, which stalled frames for up to 28 ms. Above the limit, and for textures holding a streamed replacement, the old age rule applies. Upstream `main` was not compared for this patch. |
 
-All RT64, Plume and runtime fixes are listed for Windows, Linux and Android;
-Android-only policies are compile-time guarded. SDL patches apply only to its
-Android source. Patch 0022 already selects the matching Android frontend RGBA
+The shared RT64, Plume and runtime fixes in the preceding table are listed
+for Windows, Linux and Android unless the manifest says otherwise. The PS5
+series above is platform-specific. Android-only policies are compile-time
+guarded. SDL patches apply only to their platform-specific pinned sources. Patch 0022 already selects the matching Android frontend RGBA
 format, so the other port's patch 0045 is unnecessary here. The pair of surface
 recovery patches 0055/0056 and SDL generation patch 0054 must remain together.
 See [the performance comparison](../docs/performance.md#shared-performance-and-android-backports-november-2026)

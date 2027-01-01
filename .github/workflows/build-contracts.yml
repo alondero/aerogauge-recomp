@@ -16,6 +16,9 @@ on:
       - "tests/test_cold_configure_contracts.py"
       - "tests/test_frontend_*.cpp"
       - "src/aero_menu.cpp"
+      - "ps5/**"
+      - "scripts/build_ps5.py"
+      - "tests/test_ps5_*.py"
   pull_request:
     paths:
       - ".github/workflows/build-contracts.yml"
@@ -31,6 +34,9 @@ on:
       - "tests/test_cold_configure_contracts.py"
       - "tests/test_frontend_*.cpp"
       - "src/aero_menu.cpp"
+      - "ps5/**"
+      - "scripts/build_ps5.py"
+      - "tests/test_ps5_*.py"
 
 permissions:
   contents: read

@@ -63,6 +63,7 @@ tests/*.exe
 /android/build/
 /android/local.properties
 /dist/
+/dist-variants/
 *.jks
 *.keystore
 *.apk

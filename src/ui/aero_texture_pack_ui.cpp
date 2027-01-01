@@ -3,7 +3,7 @@
 
 #include "composites/ui_mod_menu.h"
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__PROSPERO__)
 #include "aero_http.h"
 #include "aero_log.h"
 #include "aero_texture_pack.h"
@@ -23,7 +23,7 @@
 
 namespace aero::menu {
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__PROSPERO__)
 namespace {
 
 using namespace recompui;

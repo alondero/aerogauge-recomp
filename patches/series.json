@@ -1,69 +1,728 @@
 [
-  {"repository": "lib/N64ModernRuntime", "patch": "0001-ultramodern-runtime-scheduler-audio-vi.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0007-ultramodern-savestate-thread-context-relink.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0012-librecomp-pi-dma-completion-osiomesg.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0013-ultramodern-sp-task-synchronous-failsoft.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0014-librecomp-flush-eeprom-on-exit.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0015-runtime-host-config-storage.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0017-runtime-game-presentation.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0018-ultramodern-graphics-config-snapshot.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0031-ultramodern-coordinated-game-thread-shutdown.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0016-recompfrontend-integration.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0022-recompfrontend-android.patch", "platforms": ["android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0024-recompfrontend-input-synchronization.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0025-recompfrontend-controller-cleanup.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0026-recompfrontend-mod-failure-recovery.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0027-recompfrontend-stale-focus-recovery.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0028-recompfrontend-navigation-target-lifetime.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0029-recompfrontend-multiplayer-profiles.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0030-recompfrontend-controller-reconnect.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0032-recompfrontend-idempotent-controller-add.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0006-rt64-interp-angular-velocity-matching.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0008-rt64-skybox-stretch-parallaxless-backdrop.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0009-rt64-widescreen-split-subviewport.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0010-rt64-viewproj-decompose-axis-aligned-pivot.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0011-rt64-aspect-adjust-overscan-inset-viewport.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0019-rt64-android-cross-build.patch", "platforms": ["android"]},
-  {"repository": "lib/rt64", "patch": "0023-rt64-adreno-endian-swap.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0005-rt64-mingw-gcc-compat.patch", "platforms": ["windows"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0020-plume-android-sdl-window.patch", "platforms": ["android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0004-plume-d3d12-mingw-com-abi-struct-return.patch", "platforms": ["windows"]},
-  {"repository": "build-android/deps/SDL", "patch": "0021-sdl-android-usb-receiver.patch", "platforms": ["android"]},
-  {"repository": "lib/rt64", "patch": "0042-rt64-adreno-615-automatic-resolution-limit.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0046-rt64-queue-barrier-wait.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0056-rt64-present-resource-retirement.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0059-rt64-android-automatic-resolution-budget.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0060-rt64-frame-matching-reused-containers.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0061-rt64-frame-matching-joined-call-keys.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0062-rt64-coordinated-queue-shutdown.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0063-rt64-worker-budget.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0064-rt64-worker-thread-lifecycle.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0073-rt64-hlslpp-strict-aliasing.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0076-rt64-mirrored-view-culling.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0077-rt64-reversed-view-cut.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0078-rt64-texture-filtering-choices.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0079-rt64-scene-effects.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0081-rt64-steady-frame-rate.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0082-rt64-sync-wait-times.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64", "patch": "0083-rt64-keep-textures.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0041-plume-variable-descriptor-pool-retry.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0043-plume-vulkan-clear-rect-bounds.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0047-plume-vulkan-surface-capabilities.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0049-plume-android-surface-format-without-gralloc-probe.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0050-plume-vulkan-mapped-memory.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0051-plume-vulkan-mapped-memory-contract.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0052-plume-vulkan-map-failure-recovery.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0053-plume-vulkan-nested-read-map-guard.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0055-plume-android-surface-recovery.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/rt64/src/contrib/plume", "patch": "0080-plume-vulkan-scissor-bounds.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0057-runtime-app-suspension.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/N64ModernRuntime", "patch": "0062-runtime-main-graphics-event-waits.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "build-android/deps/SDL", "patch": "0048-sdl-android-vulkan-surface-lifecycle.patch", "platforms": ["android"]},
-  {"repository": "build-android/deps/SDL", "patch": "0054-sdl-android-native-window-generation.patch", "platforms": ["android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0032-recompfrontend-batched-input-events.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0068-recompfrontend-menu-touch.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0071-recompfrontend-screen-keyboard-main-thread.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0072-recompfrontend-settings-sections.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0074-recompfrontend-builtin-mod-rows.patch", "platforms": ["windows", "linux", "android"]},
-  {"repository": "lib/RecompFrontend", "patch": "0075-recompfrontend-game-action-inputs.patch", "platforms": ["windows", "linux", "android"]}
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0001-ultramodern-runtime-scheduler-audio-vi.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0007-ultramodern-savestate-thread-context-relink.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0012-librecomp-pi-dma-completion-osiomesg.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0013-ultramodern-sp-task-synchronous-failsoft.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0014-librecomp-flush-eeprom-on-exit.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0015-runtime-host-config-storage.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0017-runtime-game-presentation.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0018-ultramodern-graphics-config-snapshot.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0031-ultramodern-coordinated-game-thread-shutdown.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0016-recompfrontend-integration.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0022-recompfrontend-android.patch",
+    "platforms": [
+      "android"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0024-recompfrontend-input-synchronization.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0025-recompfrontend-controller-cleanup.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0026-recompfrontend-mod-failure-recovery.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0027-recompfrontend-stale-focus-recovery.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0028-recompfrontend-navigation-target-lifetime.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0029-recompfrontend-multiplayer-profiles.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0030-recompfrontend-controller-reconnect.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0032-recompfrontend-idempotent-controller-add.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0006-rt64-interp-angular-velocity-matching.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0008-rt64-skybox-stretch-parallaxless-backdrop.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0009-rt64-widescreen-split-subviewport.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0010-rt64-viewproj-decompose-axis-aligned-pivot.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0011-rt64-aspect-adjust-overscan-inset-viewport.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0019-rt64-android-cross-build.patch",
+    "platforms": [
+      "android"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0023-rt64-adreno-endian-swap.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0005-rt64-mingw-gcc-compat.patch",
+    "platforms": [
+      "windows"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0020-plume-android-sdl-window.patch",
+    "platforms": [
+      "android"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0004-plume-d3d12-mingw-com-abi-struct-return.patch",
+    "platforms": [
+      "windows"
+    ]
+  },
+  {
+    "repository": "build-android/deps/SDL",
+    "patch": "0021-sdl-android-usb-receiver.patch",
+    "platforms": [
+      "android"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0042-rt64-adreno-615-automatic-resolution-limit.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0046-rt64-queue-barrier-wait.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0056-rt64-present-resource-retirement.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0059-rt64-android-automatic-resolution-budget.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0060-rt64-frame-matching-reused-containers.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0061-rt64-frame-matching-joined-call-keys.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0062-rt64-coordinated-queue-shutdown.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0063-rt64-worker-budget.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0064-rt64-worker-thread-lifecycle.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0073-rt64-hlslpp-strict-aliasing.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0076-rt64-mirrored-view-culling.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0077-rt64-reversed-view-cut.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0078-rt64-texture-filtering-choices.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0079-rt64-scene-effects.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0081-rt64-steady-frame-rate.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0082-rt64-sync-wait-times.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0083-rt64-keep-textures.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0041-plume-variable-descriptor-pool-retry.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0043-plume-vulkan-clear-rect-bounds.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0047-plume-vulkan-surface-capabilities.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0049-plume-android-surface-format-without-gralloc-probe.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0050-plume-vulkan-mapped-memory.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0051-plume-vulkan-mapped-memory-contract.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0052-plume-vulkan-map-failure-recovery.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0053-plume-vulkan-nested-read-map-guard.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0055-plume-android-surface-recovery.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0080-plume-vulkan-scissor-bounds.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0057-runtime-app-suspension.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0062-runtime-main-graphics-event-waits.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "build-android/deps/SDL",
+    "patch": "0048-sdl-android-vulkan-surface-lifecycle.patch",
+    "platforms": [
+      "android"
+    ]
+  },
+  {
+    "repository": "build-android/deps/SDL",
+    "patch": "0054-sdl-android-native-window-generation.patch",
+    "platforms": [
+      "android"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0032-recompfrontend-batched-input-events.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0068-recompfrontend-menu-touch.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0071-recompfrontend-screen-keyboard-main-thread.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0072-recompfrontend-settings-sections.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0074-recompfrontend-builtin-mod-rows.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0075-recompfrontend-game-action-inputs.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0084-runtime-ps5-window-and-threads.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0090-runtime-ps5-guest-memory.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0085-rt64-ps5-platform.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0091-rt64-external-build-targets.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0086-recompfrontend-ps5-window.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/RecompFrontend",
+    "patch": "0092-recompfrontend-ps5-mods.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0087-plume-ps5-linked-driver.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "build-ps5/deps/SDL",
+    "patch": "0088-sdl-ps5-video.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "build-ps5/deps/SDL",
+    "patch": "0089-sdl-ps5-audio-and-controller.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime",
+    "patch": "0093-runtime-ps5-game-thread-stacks.patch",
+    "platforms": [
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/N64ModernRuntime/N64Recomp",
+    "patch": "0094-runtime-guest-memory-access-validation.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  }
 ]

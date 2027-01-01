@@ -1,0 +1,158 @@
+diff --git a/ultramodern/include/ultramodern/ultramodern.hpp b/ultramodern/include/ultramodern/ultramodern.hpp
+--- a/ultramodern/include/ultramodern/ultramodern.hpp
++++ b/ultramodern/include/ultramodern/ultramodern.hpp
+@@ -22,8 +22,35 @@
+ #include "ultramodern/rsp.hpp"
+ #include "ultramodern/threads.hpp"
+ 
++#if defined(__PROSPERO__)
++#include <pthread.h>
++#endif
++
+ struct UltraThreadContext {
++#if defined(__PROSPERO__)
++    struct prospero_thread {
++        pthread_t handle{};
++        bool joinable = false;
++        prospero_thread() = default;
++        prospero_thread(const prospero_thread&) = delete;
++        prospero_thread& operator=(const prospero_thread&) = delete;
++        // Joining on destruction mirrors std::thread ownership closely enough for
++        // this use: a context is released only after its thread has finished, and
++        // the join keeps the raw pthread_t from leaking if that ever changes.
++        ~prospero_thread() {
++            join();
++        }
++        void join() {
++            if (joinable) {
++                pthread_join(handle, nullptr);
++                joinable = false;
++            }
++        }
++    };
++    prospero_thread host_thread;
++#else
+     std::thread host_thread;
++#endif
+     moodycamel::LightweightSemaphore running;
+     moodycamel::LightweightSemaphore initialized;
+ };
+diff --git a/ultramodern/src/threads.cpp b/ultramodern/src/threads.cpp
+--- a/ultramodern/src/threads.cpp
++++ b/ultramodern/src/threads.cpp
+@@ -4,6 +4,7 @@
+ #include <cassert>
+ #include <string>
+ #include <mutex>
++#include <system_error>
+ #include <unordered_map>
+ 
+ #include "ultramodern/ultra64.h"
+@@ -13,6 +14,10 @@
+ 
+ #include "ultramodern/threads.hpp"
+ 
++#if defined(__PROSPERO__)
++#include <signal.h>
++#endif
++
+ // Save-state support: OSThread.context is the one NATIVE pointer
+ // stored in guest RDRAM (a UltraThreadContext* -- see ultra64.h). A wholesale RDRAM restore
+ // from another process clobbers it with a dangling address, so we keep a native registry of
+@@ -282,7 +287,46 @@ void ultramodern::resume_thread_and_wait(RDRAM_ARG OSThread *t) {
+     wait_for_resumed(PASS_RDRAM cur_context);
+ }
+ 
++#if defined(__PROSPERO__)
++namespace {
++struct altstack_guard {
++    void* mem = nullptr;
++    explicit altstack_guard(std::size_t size) {
++        mem = std::malloc(size);
++        if (mem == nullptr) {
++            return;
++        }
++        stack_t ss{};
++        ss.ss_sp = mem;
++        ss.ss_size = size;
++        ss.ss_flags = 0;
++        if (sigaltstack(&ss, nullptr) != 0) {
++            std::free(mem);
++            mem = nullptr;
++        }
++    }
++    ~altstack_guard() {
++        if (mem == nullptr) {
++            return;
++        }
++        stack_t disable{};
++        disable.ss_flags = SS_DISABLE;
++        if (sigaltstack(&disable, nullptr) == 0) {
++            std::free(mem);
++        }
++    }
++    altstack_guard(const altstack_guard&) = delete;
++    altstack_guard& operator=(const altstack_guard&) = delete;
++};
++}
++#endif
++
+ static void _thread_func(RDRAM_ARG PTR(OSThread) self_, PTR(thread_func_t) entrypoint, PTR(void) arg, UltraThreadContext* thread_context) {
++#if defined(__PROSPERO__)
++    // The kernel keeps reading the alternate stack until it is disabled, so the
++    // guard frees it only after SS_DISABLE succeeds, on every exit path.
++    const altstack_guard alt_stack{64 * 1024};
++#endif
+     OSThread *self = TO_PTR(OSThread, self_);
+     debug_printf("[Thread] Thread created: %d\n", self->id);
+     thread_self = self_;
+@@ -363,6 +407,25 @@ extern "C" void osStartThread(RDRAM_ARG PTR(OSThread) t_) {
+     }
+ }
+ 
++#if defined(__PROSPERO__)
++namespace {
++struct prospero_spawn {
++    uint8_t* rdram;
++    PTR(OSThread) self;
++    PTR(thread_func_t) entrypoint;
++    PTR(void) arg;
++    UltraThreadContext* context;
++};
++}
++
++static void* prospero_thread_entry(void* opaque) {
++    prospero_spawn* spawn = static_cast<prospero_spawn*>(opaque);
++    _thread_func(spawn->rdram, spawn->self, spawn->entrypoint, spawn->arg, spawn->context);
++    delete spawn;
++    return nullptr;
++}
++#endif
++
+ extern "C" void osCreateThread(RDRAM_ARG PTR(OSThread) t_, OSId id, PTR(thread_func_t) entrypoint, PTR(void) arg, PTR(void) sp, OSPri pri) {
+     debug_printf("[os] Create Thread %d\n", id);
+     OSThread *t = TO_PTR(OSThread, t_);
+@@ -383,7 +446,23 @@ extern "C" void osCreateThread(RDRAM_ARG PTR(OSThread) t_, OSId id, PTR(thread_f
+     // so a shutdown request can never miss a thread that is already parked.
+     ultramodern::shutdown::register_thread(context, &wake_game_thread);
+     try {
++#if defined(__PROSPERO__)
++        prospero_spawn* spawn = new prospero_spawn{rdram, t_, entrypoint, arg, t->context};
++        pthread_attr_t attr;
++        pthread_attr_init(&attr);
++        pthread_attr_setstacksize(&attr, 4u * 1024 * 1024);
++        pthread_t handle{};
++        const int spawn_error = pthread_create(&handle, &attr, prospero_thread_entry, spawn);
++        pthread_attr_destroy(&attr);
++        if (spawn_error != 0) {
++            delete spawn;
++            throw std::system_error(spawn_error, std::generic_category());
++        }
++        context->host_thread.handle = handle;
++        context->host_thread.joinable = true;
++#else
+         context->host_thread = std::thread{_thread_func, PASS_RDRAM t_, entrypoint, arg, t->context};
++#endif
+     } catch (...) {
+         ultramodern::shutdown::unregister_thread(context);
+         delete context;

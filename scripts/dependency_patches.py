@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORMS = {"windows", "linux", "android"}
+PLATFORMS = {"windows", "linux", "android", "ps5"}
 
 
 def patch_plan(root, platform):
@@ -89,7 +89,7 @@ def main():
     if args.check:
         for platform in sorted(PLATFORMS):
             patch_plan(ROOT, platform)
-        print("Dependency patch inventory passed for Windows, Linux, and Android.")
+        print("Dependency patch inventory passed for Windows, Linux, Android, and PS5.")
     elif args.platform:
         apply_platform_patches(ROOT, args.platform)
     else:
