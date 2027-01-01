@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
 
-
 project(aerogauge_modern LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 17)
@@ -15,6 +14,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID
     list(APPEND AERO_FP_COMPILE_OPTIONS -ffp-contract=off)
 endif()
 add_compile_options(${AERO_FP_COMPILE_OPTIONS})
+
+if(AERO_PS5)
+    add_compile_options(-march=nehalem)
+endif()
 
 option(AERO_HOST_TESTS_ONLY "Build dependency-free host tests without ROMs or submodules" OFF)
 
@@ -39,6 +42,8 @@ endif()
 set(N64MR ${CMAKE_CURRENT_SOURCE_DIR}/lib/N64ModernRuntime)
 if(ANDROID)
     include(cmake/Android.cmake)
+elseif(AERO_PS5)
+    include(cmake/Ps5.cmake)
 endif()
 
 set(THREADS_PREFER_PTHREAD_FLAG ON)
@@ -313,6 +318,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(aerogauge_modern PRIVATE SDL2::SDL2 SDL2main android log aero_log)
         target_compile_definitions(aerogauge_modern PRIVATE PLUME_SDL_VULKAN_ENABLED RT64_SDL_WINDOW_VULKAN)
         add_dependencies(aerogauge_modern aero_vulkan)
+    elseif(AERO_PS5)
+        add_library(aerogauge_modern STATIC ${AERO_SOURCES} ps5/platform.cpp)
+        set_source_files_properties(src/ui/aero_texture_pack_ui.cpp PROPERTIES COMPILE_OPTIONS -fexperimental-library)
     else()
         if(WIN32)
             add_executable(aerogauge_modern WIN32 ${AERO_SOURCES})
@@ -322,6 +330,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(aerogauge_modern PRIVATE nfd)
     endif()
     target_link_libraries(aerogauge_modern PRIVATE aero_settings aero_music)
+    target_compile_definitions(aerogauge_modern PRIVATE AERO_PROBE_MEM AERO_MEM_VALIDATE)
     if(WIN32)
         target_compile_definitions(aerogauge_modern PRIVATE SDL_MAIN_HANDLED)
     endif()
@@ -381,6 +390,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     if(NOT ANDROID)
     enable_testing()
     include(cmake/HostTests.cmake)
+    if(NOT WIN32 AND NOT AERO_PS5)
+        add_executable(test_crash_report tests/test_crash_report.cpp src/aero_crash.cpp)
+        target_include_directories(test_crash_report PRIVATE
+            ${N64MR}/N64Recomp/include ${N64MR}/librecomp/include ${N64MR}/ultramodern/include)
+        target_link_libraries(test_crash_report PRIVATE aero_log Threads::Threads)
+        add_test(NAME crash_report COMMAND test_crash_report)
+    endif()
     function(aero_add_rom_test name)
         add_test(NAME ${name} ${ARGN})
         set_tests_properties(${name} PROPERTIES LABELS "rom_backed")
@@ -485,7 +501,6 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
             tests.test_game_scenario tests.test_automation_harness)
     set_tests_properties(game_automation_contracts PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 120)
-
 
     if(WIN32)
         add_test(NAME audio_intro_playback

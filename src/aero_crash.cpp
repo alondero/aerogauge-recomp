@@ -41,6 +41,7 @@
     #include <csignal>
     #if !defined(__ANDROID__)
     #include <execinfo.h>
+    #include <ucontext.h>
     #endif
     #include <unistd.h>
 #endif
@@ -183,10 +184,13 @@ void find_and_load_symbol_table() {
     }
 #else
     {
-        std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe");
-        candidates.emplace_back(self.parent_path() / AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
-        candidates.emplace_back(self.parent_path().parent_path() /
-                                AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
+        std::error_code error;
+        const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
+        if (!error) {
+            candidates.emplace_back(self.parent_path() / AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
+            candidates.emplace_back(self.parent_path().parent_path() /
+                                    AERO_BRANCH("aerogauge.syms.toml", "aerogauge.jp.syms.toml"));
+        }
     }
 #endif
     for (const auto& p : candidates) {
@@ -383,20 +387,60 @@ FILE* crash_report_file() {
 #else
         g_crash_file = std::fopen(g_crash_report_path.string().c_str(), "wb");
 #endif
+#if defined(__PROSPERO__)
+        if (g_crash_file != nullptr) std::setvbuf(g_crash_file, nullptr, _IONBF, 0);
+#endif
     }
     return g_crash_file;
 }
 
+struct Fault {
+    bool known = false;
+    int signal = 0, code = 0;
+    const void* address = nullptr;
+    const void* instruction = nullptr;
+    const void* stack_ptr = nullptr;
+    const void* frame_ptr = nullptr;
+};
+
+#if defined(AERO_CRASH_POSIX) && !defined(__ANDROID__)
+Fault fault_of(int sig, const siginfo_t* info, const void* context) {
+    Fault fault{true, sig, info ? info->si_code : 0, info ? info->si_addr : nullptr, nullptr};
+    if (context != nullptr) {
+        [[maybe_unused]] const auto& machine = static_cast<const ucontext_t*>(context)->uc_mcontext;
+#if defined(__linux__) && defined(__x86_64__)
+        fault.instruction = reinterpret_cast<const void*>(machine.gregs[REG_RIP]);
+#elif defined(__linux__) && defined(__aarch64__)
+        fault.instruction = reinterpret_cast<const void*>(machine.pc);
+#elif defined(__PROSPERO__)
+        fault.instruction = reinterpret_cast<const void*>(machine.mc_rip);
+        fault.stack_ptr = reinterpret_cast<const void*>(machine.mc_rsp);
+        fault.frame_ptr = reinterpret_cast<const void*>(machine.mc_rbp);
+#endif
+    }
+    return fault;
+}
+#endif
+
 void final_dump_and_die(const char* reason, uint32_t vram_guess,
                         const void* const* native_pcs, int native_pcs_n,
-                        const char* kind) {
+                        const char* kind, const Fault& fault = {}) {
+    auto print_fault = [&](FILE* out) {
+        if (fault.known) {
+            std::fprintf(out, "Fault: signal %d, code %d, address %p, instruction %p, program %p rsp %p rbp %p\n", fault.signal,
+                         fault.code, fault.address, fault.instruction, reinterpret_cast<const void*>(&final_dump_and_die),
+                         fault.stack_ptr, fault.frame_ptr);
+        }
+    };
     FILE* report = crash_report_file();
     if (report == nullptr) report = stderr;
+    print_fault(report);
     dump_crash_state(report, reason, vram_guess);
     if (native_pcs && native_pcs_n > 0)
         print_native_backtrace(report, native_pcs, native_pcs_n, kind);
     std::fflush(report);
     if (report != stderr && aero_log_stderr_available()) {
+        print_fault(stderr);
         dump_crash_state(stderr, reason, vram_guess);
         if (native_pcs && native_pcs_n > 0)
             print_native_backtrace(stderr, native_pcs, native_pcs_n, kind);
@@ -472,7 +516,7 @@ LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS* ep) {
 
 #elif !defined(__ANDROID__)
 
-void posix_signal_handler(int sig, siginfo_t* info, void* ) {
+void posix_signal_handler(int sig, siginfo_t* info, void* context) {
     const char* reason = nullptr;
     switch (sig) {
         case SIGSEGV: reason = "SIGSEGV (segmentation fault)"; break;
@@ -489,7 +533,8 @@ void posix_signal_handler(int sig, siginfo_t* info, void* ) {
     void* native_pcs[64];
     int n = backtrace(native_pcs, 64);
     final_dump_and_die(reason, vram_guess,
-                       (const void* const*)native_pcs, n, "POSIX backtrace(3)");
+                       (const void* const*)native_pcs, n, "POSIX backtrace(3)",
+                       fault_of(sig, info, context));
     std::_Exit(EXIT_FAILURE);
 }
 

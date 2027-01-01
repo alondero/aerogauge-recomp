@@ -161,6 +161,26 @@ A test that is skipped because its prerequisite is missing does not prove that
 the missing behavior works. Record the skip reason in the issue or pull
 request that owns the change.
 
+## PS5 checks
+
+Run `python -B -m unittest tests.test_ps5_package` for the package definition,
+regional recompilation, patch-series, toolchain, and release-publication rules.
+These are host tests; they do not compile the PS5 ELF or prove console behavior.
+
+`python -B -m unittest tests.test_ps5_sdl` compiles the pinned SDL PS5 video,
+sound, and controller sources on a Linux host against stub console APIs. It is
+skipped until the pinned SDL checkout exists at `build-ps5/deps/SDL`. To fetch
+only that dependency, run:
+
+~~~sh
+python3 -c "from scripts.build_ps5 import fetch_dependency; fetch_dependency('SDL')"
+python3 -B -m unittest tests.test_ps5_sdl
+~~~
+
+A skip or host compile does not establish output on a console. Use the bundled
+console-test title described in [PS5](ps5.md#run-the-console-test), record the
+firmware and result, then update the firmware table only from that evidence.
+
 ## Texture pack checks
 
 `texture_packs_us` and `texture_packs_jp` exercise the real runtime package
@@ -469,6 +489,7 @@ The current CMake file registers these tests:
 | turbo_boost_gate | Host | No ROM |
 | control_tape | Host | No ROM |
 | logging_policy | Host | No ROM. Checks the logging switches: an invalid `--log-level` is rejected, the console threshold follows the requested level, the session file keeps `info` and above even when the console is narrowed, and records below the file threshold never reach the file. It also checks that a logging switch and the value of a space-separated `--log-level` are never reported as the port's own argument, so neither can become the ROM path |
+| crash_report | Host | Linux only, no ROM. Forks a child that installs the crash handler and dereferences a bad pointer; checks the report names the signal, the faulting address and a non-null faulting instruction, so a fault can be located in the program file whatever its load address. This is the information a PS5 player report has to carry |
 | frontend_settings | Host | RecompFrontend and SDL2 test libraries; no ROM |
 | frontend_settings_full_track_override, frontend_settings_draw_distance_override, and frontend_settings_car_detail_override | Host | Same libraries, one launch override each; checks which Graphics option locks, that quality choices still match, and that the override never reaches graphics.json; no ROM |
 | frontend_navigation_wrap | Host | Real RecompFrontend/RmlUi directional events and nested single-item wrapping; no ROM or graphics device |

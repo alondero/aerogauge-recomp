@@ -494,9 +494,75 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-ps5:
+    needs: [validate-inputs, texture-packs]
+    runs-on: ubuntu-24.04
+    env:
+      AERO_VERSION: ${{ (inputs.publish == true || inputs.publish == 'true') && inputs.tag || format('0.0.1-dryrun-{0}', github.sha) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ (inputs.publish == true || inputs.publish == 'true') && inputs.tag || github.sha }}
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             build-essential cmake ninja-build python3 python3-venv pkg-config             clang-18 lld-18 llvm-18-dev libclang-18-dev libclang-rt-18-dev             libclc-18 llvm-spirv-18 libllvmspirvlib-18-dev glslang-tools spirv-tools             libdrm-dev bison flex rsync wget unzip zip             libsdl2-dev libvulkan-dev libfreetype-dev
+
+      - name: Download the HD texture pack
+        uses: actions/download-artifact@v4
+        with:
+          name: aerogauge-texture-packs
+          path: hd-textures
+
+      - name: Check ROM asset config
+        env:
+          ROM_ASSETS_REPO: ${{ vars.ROM_ASSETS_REPO }}
+          ROM_ASSETS_PAT: ${{ secrets.ROM_ASSETS_PAT }}
+        run: |
+          if [ -z "$ROM_ASSETS_REPO" ] || [ -z "$ROM_ASSETS_PAT" ]; then
+            echo "::error::vars.ROM_ASSETS_REPO and/or secrets.ROM_ASSETS_PAT are not set — cannot recompile without a ROM."
+            exit 1
+          fi
+
+      - name: Fetch ROMs from private assets repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.ROM_ASSETS_REPO }}
+          token: ${{ secrets.ROM_ASSETS_PAT }}
+          path: rom-assets
+
+      - name: Place ROMs
+        run: |
+          cp "rom-assets/$ROM_FILENAME" "./$ROM_FILENAME"
+          cp "rom-assets/$JAPAN_ROM_FILENAME" "./$JAPAN_ROM_FILENAME"
+          rm -rf rom-assets
+
+      - name: Build and package
+        run: |
+          set -euo pipefail
+          python3 -B scripts/build_ps5.py --hd-textures hd-textures
+          cd dist
+          version="${AERO_VERSION#v}"
+          zip -qr "aerogauge-recomp-${version}-ps5.zip" PPSA91301
+
+      - name: Remove ROMs before upload
+        if: always()
+        run: rm -rf "$ROM_FILENAME" "$JAPAN_ROM_FILENAME" "AeroGauge (Japan) (Rev A).z64" rom-assets
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerogauge-recomp-ps5
+          path: dist/aerogauge-recomp-*-ps5.zip
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     if: ${{ (inputs.publish == true || inputs.publish == 'true') }}
-    needs: [texture-packs, build-linux, build-windows, build-android, build-miyoo]
+    needs: [texture-packs, build-linux, build-windows, build-android, build-miyoo, build-ps5]
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -516,9 +582,10 @@ jobs:
           windows_x64=(artifacts/aerogauge-recomp-windows-x64/aerogauge-recomp-*-windows-x64.zip)
           android_arm64=(artifacts/aerogauge-recomp-android-arm64/aerogauge-recomp-*-android-arm64.apk)
           miyoo=(artifacts/aerogauge-recomp-miyoo/aerogauge-recomp-*-miyoo.zip)
+          ps5=(artifacts/aerogauge-recomp-ps5/aerogauge-recomp-*-ps5.zip)
           hd_pack=artifacts/aerogauge-texture-packs/aerogauge-rt64-hd.rtz
           hd_text_pack=artifacts/aerogauge-texture-packs/aerogauge-rt64-hd-text.rtz
-          for asset in "${linux_x64[0]}" "${linux_arm64[0]}" "${windows_x64[0]}" "${android_arm64[0]}" "${miyoo[0]}" \
+          for asset in "${linux_x64[0]}" "${linux_arm64[0]}" "${windows_x64[0]}" "${android_arm64[0]}" "${miyoo[0]}" "${ps5[0]}" \
             "$hd_pack" "$hd_text_pack"; do
             if [ ! -f "$asset" ]; then
               echo "::error::Expected release asset is missing: $asset"
@@ -531,9 +598,10 @@ jobs:
             "${windows_x64[0]}" \
             "${android_arm64[0]}" \
             "${miyoo[0]}" \
+            "${ps5[0]}" \
             "$hd_pack" \
             "$hd_text_pack" \
             --repo "${{ github.repository }}" \
             --title "${{ inputs.tag }}" \
             "${release_flags[@]}" \
-            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no ROM or game code.** Linux users: choose the linux-x64 tar.gz for x64 or the linux-arm64 tar.gz for ARM64. The miyoo zip is an experimental USA-only build for Miyoo Mini handhelds; see docs/miyoo.md. The aerogauge-rt64-hd files are optional HD texture packs for the USA game (textures ${{ needs.texture-packs.outputs.tag }}): install one of them as described in docs/modding.md. See BUILDING.md and docs/android.md."
+            --notes "Automated build from commit ${{ github.sha }}. **You must supply your own legally-dumped USA or Japan Rev A ROM next to the desktop executable, or import it from the Android launcher — this project ships no ROM or game code.** Linux users: choose the linux-x64 tar.gz for x64 or the linux-arm64 tar.gz for ARM64. The miyoo zip is an experimental USA-only build for Miyoo Mini handhelds; see docs/miyoo.md. The ps5 zip is an experimental homebrew package for consoles that can run homebrew; see docs/ps5.md. The aerogauge-rt64-hd files are optional HD texture packs for the USA game (textures ${{ needs.texture-packs.outputs.tag }}): install one of them as described in docs/modding.md. See BUILDING.md and docs/android.md."

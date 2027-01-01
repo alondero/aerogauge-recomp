@@ -1,0 +1,61 @@
+diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
+index 7b46851..bad7b7e 100644
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -33,6 +33,15 @@
+ #    include <sys/mman.h>
+ #endif
+ 
++#if defined(__PROSPERO__)
++#    include <ps5platform/shm.h>
++
++// The console charges anonymous mappings to a small budget, so guest memory
++// comes from its direct memory pool instead.
++static ps5_shm rdram_backing;
++static std::size_t rdram_backing_size;
++#endif
++
+ #if defined(_WIN32)
+ #define PATHFMT "%ls"
+ #else
+@@ -949,6 +958,29 @@ void recomp::start(const recomp::Configuration& cfg) {
+             VirtualFree(rdram, 0, MEM_RELEASE);
+         }
+     }
++#elif defined(__PROSPERO__)
++    void* base = nullptr;
++    alloc_failed = ps5_vrange_reserve(allocation_size, nullptr, 0x10000, &base) != 0;
++    rdram = static_cast<uint8_t*>(base);
++    bool backing_created = false;
++    if (!alloc_failed) {
++        alloc_failed = ps5_shm_create(mem_size, &rdram_backing) != 0;
++        backing_created = !alloc_failed;
++    }
++    if (!alloc_failed) {
++        void* view = nullptr;
++        alloc_failed = ps5_shm_map(&rdram_backing, 0, mem_size, base, PS5_SHM_READ | PS5_SHM_WRITE,
++                                   PS5_SHM_FIXED, &view) != 0;
++        if (!alloc_failed) {
++            // Direct memory keeps what its last user left in it.
++            std::memset(view, 0, mem_size);
++            rdram_backing_size = mem_size;
++        }
++    }
++    if (alloc_failed) {
++        if (backing_created) ps5_shm_destroy(&rdram_backing);
++        if (base != nullptr) ps5_vrange_release(base, allocation_size);
++    }
+ #else
+     rdram = (uint8_t*)mmap(NULL, allocation_size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+     alloc_failed = rdram == reinterpret_cast<uint8_t*>(MAP_FAILED);
+@@ -1012,6 +1044,10 @@ void recomp::start(const recomp::Configuration& cfg) {
+ #ifdef _WIN32
+     // VirtualFree returns zero on failure.
+     free_failed = (VirtualFree(rdram, 0, MEM_RELEASE) == 0);
++#elif defined(__PROSPERO__)
++    free_failed = ps5_shm_unmap(rdram, rdram_backing_size, PS5_SHM_KEEP_RESERVED) != 0;
++    ps5_shm_destroy(&rdram_backing);
++    free_failed = free_failed || ps5_vrange_release(rdram, allocation_size) != 0;
+ #else
+     // munmap returns -1 on failure.
+     free_failed = (munmap(rdram, allocation_size) == -1);

@@ -22,6 +22,8 @@ Developers need clear build steps, evidence, and ownership.
   touch controls, save backups, building, and release signing.
 - [Miyoo Mini](miyoo.md) covers the experimental stock-game build for the
   Miyoo Mini handhelds: installation, controls, building, and what is untested.
+- [PS5](ps5.md) covers the experimental homebrew title: installation, the
+  console test, controls, building, and what is untested.
 
 - [README](../README.md) covers supported systems, installation, controls,
   settings, saves, and known limits.

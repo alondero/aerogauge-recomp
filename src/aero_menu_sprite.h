@@ -3,6 +3,9 @@
 
 #include "aero_display_list.h"
 #include "aero_sprite_layout.h"
+#if defined(AERO_PROBE_MEM)
+#include "aero_log.h"
+#endif
 
 enum {
     MENU_BUTTON_A = 0x8000,
@@ -113,10 +116,32 @@ static inline gpr aero_menu_query(uint8_t* rdram, recomp_context* ctx, uint32_t 
     return aero_guest_result(rdram, ctx, function, a0, a1, a2, ctx->r7);
 }
 
+static inline int aero_guest_vaddr_valid(int64_t vaddr) {
+    const int64_t index = vaddr - (int64_t)0xFFFFFFFF80000000LL;
+    return (uint64_t)index < (uint64_t)(512u * 1024u * 1024u);
+}
+
+#if defined(AERO_PROBE_MEM)
+static inline void aero_probe_vaddr(const char* what, int64_t vaddr) {
+    if (!aero_guest_vaddr_valid(vaddr)) {
+        AERO_LOG_WARN("probe", "WILD %s vaddr=0x%llx\n", what, (unsigned long long)vaddr);
+        aero_log_flush();
+    }
+}
+#else
+static inline void aero_probe_vaddr(const char*, int64_t) {}
+#endif
+
 static inline AeroListFrame aero_open_sized_list(uint8_t* rdram, recomp_context* ctx, gpr target, int32_t frame) {
     const gpr caller_stack = aero_guest_enter(ctx, frame);
     const gpr holder = ADD32(caller_stack, LIST_HOLDER);
-    POINTEE_W(holder) = POINTEE_W(target);
+    aero_probe_vaddr("open-list-target", (int64_t)target);
+    aero_probe_vaddr("open-list-stack", (int64_t)caller_stack);
+    {
+        const int32_t cursor = POINTEE_W(target);
+        aero_probe_vaddr("open-list-cursor", (int64_t)cursor);
+        POINTEE_W(holder) = cursor;
+    }
     return (AeroListFrame){caller_stack, target, holder};
 }
 

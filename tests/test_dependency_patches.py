@@ -23,7 +23,7 @@ class PatchManifestTests(unittest.TestCase):
                 dependency_patches.patch_plan(root, "linux")
 
     def test_runtime_and_focus_fixes_reach_every_platform(self):
-        for platform in ("windows", "linux", "android"):
+        for platform in ("windows", "linux", "android", "ps5"):
             with self.subTest(platform=platform):
                 plan = dependency_patches.patch_plan(ROOT, platform)
                 names = [patch.name[:4] for patches in plan.values() for patch in patches]

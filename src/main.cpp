@@ -68,6 +68,8 @@
 #include "recompinput/players.h"
 #if defined(__ANDROID__)
 #include "android/aero_android.h"
+#elif defined(__PROSPERO__)
+#include "../ps5/platform.h"
 #endif
 #include "aero_guest_functions.h"
 #include "aero_guest_globals.h"
@@ -145,9 +147,38 @@ static int watchdog_seconds() {
 
 static uint8_t* g_aero_rdram = nullptr;
 
+extern "C" void aero_mem_violation(uint64_t host_index, uint64_t reg, uint64_t offset, const void* caller) {
+    static std::atomic<int> violations{0};
+    const int n = violations.fetch_add(1);
+    if (n >= 40) return;
+    AERO_LOG_WARN("probe", "WILD guest access index=0x%llx reg=0x%llx off=0x%llx caller=%p\n",
+                  (unsigned long long)host_index, (unsigned long long)reg, (unsigned long long)offset, caller);
+    if (n == 39) AERO_LOG_WARN("probe", "further violations suppressed\n");
+    aero_log_flush();
+}
+
+static void probe_guest_memory(uint8_t* rdram) {
+    static const uint32_t windows[] = {0x1000u, 0x7FF000u, 0x4000000u, 0x10000000u, 0x1F000000u};
+    for (uint32_t off : windows) {
+        uint8_t* p = rdram + off;
+        uint8_t saved[16];
+        memcpy(saved, p, 16);
+        for (int i = 0; i < 16; i++) p[i] = (uint8_t)(0xA0 + i);
+        bool ok = true;
+        for (int i = 0; i < 16; i++) ok = ok && p[i] == (uint8_t)(0xA0 + i);
+        memcpy(p, saved, 16);
+        AERO_LOG_INFO("probe", "mem window 0x%08x: %s\n", off, ok ? "RW-ok" : "BROKEN");
+    }
+}
+
 static void on_init_cb(uint8_t* rdram, recomp_context*) {
     g_aero_rdram = rdram;
     aero::session_input::attach_memory(rdram);
+    fprintf(stderr, "stderr-probe: visible in console.log if captured\n");
+    fflush(stderr);
+    AERO_LOG_INFO("probe", "rdram base %p\n", (void*)rdram);
+    probe_guest_memory(rdram);
+    aero_log_flush();
     AERO_LOG_INFO("probe", "init complete; entering aero_start_program @ 0x%08x\n",
                   AERO_ENTRY(aero_start_program));
 }
@@ -395,7 +426,7 @@ static int sdl_event_filter(void*, SDL_Event*);
 static SDL_Window* g_port_window = nullptr;
 
 static void set_application_icon(SDL_Window* window) {
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__PROSPERO__)
     char* base_path = SDL_GetBasePath();
     if (base_path == nullptr) {
         AERO_LOG_WARN("window", "SDL_GetBasePath failed while locating the window icon: %s\n",
@@ -435,7 +466,7 @@ static ultramodern::renderer::WindowHandle create_window_stub(void* ) {
 #if defined(__ANDROID__)
         flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 #endif
-#if defined(__linux__)
+#if defined(__linux__) || defined(__PROSPERO__)
         flags |= SDL_WINDOW_VULKAN;
 #endif
         const aero::config::WindowSize win_size = aero::config::window_size();
@@ -458,7 +489,7 @@ static ultramodern::renderer::WindowHandle create_window_stub(void* ) {
 #if defined(__ANDROID__)
         resolve_startup_mode(aero::startup::Mode::AutoStart);
         return ultramodern::renderer::WindowHandle{window};
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__PROSPERO__)
         AERO_LOG_INFO("rt64", "SDL window created (%dx%d, Vulkan surface)\n",
                      win_size.width, win_size.height);
         resolve_startup_mode(aero::startup::desktop_mode());
@@ -993,7 +1024,7 @@ static int application_main(int argc, char** argv) {
     recomp::register_game(japan_game);
 #endif
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(__PROSPERO__)
     const bool interactive_rom_setup = aero_rt64::enabled();
 #else
     constexpr bool interactive_rom_setup = false;
@@ -1010,6 +1041,11 @@ static int application_main(int argc, char** argv) {
         executable_dir
     );
     if (!selected_rom.region) {
+#if defined(__PROSPERO__)
+        if (!selected_rom.cancelled) {
+            ps5_notify("The game could not find a ROM. Copy an unmodified USA or Japan Rev A dump (.z64, .n64, or .v64) into the game's folder.");
+        }
+#endif
         aero_log_shutdown();
         return selected_rom.cancelled ? 0 : 1;
     }
@@ -1163,7 +1199,9 @@ static int application_main(int argc, char** argv) {
         }
     }
 
+#if !defined(__PROSPERO__)
     aero::texture_pack::apply_pending(recomp::mods::get_mods_directory());
+#endif
 
     AERO_LOG_INFO("probe", "calling recomp::start\n");
     recomp::start(cfg);
@@ -1213,6 +1251,13 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 }
 #else
 int main(int argc, char** argv) {
+#if defined(__PROSPERO__)
+    ps5_game_start();
+    char program[] = "/app0/eboot.bin", option[] = "--data", folder[] = PS5_DATA_FOLDER;
+    char* arguments[] = {program, option, folder, nullptr};
+    argc = 3;
+    argv = arguments;
+#endif
     return application_main(argc, argv);
 }
 #endif

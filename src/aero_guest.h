@@ -15,6 +15,7 @@
 
 #define AERO_CALL(name) LOOKUP_FUNC(AERO_ENTRY(name))(rdram, ctx)
 
+
 #define GLOBAL_W(name)  MEM_W(0, name)
 #define GLOBAL_H(name)  MEM_H(0, name)
 #define GLOBAL_HU(name) MEM_HU(0, name)
