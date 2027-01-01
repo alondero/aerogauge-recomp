@@ -19,6 +19,11 @@ if(AERO_PS5)
     add_compile_options(-march=nehalem)
 endif()
 
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 17
+   AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19.1)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:SHELL:-mllvm -aggressive-instcombine-max-scan-instrs=0>")
+endif()
+
 option(AERO_HOST_TESTS_ONLY "Build dependency-free host tests without ROMs or submodules" OFF)
 
 add_library(aero_log STATIC src/aero_log.cpp)
@@ -330,9 +335,6 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(aerogauge_modern PRIVATE nfd)
     endif()
     target_link_libraries(aerogauge_modern PRIVATE aero_settings aero_music)
-    if(AERO_PS5)
-        target_compile_definitions(aerogauge_modern PRIVATE AERO_PROBE_MEM AERO_MEM_VALIDATE)
-    endif()
     if(WIN32)
         target_compile_definitions(aerogauge_modern PRIVATE SDL_MAIN_HANDLED)
     endif()

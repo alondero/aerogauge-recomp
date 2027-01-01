@@ -66,7 +66,7 @@ Release targets are:
   [Android setup](docs/android.md) for touch controls, ROM import, and GPU drivers.
 - Miyoo Mini handhelds, experimental and tried on one device so far. This is
   a separate build of the stock USA game. See [Miyoo Mini](docs/miyoo.md).
-- PS5 homebrew, experimental and untested on a console. See [PS5](docs/ps5.md).
+- PS5 homebrew, experimental and tested on one console. See [PS5](docs/ps5.md).
 
 macOS is not a supported target in this branch. A build that compiles on
 another system is not proof that the game runs there.

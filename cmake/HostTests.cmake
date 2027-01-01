@@ -9,6 +9,12 @@ if(NOT WIN32)
 endif()
 add_test(NAME hud_shift_scale COMMAND test_hud_shift_scale)
 
+add_executable(test_guest_byte_loads tests/test_guest_byte_loads.c)
+if(NOT MSVC)
+    target_compile_options(test_guest_byte_loads PRIVATE -O2)
+endif()
+add_test(NAME guest_byte_loads COMMAND test_guest_byte_loads)
+
 add_executable(test_full_track_policy tests/test_full_track_policy.cpp)
 target_include_directories(test_full_track_policy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME full_track_policy COMMAND test_full_track_policy)

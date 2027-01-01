@@ -147,25 +147,11 @@ static int watchdog_seconds() {
 
 static uint8_t* g_aero_rdram = nullptr;
 
-extern "C" void aero_mem_violation(uint64_t host_index, uint64_t reg, uint64_t offset, const void* caller) {
-    static std::atomic<int> violations{0};
-    const int n = violations.fetch_add(1);
-    if (n >= 40) return;
-    AERO_LOG_WARN("probe", "WILD guest access index=0x%llx reg=0x%llx off=0x%llx caller=%p\n",
-                  (unsigned long long)host_index, (unsigned long long)reg, (unsigned long long)offset, caller);
-    if (n == 39) AERO_LOG_WARN("probe", "further violations suppressed\n");
-    aero_log_flush();
-}
-
 static void on_init_cb(uint8_t* rdram, recomp_context*) {
     g_aero_rdram = rdram;
     aero::session_input::attach_memory(rdram);
-#if defined(__PROSPERO__) && defined(AERO_PROBE_MEM)
-    AERO_LOG_INFO("probe", "rdram base %p\n", (void*)rdram);
-    aero_log_flush();
     AERO_LOG_INFO("probe", "init complete; entering aero_start_program @ 0x%08x\n",
                   AERO_ENTRY(aero_start_program));
-#endif
 }
 
 static void thread_create_cb(uint8_t*, recomp_context*) {

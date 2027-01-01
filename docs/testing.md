@@ -41,7 +41,8 @@ python -B tests/test_cold_configure.py build/cold
 The runner compares CTest's actual registration with tests/host_test_names.txt
 before executing tests. Removing or unexpectedly adding a test fails the check;
 update the reviewed roster when intentionally changing this tier. The current
-names are full_track_policy, gyro_steering, hud_shift_scale, input_cadence,
+names are full_track_policy, guest_byte_loads, gyro_steering, hud_shift_scale,
+input_cadence,
 input_trace, input_replay_unconfigured, input_replay_invalid,
 input_replay_record, input_replay_playback, input_replay_stay,
 input_replay_delay, harness_report, harness_report_failed_replay, startup_mode, rom_startup, launcher_cli,
@@ -465,6 +466,7 @@ The current CMake file registers these tests:
 | render_workers | Host | No ROM; `AERO_RT64_WORKERS` accepts exactly three decimal counts from 0 to 64 and rejects anything else as a whole |
 | render_health | Host | No ROM or graphics device; synthetic timing for the slow-rendering warning, its likely-stall choice, repeat limit and recovery, and driver version decoding |
 | race_pacing | Host | No ROM or graphics device; synthetic timing for the end-of-race pacing line: late frames, pauses, slow display lists and an unfinished race |
+| guest_byte_loads | Host | Merged guest byte loads read the right address under the host compiler; catches the Clang 17 and 18 defect described in [PS5](ps5.md#the-race-entry-crash); no ROM |
 | gyro_steering | Host | Synthetic calibrated motion steering and manual input; no ROM or SDL |
 | texture_pack_download | Host | Release selection, SHA-256, staged download and pending-update install with a fake transport; N64ModernRuntime's JSON header, no ROM or network |
 | http_client | Host | The real HTTP client against `tests/http_client_server.py` on the loopback address: redirects, error replies, refusal and cancellation of stalled requests; Python and, on Linux, libcurl |

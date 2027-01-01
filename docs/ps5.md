@@ -1,12 +1,10 @@
 # PS5
 
-Status: experimental. The title boots and plays on one homebrew-enabled
-console: menus, race entry and repeated attract-mode races are confirmed with
-the validation build described in the race-entry crash investigation below.
-Without that mitigation, entering a race crashes the title; see the
-investigation section. Sound, controller input, rumble and saving are not
-verified yet, and no human has visually confirmed the picture, though the
-frame pacing logs show steady frame submission.
+Status: experimental. The game runs on one homebrew-enabled console with
+firmware 14.00. Three launches each played through attract-mode races, and a
+player reported that picture, sound, controls and rumble were good in a race.
+Saving is not verified. An earlier build crashed when a race started; see
+[the race-entry crash](#the-race-entry-crash) for the cause and the fix.
 
 This is a homebrew title for consoles that can already run homebrew. It draws
 with Mesa's RADV Vulkan driver, which is linked into the program because the
@@ -16,14 +14,12 @@ console has no Vulkan driver of its own.
 
 The port sets no firmware limit of its own. Your console needs a homebrew
 enabler that supports its firmware. The driver project also has to work there.
-The game has run on one console whose firmware version was not recorded; that
-is why the table below still has no row. Only add a row here after someone has
-run the console test or the game and reported exactly what happened, including
-the firmware version.
+Only add a row here after someone has run the console test or the game and
+reported exactly what happened, including the firmware version.
 
 | Firmware | Screen | Sound | Controllers | Game |
 | --- | --- | --- | --- | --- |
-| None confirmed | - | - | - | - |
+| 14.00 (launch model) | Good | Good | Controls and rumble good | Three launches ran attract-mode races; one race played with a controller |
 
 ## Play the game
 
@@ -113,7 +109,7 @@ repositories. They are GPL-3.0, like this project.
 
 ## How it fits together
 
-- Patches 0084 to 0092 hold the dependency changes; see
+- Patches 0084 to 0093 hold the dependency changes; see
   [the patch inventory](../patches/README.md).
 - CMake cross-compiles the game into static libraries with
   `cmake/ps5/toolchain.cmake` and `cmake/Ps5.cmake`. `scripts/build_ps5.py`
@@ -155,75 +151,40 @@ repositories. They are GPL-3.0, like this project.
 - Mesa needs a newer Meson than Ubuntu 24.04 ships, so the first build creates
   a pinned Python environment in `build-ps5/meson`.
 
-## The race-entry crash investigation
+## The race-entry crash
 
-Entering a race crashed the title deterministically at the same frame (vi 940,
-scene 2 to 5, race_mode 7) with a SIGSEGV in the game's main thread (N64 thread
-id 6, reported as "game thread 6"). The crash leaves no report from the in-process
-handler even with per-thread alternate signal stacks, so prospero's signal path
-cannot capture this fault class; evidence has to come from software validation
-built into the binary instead.
+Entering a race crashed the game's main thread at the same frame every time
+(vi 940, scene 2 to 5, race_mode 7). See
+[issue 224](https://github.com/alondero/aerogauge-recomp/issues/224).
+The cause is a code-generation bug in Clang 17 and 18, not a race condition.
 
-What the investigation established, in order:
+- `draw_fade` in `src/aero_race_intro.c` reads the red, green and blue bytes of
+  a color from guest memory and combines them. It first runs when a race fades in.
+- LLVM's AggressiveInstCombine pass merges the red and green reads into one
+  16-bit read. It stores the 64-bit offset of that read in a 32-bit constant.
+- Guest address conversion gives the read an offset of 0x80000002. As a signed
+  32-bit number, that is negative, so the program reads 4 GiB below the color.
+  Nothing is mapped there.
+- The pass has this defect in the LLVM 17 and 18 release sources. LLVM 19.1
+  keeps the offset at full width.
 
-- Uniform `-march=nehalem` fixed the earlier boot crash (see above); the
-  race-entry crash is a different, later fault.
-- Explicit 4 MiB pthread stacks for game threads (prospero's default is small)
-  are correct hygiene and stay, but do not fix this crash: a controlled A/B
-  build died at the same frame with them active.
-- The faulting frame is not a host stack overflow. The original reading of the
-  faulting instruction as a stack store assumed a frame pointer, but the build
-  is -O3 without frame pointers, so `rbp` is a general register there.
-- Guest memory geometry is fine: the whole 512 MiB window tests readable and
-  writable at startup, and the RDRAM base is normal.
-- A build validating every guest-memory access (MEM_W/H/B/HU/BU redefined in
-  recomp.h, range-checked against the committed window, violations logged with
-  register, offset and caller) survives race entry indefinitely: multiple full
-  attract-mode races, zero violations logged.
-- The same binary without only that validation dies at the exact same frame.
-  The validation fixes nothing itself; it only perturbs code layout and thread
-  timing. The crash is therefore timing- or layout-sensitive: a race condition
-  or an uninitialized/layout-dependent read, not deterministic corruption.
-- Because zero violations fire in long surviving runs, the fatal access is
-  either prevented from ever happening by the timing shift (consistent with a
-  race) or is a wild host-side pointer, which guest-memory validation cannot
-  see.
+`CMakeLists.txt` passes `-mllvm -aggressive-instcombine-max-scan-instrs=0` to
+the affected Clang versions on every platform. This turns off that one merge.
+The `guest_byte_loads` host test fails if the compiler still makes the error.
 
-What the validation actually changes was narrowed further: a build with
-`-fno-omit-frame-pointer` and no validation (frame pointers verified present in
-the binary) still dies at the same frame. The validation inlines use
-`__builtin_return_address`, which can force frame pointers, so frame pointers
-were a candidate explanation for the survival; they are now ruled out. The only
-remaining property unique to the validation build is the extra cost on each
-guest-memory access, so what suppresses the crash is slowing memory operations
-specifically, not general layout or instruction timing. That is the signature
-of a race in which one thread reads memory before another thread's writes are
-complete or visible.
+The crash is not specific to the console. An x64 Linux Release build made with
+Clang 18 crashed at the same point in headless mode, and completed race entry
+with the option. GCC does not have the defect, so the usual Linux build never
+showed it. The guest-memory validation that used to hide the crash did so by
+putting a check between the two reads, which stopped the merge.
 
-Open questions and next steps:
-
-- Why no in-process crash report is produced even with per-thread sigaltstack.
-- The race candidates are the main thread against the scheduler thread (id 4),
-  the audio thread (id 3), or RT64's display-list consumption. The crash frame
-  is the first race scene frame, when race-mode memory structures are first
-  built; look for a structure the main thread reads before the producing thread
-  has finished filling it.
-
-Reproduction recipe: `dist-variants/PPSA91301-validate` is the surviving
-instrumented build; rebuilding without `AERO_MEM_VALIDATE` in CMakeLists.txt
-produces the crashing one. Deploy either with the PS5Upload MCP tools
-(`upload_dir` to `/data/homebrew/PPSA91301`, `games_launch` PPSA91301), then
-read `data/console.log` on the console: death is the log freezing at vi 940
-right after `[fulltrack] course track=0`, survival is `[state] race started`
-followed by phase 3. Runtime addresses in prospero map to program.elf vmas by
-subtracting 0x900000000.
+The fixed build was then checked on a console with firmware 14.00. In all three
+launches, the game passed the crash point and was still running races more than
+17,000 VIs later.
 
 ## What is missing or untested
 
-- Confirmed on one console with the validation build: boot, menus, race entry
-  and repeated attract-mode races, with steady frame pacing. Not yet verified:
-  sound, controller input, rumble, saving, a human looking at the picture, and
-  any second console or specific firmware version.
+- Saving, and any second console or other firmware version.
 - Code mods. The console does not allow memory to be made executable in the
   usual way, and code mods need that. The menu explains that they are
   unavailable.

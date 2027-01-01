@@ -714,15 +714,5 @@
     "platforms": [
       "ps5"
     ]
-  },
-  {
-    "repository": "lib/N64ModernRuntime/N64Recomp",
-    "patch": "0094-runtime-guest-memory-access-validation.patch",
-    "platforms": [
-      "windows",
-      "linux",
-      "android",
-      "ps5"
-    ]
   }
 ]
