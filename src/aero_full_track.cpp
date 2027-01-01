@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "recomp.h"
@@ -106,17 +107,11 @@ struct CourseKey {
     }
 };
 
-struct Section {
-    uint32_t display_list;
-    uint8_t zone;
-};
-
 struct CulledView {
     uint32_t scene_camera = 0;
     aero::full_track::ViewHistory history;
-    std::unordered_map<uint32_t, uint8_t> object_zones;
+    std::unordered_set<uint32_t> course_objects;
     std::unordered_map<uint32_t, uint32_t> lists;
-    uint8_t visible_zones[VISIBLE_ZONE_COUNT] = {};
     uint32_t commands = 0, drawn_commands = 0;
 };
 
@@ -124,7 +119,7 @@ struct Bucket {
     uint16_t flags = 0, light = 0;
     int list = 0;
     uint32_t fake_entry = 0;
-    std::vector<Section> dls;
+    std::vector<uint32_t> dls;
 };
 
 struct BuiltCourse {
@@ -232,7 +227,7 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
                 g_course.buckets.push_back(Bucket{flags, light, list, 0, {}});
                 b = &g_course.buckets.back();
             }
-            b->dls.push_back({dl, zone_ids[zi]});
+            b->dls.push_back(dl);
             ++total;
         }
     }
@@ -259,7 +254,7 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
             return false;
         }
         uint32_t dl = dlcur;
-        for (const Section& section : b.dls) dlcur = put_command(rdram, dlcur, GFX_CALL_LIST, section.display_list);
+        for (const uint32_t section : b.dls) dlcur = put_command(rdram, dlcur, GFX_CALL_LIST, section);
         dlcur = put_command(rdram, dlcur, GFX_END_LIST, 0);
         ww(rdram, fake + ENTRY_DISPLAY_LIST, dl);
         whu(rdram, fake + ENTRY_FLAGS, b.flags);
@@ -354,12 +349,12 @@ void register_pvs_gated_sections(uint8_t* rdram, recomp_context* ctx,
 }
 
 void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t view, int vslot,
-                     int li, uint32_t counter_addr, uint32_t entry, uint8_t zone) {
+                     int li, uint32_t counter_addr, uint32_t entry) {
     uint32_t list = view + OBJECT_LISTS[li];
     uint32_t cnt = rw(rdram, counter_addr);
-    auto& object_zones = g_course.culled[vslot].object_zones;
+    auto& course_objects = g_course.culled[vslot].course_objects;
     if (cnt <= REAL_SLOTS) {
-        object_zones[list + cnt * NODE_SIZE] = zone;
+        course_objects.insert(list + cnt * NODE_SIZE);
         call3(rdram, ctx, rom_register_object, counter_addr, list, entry);
         return;
     }
@@ -374,7 +369,7 @@ void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t view, int vsl
     }
     ensure_side_init(rdram, ctx, vslot, li);
     uint32_t node = side_base(vslot, li) + s * NODE_SIZE;
-    object_zones[node] = zone;
+    course_objects.insert(node);
     call3(rdram, ctx, rom_register_object, counter_addr, node - cnt * NODE_SIZE, entry);
     if (s == 0) {
         uint32_t last_real = list + REAL_SLOTS * NODE_SIZE;
@@ -403,12 +398,6 @@ aero::full_track::Matrix load_fixed_matrix(uint8_t* rdram, uint32_t address) {
 
 CulledView* g_drawn_view = nullptr;
 
-bool in_visible_zone(const CulledView& view, uint8_t zone) {
-    for (uint8_t visible : view.visible_zones)
-        if (visible == zone) return true;
-    return false;
-}
-
 bool comparison_shows_everything() {
     constexpr uint32_t COMPARISON_FRAMES = 8;
     static const char* const knob = std::getenv("AERO_FT_CULL");
@@ -435,13 +424,13 @@ float output_aspect() {
 void cull_bucket(uint8_t* rdram, CulledView& view, const Bucket& bucket, const aero::full_track::Matrix& world,
                  uint32_t& arena) {
     const uint32_t start = arena;
-    for (const Section& section : bucket.dls) {
-        const auto& extent = g_course.extents.of(rdram, section.display_list);
+    for (const uint32_t section : bucket.dls) {
+        const auto& extent = g_course.extents.of(rdram, section);
         view.commands += extent.commands;
-        if (!in_visible_zone(view, section.zone) && extent.known &&
+        if (extent.known &&
             !view.history.sees(transformed(extent.box, world))) continue;
         view.drawn_commands += extent.commands;
-        arena = put_command(rdram, arena, GFX_CALL_LIST, section.display_list);
+        arena = put_command(rdram, arena, GFX_CALL_LIST, section);
     }
     const bool empty = arena == start;
     if (!empty) arena = put_command(rdram, arena, GFX_END_LIST, 0);
@@ -470,7 +459,7 @@ bool inherits_matrix(uint8_t* rdram, uint32_t node) {
     return node != 0 && rw(rdram, node + NODE_MATRIX_POINTER) == 0 && rbu(rdram, node + NODE_BILLBOARD) == 0;
 }
 
-bool object_is_hidden(uint8_t* rdram, CulledView& view, uint32_t node, uint8_t zone) {
+bool object_is_hidden(uint8_t* rdram, CulledView& view, uint32_t node) {
     const uint32_t matrix = rw(rdram, node + NODE_MATRIX_POINTER);
     const uint32_t list = rw(rdram, node + NODE_DISPLAY_LISTS);
     if (!vptr(list)) return false;
@@ -478,7 +467,7 @@ bool object_is_hidden(uint8_t* rdram, CulledView& view, uint32_t node, uint8_t z
     view.commands += extent.commands;
     const bool simple = rw(rdram, node + NODE_CHILD) == 0 && rw(rdram, node + NODE_DISPLAY_LISTS + 4) == 0 &&
                         rw(rdram, node + NODE_DISPLAY_LISTS + 8) == 0;
-    const bool hidden = simple && extent.known && vptr(matrix) && !in_visible_zone(view, zone) &&
+    const bool hidden = simple && extent.known && vptr(matrix) &&
                         !inherits_matrix(rdram, rw(rdram, node + NODE_NEXT)) &&
                         !view.history.sees(transformed(extent.box, load_fixed_matrix(rdram, matrix)));
     if (!hidden) view.drawn_commands += extent.commands;
@@ -502,10 +491,6 @@ extern "C" void aero_full_track_begin_view(uint8_t* rdram, gpr scene_camera) {
         if (view.scene_camera != static_cast<uint32_t>(scene_camera)) continue;
         trace_culling(view, slot);
         view.commands = view.drawn_commands = 0;
-        const uint32_t waypoint = rhu(rdram, g_course.views[slot] + COURSE_VIEW_WAYPOINT_INDEX);
-        const uint32_t zone = rbu(rdram, g_course.key.map + waypoint);
-        for (uint32_t i = 0; i < VISIBLE_ZONE_COUNT; ++i)
-            view.visible_zones[i] = rbu(rdram, g_course.key.vis + zone * VISIBLE_ZONE_COUNT + i);
         view.history.advance(aero::full_track::frustum(
             load_matrix(rdram, view.scene_camera + SCENE_CAMERA_VIEW_PROJECTION), output_aspect()));
         cull_sections(rdram, view, slot);
@@ -522,9 +507,9 @@ extern "C" uint32_t aero_full_track_visible_list(uint32_t display_list) {
 
 extern "C" int aero_full_track_hides(uint8_t* rdram, gpr node) {
     if (g_drawn_view == nullptr) return 0;
-    const auto found = g_drawn_view->object_zones.find(static_cast<uint32_t>(node));
-    return found != g_drawn_view->object_zones.end() &&
-           object_is_hidden(rdram, *g_drawn_view, found->first, found->second);
+    const uint32_t course_node = static_cast<uint32_t>(node);
+    return g_drawn_view->course_objects.count(course_node) != 0 &&
+           object_is_hidden(rdram, *g_drawn_view, course_node);
 }
 
 extern "C" int aero_full_track_sections(uint8_t* rdram, recomp_context* ctx) {
@@ -568,7 +553,7 @@ extern "C" int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx) {
     ww(rdram, translucent_counter, 1);
     int vslot = view_slot(view);
     g_course.culled[vslot].scene_camera = camera + RACE_CAMERA_SCENE;
-    g_course.culled[vslot].object_zones.clear();
+    g_course.culled[vslot].course_objects.clear();
 
     for (int zi = 0; zi < g_course.zones; zi++) {
         uint8_t zone = g_course.zone_ids[zi];
@@ -578,11 +563,11 @@ extern "C" int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx) {
         for (uint32_t e = o; ; e += OBJECT_ENTRY_SIZE) {
             uint16_t t = rhu(rdram, e + ENTRY_FLAGS) & ENTRY_KIND;
             if (t == ENTRY_OPAQUE || t == ENTRY_CUTOUT)
-                register_object(rdram, ctx, view, vslot, OPAQUE_OBJECTS, opaque_counter, e, zone);
+                register_object(rdram, ctx, view, vslot, OPAQUE_OBJECTS, opaque_counter, e);
             else if (t == ENTRY_DECAL || t == ENTRY_TRANSLUCENT_DECAL)
-                register_object(rdram, ctx, view, vslot, DECAL_OBJECTS, decal_counter, e, zone);
+                register_object(rdram, ctx, view, vslot, DECAL_OBJECTS, decal_counter, e);
             else if (t == ENTRY_TRANSLUCENT)
-                register_object(rdram, ctx, view, vslot, TRANSLUCENT_OBJECTS, translucent_counter, e, zone);
+                register_object(rdram, ctx, view, vslot, TRANSLUCENT_OBJECTS, translucent_counter, e);
             if (rw(rdram, e + OBJECT_ENTRY_SIZE) == 0) break;
         }
     }

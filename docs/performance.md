@@ -295,3 +295,49 @@ build; no generated source was edited. Android ARM64 built with NDK
 28.2.13676358, packaged as a debug APK, and passed `lintDebug`. No physical
 Android run, desktop GPU
 visual check or before/after frame-time measurement was performed.
+
+## Culling, shader cache and overlay (January 2027)
+
+These figures come from one Linux machine with four logical CPUs and the Vulkan
+software driver lavapipe, at 1600x900 with the USA ROM. Use them for command
+counts and relative start-up cost only. They say nothing about frame rates on a
+real GPU, and Direct3D 12 was not measured.
+
+### Whole-circuit culling
+
+`AERO_FT_CULL=compare` switches culling on and off every eight frames. Each race
+was paused and captured once a second. No pixel differed between the captures
+on any course.
+
+| Course, paused early in the race | Course commands | Drawn | Saved |
+| --- | ---: | ---: | ---: |
+| Canyon Rush | 10,128 | 4,147 | 59% |
+| Bikini Island | 8,472 | 4,286 | 49% |
+| Chinatown | 14,142 | 10,871 | 23% |
+| Chinatown Jam | 16,898 | 12,960 | 23% |
+
+The paused Chinatown views look down the length of the city, so most of it is
+in the picture. Over five samples of a moving race the two Chinatown courses
+saved 46% and 50%. Neo Arena and Neo Speed Way were not measured. Culling has no
+distance limit, so nothing in the picture is dropped.
+
+### Shader cache
+
+The same start was run with an empty cache and again with the cache it left. The
+driver's own disk cache was disabled for both.
+
+| | Empty cache | 33 cached shaders |
+| --- | ---: | ---: |
+| Shaders ready at the first renderer report | 1 | 33 |
+| First renderer report after launch | 9 s | 3 s |
+| Highest 99th percentile frame time reported | 6,770 ms | 1,799 ms |
+
+Each column is one run. lavapipe returned no useful pipeline data, so the gain
+comes from the stored shader descriptions. Plume's Direct3D 12 backend keeps no
+pipeline data, so only the shader descriptions can help there. That is untested.
+
+### Overlay cost
+
+`tests/measure_performance.ps1` has `overlay-off` and `overlay-detailed`
+scenarios and fails when the detailed overlay costs 2% or more. It needs Windows
+and has not been run for this change.

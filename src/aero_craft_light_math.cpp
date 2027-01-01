@@ -142,7 +142,7 @@ ReflectionTexel reflection_texel(int x, int y) {
     };
     const float sky = std::clamp(up * 1.4f, 0.0f, 1.0f);
     const float fresnel = edge * edge * edge * edge;
-    const float glints = band(0.46f, 0.07f) + band(0.66f, 0.03f) * 0.7f;
+    const float glints = band(0.44f, 0.12f) + band(0.72f, 0.05f) * 0.8f;
     const float seams = (x * 7 + y * 3) % 11 == 0 ? 0.85f : 1.0f;
     return {unsigned_byte((0.25f + sky * 0.75f) * 255),
             unsigned_byte((glints * 0.85f + fresnel * 0.5f + sky * 0.12f) * seams * 255)};

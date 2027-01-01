@@ -109,12 +109,21 @@ enum Command : uint8_t {
     COMMAND_TRIANGLE = 0xBF,
 };
 
+uint32_t resolve_segment(uint8_t* rdram, uint32_t address) {
+    constexpr uint32_t kSegments = 16, kOffset = 0x00FFFFFF;
+    const uint32_t segment = address >> 24;
+    if (segment == 0 || segment >= kSegments) return address;
+    const uint32_t base = static_cast<uint32_t>(ELEMENT_W(SEGMENT_TABLE, segment));
+    return (base + (address & kOffset)) | static_cast<uint32_t>(RDRAM_SEGMENT);
+}
+
 bool copy_shape(uint8_t* rdram, uint32_t source, overlay::Writer& out, int depth) {
     constexpr int kDeepest = 6;
     constexpr uint32_t kLongest = 2048, kBranch = 1;
-    if (depth > kDeepest) return false;
+    constexpr uint32_t kHighest = RESERVED_MEMORY - static_cast<uint32_t>(RDRAM_SEGMENT) - kLongest * DISPLAY_COMMAND_SIZE;
+    source = resolve_segment(rdram, source);
+    if (depth > kDeepest || source - static_cast<uint32_t>(RDRAM_SEGMENT) >= kHighest) return false;
     for (uint32_t i = 0; i < kLongest && !out.full(); ++i, source += DISPLAY_COMMAND_SIZE) {
-        if (source - static_cast<uint32_t>(RDRAM_SEGMENT) >= RESERVED_MEMORY - static_cast<uint32_t>(RDRAM_SEGMENT)) return false;
         const uint32_t word = static_cast<uint32_t>(POINTEE_W(overlay::pointer(source)));
         const uint32_t argument = static_cast<uint32_t>(MEM_W(DISPLAY_COMMAND_ARGUMENT, overlay::pointer(source)));
         switch (word >> 24) {
@@ -146,6 +155,7 @@ uint32_t shape_of(uint8_t* rdram, uint32_t display_list) {
     out.command(GFX_END_LIST, 0);
     const bool usable = copied && !out.full();
     if (usable) g_meshes.cursor = out.cursor();
+    else AERO_LOG_WARN("light", "craft list %08X has no reflection\n", display_list);
     return g_meshes.copies[display_list] = usable ? start : 0;
 }
 
@@ -218,7 +228,7 @@ int put_craft(uint8_t* rdram, overlay::Writer& out, gpr car, const Color& tint, 
 
 uint32_t reflections(uint8_t* rdram, gpr scene_camera, int view) {
     constexpr uint32_t kLookBytes = 0x20;
-    constexpr float kStrength = 0.62f;
+    constexpr float kStrength = 0.8f;
     if (aero_setting_int(AERO_SETTING_ENHANCED_CRAFT_LIGHTING) != CRAFT_LIGHTING_REFLECTIVE) return 0;
     const uint32_t frame = static_cast<uint32_t>(GLOBAL_W(FRAME_INDEX)) % kFrames;
     const uint32_t look = kLists + (frame * kViews + static_cast<uint32_t>(view)) * kListBytes;

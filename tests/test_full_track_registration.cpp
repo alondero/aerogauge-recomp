@@ -271,12 +271,12 @@ void test_culled_sections() {
 
     aero_full_track_begin_view(rdram, address(scene_camera));
     assert((visible_sections(bucket) == std::vector<uint32_t>{
-        list(0), list(1), list(zone_of[UNKNOWN]), list(zone_of[AHEAD]), list(7)}));
+        list(zone_of[UNKNOWN]), list(zone_of[AHEAD])}));
 
     output_aspect = 32.0f / 9.0f;
     aero_full_track_begin_view(rdram, address(scene_camera));
     assert((visible_sections(bucket) == std::vector<uint32_t>{
-        list(0), list(1), list(zone_of[UNKNOWN]), list(zone_of[ASIDE]), list(zone_of[AHEAD]), list(7)}));
+        list(zone_of[UNKNOWN]), list(zone_of[ASIDE]), list(zone_of[AHEAD])}));
 
     aero_full_track_begin_view(rdram, address(scene_camera + 0x1000));
     assert(visible_sections(bucket).size() == 8);
@@ -311,7 +311,7 @@ void test_culled_objects() {
     const auto hidden = [&](uint32_t zone) { return aero_full_track_hides(rdram, address(node(zone))) != 0; };
     assert(!hidden(4));
     aero_full_track_begin_view(rdram, address(scene_camera));
-    assert(!hidden(0) && !hidden(1) && !hidden(7));
+    assert(hidden(0) && hidden(1) && hidden(7));
     assert(!hidden(3) && hidden(2) && hidden(4));
     assert(!hidden(5));
     assert(!hidden(6));
