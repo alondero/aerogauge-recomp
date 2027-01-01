@@ -1,12 +1,10 @@
 # PS5
 
-Status: experimental. Menus, race entry and repeated attract-mode races ran on
-one homebrew-enabled console with an earlier diagnostic build. Without its extra
-checks, entering a race crashed the title. The cause was a compiler bug that the
-build now avoids; see [the race-entry crash](#the-race-entry-crash). The fixed
-build has not run on a console yet. Sound, controller input, rumble and saving
-are not verified, and no human has visually confirmed the picture, though the
-frame pacing logs show steady frame submission.
+Status: experimental. The game runs on one homebrew-enabled console with
+firmware 14.00. Three launches each played through attract-mode races, and a
+player reported that picture, sound, controls and rumble were good in a race.
+Saving is not verified. An earlier build crashed when a race started; see
+[the race-entry crash](#the-race-entry-crash) for the cause and the fix.
 
 This is a homebrew title for consoles that can already run homebrew. It draws
 with Mesa's RADV Vulkan driver, which is linked into the program because the
@@ -16,14 +14,12 @@ console has no Vulkan driver of its own.
 
 The port sets no firmware limit of its own. Your console needs a homebrew
 enabler that supports its firmware. The driver project also has to work there.
-The game has run on one console whose firmware version was not recorded; that
-is why the table below still has no row. Only add a row here after someone has
-run the console test or the game and reported exactly what happened, including
-the firmware version.
+Only add a row here after someone has run the console test or the game and
+reported exactly what happened, including the firmware version.
 
 | Firmware | Screen | Sound | Controllers | Game |
 | --- | --- | --- | --- | --- |
-| None confirmed | - | - | - | - |
+| 14.00 (launch model) | Good | Good | Controls and rumble good | Three launches ran attract-mode races; one race played with a controller |
 
 ## Play the game
 
@@ -182,13 +178,13 @@ with the option. GCC does not have the defect, so the usual Linux build never
 showed it. The guest-memory validation that used to hide the crash did so by
 putting a check between the two reads, which stopped the merge.
 
+The fixed build was then checked on a console with firmware 14.00. In all three
+launches, the game passed the crash point and was still running races more than
+17,000 VIs later.
+
 ## What is missing or untested
 
-- Confirmed on one console with the earlier diagnostic build: boot, menus, race
-  entry and repeated attract-mode races, with steady frame pacing. Not yet
-  verified: the build without that instrumentation, sound, controller input,
-  rumble, saving, a human looking at the picture, and any second
-  console or specific firmware version.
+- Saving, and any second console or other firmware version.
 - Code mods. The console does not allow memory to be made executable in the
   usual way, and code mods need that. The menu explains that they are
   unavailable.

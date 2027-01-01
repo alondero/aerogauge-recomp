@@ -24,7 +24,7 @@ For the PS5 homebrew title, follow [PS5](docs/ps5.md#build-it).
 | x64 Linux | GCC and G++ | RT64 with Vulkan | Supported |
 | ARM64 Linux | GCC and G++ | RT64 with Vulkan | Supported |
 | ARM64 Android | Android NDK 28 and Gradle | RT64 with Vulkan (system or imported driver) | Supported |
-| x64 Linux, targeting PS5 | Clang 18 plus the pinned PS5 payload SDK | RT64 with Vulkan through bundled Mesa RADV | Experimental; no console validation yet |
+| x64 Linux, targeting PS5 | Clang 18 plus the pinned PS5 payload SDK | RT64 with Vulkan through bundled Mesa RADV | Experimental; tested on one console |
 | macOS | - | - | Not supported by this branch |
 
 The source tree does not provide the macOS window and input wiring. An upstream
