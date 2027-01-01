@@ -1,8 +1,12 @@
 # PS5
 
-Status: experimental and untested on a console. The package build is modeled
-on the Automobili Lamborghini PS5 port, but no AeroGauge firmware result has
-been recorded yet.
+Status: experimental. The title boots and plays on one homebrew-enabled
+console: menus, race entry and repeated attract-mode races are confirmed with
+the validation build described in the race-entry crash investigation below.
+Without that mitigation, entering a race crashes the title; see the
+investigation section. Sound, controller input, rumble and saving are not
+verified yet, and no human has visually confirmed the picture, though the
+frame pacing logs show steady frame submission.
 
 This is a homebrew title for consoles that can already run homebrew. It draws
 with Mesa's RADV Vulkan driver, which is linked into the program because the
@@ -12,8 +16,10 @@ console has no Vulkan driver of its own.
 
 The port sets no firmware limit of its own. Your console needs a homebrew
 enabler that supports its firmware. The driver project also has to work there.
-No AeroGauge result is confirmed yet. Only add a row here after someone has run
-the console test or the game and reported exactly what happened.
+The game has run on one console whose firmware version was not recorded; that
+is why the table below still has no row. Only add a row here after someone has
+run the console test or the game and reported exactly what happened, including
+the firmware version.
 
 | Firmware | Screen | Sound | Controllers | Game |
 | --- | --- | --- | --- | --- |
@@ -214,8 +220,10 @@ subtracting 0x900000000.
 
 ## What is missing or untested
 
-- No console, firmware, graphics, sound, controller, rumble or save result is
-  confirmed for AeroGauge yet.
+- Confirmed on one console with the validation build: boot, menus, race entry
+  and repeated attract-mode races, with steady frame pacing. Not yet verified:
+  sound, controller input, rumble, saving, a human looking at the picture, and
+  any second console or specific firmware version.
 - Code mods. The console does not allow memory to be made executable in the
   usual way, and code mods need that. The menu explains that they are
   unavailable.

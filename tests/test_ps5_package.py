@@ -84,6 +84,19 @@ class ArchConsistencyTests(unittest.TestCase):
             ])
             self.assertIsNone(build_ps5.arch_consistency_error(path))
 
+    def test_missing_compile_commands_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = Path(folder, "compile_commands.json")
+            error = build_ps5.arch_consistency_error(missing)
+            self.assertIsNotNone(error)
+
+    def test_corrupt_compile_commands_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "compile_commands.json")
+            path.write_text("{ not json", encoding="utf-8")
+            error = build_ps5.arch_consistency_error(path)
+            self.assertIsNotNone(error)
+
     def test_current_build_tree_is_consistent(self):
         path = ROOT / "build-ps5/game/compile_commands.json"
         if not path.exists():
@@ -111,6 +124,7 @@ class ToolchainTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(build_ps5, "ROOT", Path(folder)), \
                 mock.patch.object(build_ps5, "WORK", Path(folder, "build-ps5")), \
+                mock.patch.object(build_ps5, "arch_consistency_error", return_value=None), \
                 mock.patch.object(build_ps5, "run") as run:
             build_ps5.build_game({}, 2, "/usr/bin/clang-18", "/usr/bin/ld.lld-18")
         commands = [call.args for call in run.call_args_list]

@@ -157,30 +157,15 @@ extern "C" void aero_mem_violation(uint64_t host_index, uint64_t reg, uint64_t o
     aero_log_flush();
 }
 
-static void probe_guest_memory(uint8_t* rdram) {
-    static const uint32_t windows[] = {0x1000u, 0x7FF000u, 0x4000000u, 0x10000000u, 0x1F000000u};
-    for (uint32_t off : windows) {
-        uint8_t* p = rdram + off;
-        uint8_t saved[16];
-        memcpy(saved, p, 16);
-        for (int i = 0; i < 16; i++) p[i] = (uint8_t)(0xA0 + i);
-        bool ok = true;
-        for (int i = 0; i < 16; i++) ok = ok && p[i] == (uint8_t)(0xA0 + i);
-        memcpy(p, saved, 16);
-        AERO_LOG_INFO("probe", "mem window 0x%08x: %s\n", off, ok ? "RW-ok" : "BROKEN");
-    }
-}
-
 static void on_init_cb(uint8_t* rdram, recomp_context*) {
     g_aero_rdram = rdram;
     aero::session_input::attach_memory(rdram);
-    fprintf(stderr, "stderr-probe: visible in console.log if captured\n");
-    fflush(stderr);
+#if defined(__PROSPERO__) && defined(AERO_PROBE_MEM)
     AERO_LOG_INFO("probe", "rdram base %p\n", (void*)rdram);
-    probe_guest_memory(rdram);
     aero_log_flush();
     AERO_LOG_INFO("probe", "init complete; entering aero_start_program @ 0x%08x\n",
                   AERO_ENTRY(aero_start_program));
+#endif
 }
 
 static void thread_create_cb(uint8_t*, recomp_context*) {

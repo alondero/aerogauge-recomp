@@ -330,7 +330,11 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(aerogauge_modern PRIVATE nfd)
     endif()
     target_link_libraries(aerogauge_modern PRIVATE aero_settings aero_music)
-    target_compile_definitions(aerogauge_modern PRIVATE AERO_PROBE_MEM AERO_MEM_VALIDATE)
+    if(AERO_PS5)
+        # Validation instrumentation is the mitigation keeping race entry alive on
+        # prospero (issue 224); defining it elsewhere would only cost performance.
+        target_compile_definitions(aerogauge_modern PRIVATE AERO_PROBE_MEM AERO_MEM_VALIDATE)
+    endif()
     if(WIN32)
         target_compile_definitions(aerogauge_modern PRIVATE SDL_MAIN_HANDLED)
     endif()

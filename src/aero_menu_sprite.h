@@ -117,8 +117,8 @@ static inline gpr aero_menu_query(uint8_t* rdram, recomp_context* ctx, uint32_t 
 }
 
 static inline int aero_guest_vaddr_valid(int64_t vaddr) {
-    const int64_t index = vaddr - (int64_t)0xFFFFFFFF80000000LL;
-    return (uint64_t)index < (uint64_t)(512u * 1024u * 1024u);
+    const uint32_t index = (uint32_t)vaddr + KSEG0_TO_PHYSICAL;
+    return index < 512u * 1024u * 1024u;
 }
 
 #if defined(AERO_PROBE_MEM)

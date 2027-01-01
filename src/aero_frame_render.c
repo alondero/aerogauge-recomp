@@ -22,7 +22,6 @@ enum {
 };
 
 #define F3DEX_LINE_CODE RSP_BOOT_CODE_END
-#define KSEG0_TO_PHYSICAL (1u << 31)
 
 static uint32_t physical_address(uint8_t* rdram, recomp_context* ctx, gpr address) {
     ctx->r4 = address;

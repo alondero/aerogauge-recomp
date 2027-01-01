@@ -210,8 +210,9 @@ def arch_consistency_error(compile_commands):
     """
     try:
         entries = json.loads(Path(compile_commands).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
+    except (OSError, json.JSONDecodeError) as problem:
+        return (f"cannot verify arch consistency: {compile_commands} is missing or unreadable "
+                f"({problem}); the build must not link unchecked objects")
     signatures = {}
     for entry in entries:
         command = entry.get("command") or " ".join(entry.get("arguments", []))
