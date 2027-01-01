@@ -48,6 +48,36 @@ const std::vector<Control>& controls() {
          "<br /><br />Original is the Nintendo 64 fog. Subtle and Cinematic use a colour chosen for each circuit. "
          "Off keeps distant scenery clear.",
          {"Original", "Subtle", "Cinematic", "Off"}},
+        {AERO_SETTING_ENHANCED_CRAFT_LIGHTING, "graphics", "effects", nullptr, "Craft lighting",
+         "Lights each craft from its surroundings: a coloured edge for every circuit, neon from tunnels, a glow from "
+         "Turbo and a flash on impact.<br /><br />Reflective adds a metallic sheen to the bodywork and canopy. "
+         "Off is the Nintendo 64 lighting.",
+         {"Off", "Standard", "Reflective"}},
+        {AERO_SETTING_FX_QUALITY, "graphics", "effects", nullptr, "Trails and sparks",
+         "Adds exhaust ribbons, wingtip trails, showers of sparks and water spray. High uses longer trails and more "
+         "sparks. Original keeps the Nintendo 64 effects only.",
+         {"Original", "Enhanced", "High"}},
+
+        {AERO_SETTING_DRS_ENABLED, "graphics", "performance", "Performance", "Dynamic resolution",
+         "Lowers the resolution of the 3D picture when the graphics card cannot keep up, and raises it again when it "
+         "can. The Modern race display and menus stay sharp."},
+        {AERO_SETTING_DRS_TARGET_FPS, "graphics", "performance", nullptr, "Dynamic resolution target",
+         "The frame rate to protect. Display follows the Frame rate setting.",
+         {"Display", "60 fps", "120 fps", "Custom"}},
+        {AERO_SETTING_DRS_MANUAL_FPS, "graphics", "performance", nullptr, "Custom target",
+         "The frame rate to protect, in frames per second.", {}, 1, 0, false},
+        {AERO_SETTING_DRS_MIN_SCALE, "graphics", "performance", nullptr, "Lowest resolution",
+         "How far the resolution may drop. 1.00 is the Resolution setting.", {}, 0.05, 2, false},
+        {AERO_SETTING_DRS_MAX_SCALE, "graphics", "performance", nullptr, "Highest resolution",
+         "How far the resolution may rise when there is time to spare. Above 1.00 smooths edges by drawing more "
+         "detail than the Resolution setting asks for.", {}, 0.05, 2, false},
+        {AERO_SETTING_PERF_OVERLAY, "graphics", "performance", nullptr, "Performance overlay",
+         "Shows how fast the game is drawn, apart from how fast it runs. F3 steps through the choices."
+         "<br /><br />Minimal shows the frame rate, the simulation rate and the resolution. Detailed adds frame "
+         "times and renderer queues. Graph adds a live frame time trace.",
+         {"Off", "Minimal", "Detailed", "Graph"}},
+        {AERO_SETTING_PERF_OVERLAY_CORNER, "graphics", "performance", nullptr, "Overlay corner",
+         "Where the performance overlay sits.", {"Top left", "Top right", "Bottom left", "Bottom right"}},
 
         {AERO_SETTING_TEXTURE_FILTERING, "graphics", "filtering", nullptr, "Texture smoothing",
          "Original uses the Nintendo 64's own three-point smoothing. Modern is even and free of diagonal creases. "
@@ -84,6 +114,20 @@ const std::vector<Control>& controls() {
          "Shakes the view on Turbo and when you hit a wall or another craft. 0% turns it off."},
         {AERO_SETTING_CAMERA_BANK_FOLLOW, "camera", "", nullptr, "Lean into corners",
          "How much the horizon tilts with your craft. Lower this if the motion is uncomfortable."},
+
+        {AERO_SETTING_HUD_STYLE, "camera", "", "Race display", "Style",
+         "Classic is the Nintendo 64 display. Modern redraws it at your screen's full resolution with split times, "
+         "a live circuit map and Turbo and heat gauges. Minimal shows the essentials without panels."
+         "<br /><br />Off hides the gauges. Announcements always stay on.",
+         {"Classic", "Modern", "Minimal", "Off"}},
+        {AERO_SETTING_HUD_SPEED_UNIT, "camera", "", nullptr, "Speed unit",
+         "The unit on the Modern and Minimal speedometer.", {"km/h", "mph"}},
+        {AERO_SETTING_HUD_SCALE, "camera", "", nullptr, "Display size",
+         "How large the Modern and Minimal displays are. Narrow windows limit this so that nothing overlaps."},
+        {AERO_SETTING_HUD_OPACITY, "camera", "", nullptr, "Display opacity",
+         "How solid the Modern and Minimal displays are."},
+        {AERO_SETTING_HUD_SHOW_SPLITS, "camera", "", nullptr, "Split times",
+         "Compares each third of a lap with your best lap this session. Green is faster and red is slower."},
 
         {AERO_SETTING_SKIP_QUALIFYING, "gameplay", "", "Race", "Skip qualifying",
          "Goes straight to the race in Single Race and Grand Prix, starting from the place you choose here. "

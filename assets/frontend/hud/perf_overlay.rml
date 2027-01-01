@@ -1,0 +1,29 @@
+<rml>
+<head>
+    <title>Performance overlay</title>
+    <link type="text/rcss" href="perf_overlay.rcss"/>
+</head>
+<body id="perf-overlay" class="minimal right top">
+    <div id="panel">
+        <hud-canvas class="plate"/>
+        <div class="tag">RENDER</div>
+        <div class="fps">0</div>
+        <div class="fps-unit">FPS</div>
+        <div class="summary">
+            <div class="row"><div class="name">SIM</div><div class="value" id="simulation">30 HZ</div></div>
+            <div class="row"><div class="name">RES</div><div class="value" id="scale">100%</div></div>
+        </div>
+        <div class="details">
+            <div class="row"><div class="name">FRAME</div><div class="value" id="frame">0.0 / 0.0 / 0.0</div></div>
+            <div class="row"><div class="name">RENDER/GPU</div><div class="value" id="render">0.0 / 0.0</div></div>
+            <div class="row"><div class="name">VI/GAME</div><div class="value" id="guest">0 / 0 HZ</div></div>
+            <div class="row"><div class="name">PICTURE</div><div class="value" id="picture">0X0</div></div>
+            <div class="row"><div class="name">SHADERS</div><div class="value" id="shaders">0 / 0</div></div>
+            <div class="row"><div class="name">TEXTURES</div><div class="value" id="textures">0</div></div>
+            <div class="row"><div class="name">AUDIO GAPS</div><div class="value" id="audio">0</div></div>
+            <div class="row"><div class="name">BACKEND</div><div class="value" id="backend">VULKAN</div></div>
+        </div>
+        <div class="graph"><hud-canvas class="trace"/><div class="peak">0 MS</div></div>
+    </div>
+</body>
+</rml>

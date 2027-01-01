@@ -257,6 +257,11 @@ void refresh_graphics_layout() {
     const bool custom_effects = staged<int>(page, "post_process_preset") == POST_PROCESS_CUSTOM;
     for (const char* id : {"bloom_intensity", "speed_blur_strength", "tonemap_mode", "vignette_strength"})
         page.update_option_hidden(id, !custom_effects);
+    const bool dynamic = std::get<bool>(page.get_temp_option_value("drs_enabled"));
+    for (const char* id : {"drs_target_fps", "drs_min_scale", "drs_max_scale"}) page.update_option_hidden(id, !dynamic);
+    page.update_option_hidden("drs_manual_fps",
+        !dynamic || staged<int>(page, "drs_target_fps") != DRS_TARGET_MANUAL);
+    page.update_option_hidden("perf_overlay_corner", staged<int>(page, "perf_overlay") == PERF_OVERLAY_OFF);
     updating_graphics = false;
 }
 
@@ -514,7 +519,7 @@ void create_audio_page() {
 }
 
 void create_camera_page() {
-    auto& page = recompui::config::create_config_tab("Camera", "camera", false);
+    auto& page = recompui::config::create_config_tab("Camera & HUD", "camera", false);
     page.external_storage = true;
     page.set_load_callback([] { sync_settings(recompui::config::get_config("camera"), "camera"); });
     add_settings(page, "camera");
@@ -692,6 +697,7 @@ void create_graphics_page() {
     lock(page, "track_visibility", {"AERO_FULL_TRACK", "AERO_DRAW_DISTANCE_SCALE"});
 
     add_settings(page, "graphics", "effects");
+    add_settings(page, "graphics", "performance");
 
     recompui::config::add_section("graphics", "show_advanced", "Advanced");
     page.add_bool_option("show_advanced", "Show advanced settings",

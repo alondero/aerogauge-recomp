@@ -29,7 +29,7 @@ uint64_t          g_stream_generation = 0;
 uint64_t          g_generation = 0;
 bool              g_suspended = false;
 bool              g_playback_started = false;
-uint32_t          g_playback_rebuffers = 0;
+std::atomic<uint32_t> g_playback_rebuffers{0};
 bool              g_playback_stats = false;
 std::atomic<bool> g_device_opened{false};
 std::atomic<bool> g_init_logged{false};
@@ -80,7 +80,7 @@ void queue_output_locked(const void* data, uint32_t bytes) {
         g_playback_started = false;
         ++g_playback_rebuffers;
         if (g_playback_stats) {
-            AERO_LOG_WARN("probe", "audio: playback starved; rebuffers=%u\n", g_playback_rebuffers);
+            AERO_LOG_WARN("probe", "audio: playback starved; rebuffers=%u\n", g_playback_rebuffers.load());
         }
     }
     if (SDL_QueueAudio(g_dev, data, bytes) != 0) {
@@ -94,7 +94,7 @@ void queue_output_locked(const void* data, uint32_t bytes) {
         SDL_PauseAudioDevice(g_dev, 0);
         g_playback_started = true;
         if (g_playback_stats) {
-            AERO_LOG_INFO("probe", "audio: playback started; rebuffers=%u\n", g_playback_rebuffers);
+            AERO_LOG_INFO("probe", "audio: playback started; rebuffers=%u\n", g_playback_rebuffers.load());
         }
     }
 }
@@ -405,6 +405,8 @@ void get_callbacks(ultramodern::audio_callbacks_t* out) {
     out->get_frames_remaining = &get_frames_remaining;
     out->set_frequency        = &set_frequency;
 }
+
+uint32_t playback_rebuffers() { return g_playback_rebuffers.load(std::memory_order_relaxed); }
 
 void set_suspended(bool suspended) {
     std::lock_guard<std::mutex> lock(g_state_mtx);

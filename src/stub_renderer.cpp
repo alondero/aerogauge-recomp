@@ -9,6 +9,7 @@
 #include <sstream>
 #include <vector>
 
+#include "aero_craft_light_math.h"
 #include "ultramodern/renderer_context.hpp"
 
 #include "aero_rt64.h"
@@ -1356,12 +1357,15 @@ static void write_light(FakeMem& m, uint32_t off, const TLight& L) {
     m.w8(off + 8, (uint8_t)L.dx); m.w8(off + 9, (uint8_t)L.dy); m.w8(off + 10, (uint8_t)L.dz);
 }
 
-static void run_case(const char* name, bool lit, bool rot_z90,
-                     int8_t n0, int8_t n1, int8_t n2) {
+struct Lights { TLight first, second, ambient; };
+struct Shade { int red, green, blue; };
+
+static Shade run_case(const char* name, bool lit, bool rot_z90,
+                      int8_t n0, int8_t n1, int8_t n2, const Lights& lights = {kL0, kL1, kAmb}) {
     FakeMem m;
-    write_light(m, 0x2000, kL0);
-    write_light(m, 0x2010, kL1);
-    write_light(m, 0x2020, kAmb);
+    write_light(m, 0x2000, lights.first);
+    write_light(m, 0x2010, lights.second);
+    write_light(m, 0x2020, lights.ambient);
     static const int16_t kRotZ90[16] = {0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     for (int i = 0; i < 16; ++i) {
         m.w16(0x2800 + i * 2, (uint16_t)kRotZ90[i]);
@@ -1403,6 +1407,42 @@ static void run_case(const char* name, bool lit, bool rot_z90,
     std::printf("[light-selftest] case=%s rgb=(%u,%u,%u) tris_drawn=%u pixels=%u\n",
                 name, fb.rgb[idx + 0], fb.rgb[idx + 1], fb.rgb[idx + 2],
                 rs.tris_drawn, rs.pixels);
+    return {fb.rgb[idx + 0], fb.rgb[idx + 1], fb.rgb[idx + 2]};
+}
+
+static Lights lights_from(const aero::craft_light::Settings& s) {
+    return {{s.color[0], s.color[1], s.color[2], s.direction[0], s.direction[1], s.direction[2]},
+            {s.second_color[0], s.second_color[1], s.second_color[2],
+             s.second_direction[0], s.second_direction[1], s.second_direction[2]},
+            {s.ambient[0], s.ambient[1], s.ambient[2], 0, 0, 0}};
+}
+
+struct Look { int contrast, hue_shift; };
+
+static Look measure_look(const char* name, const Lights& lights) {
+    static const int8_t kNormals[][3] = {{40, 110, 45}, {-90, 0, -90}, {0, -127, 0}, {-127, 0, 0}, {0, 0, -127}};
+    int darkest = 255 * 3, brightest = 0, hue = 0;
+    for (const auto& n : kNormals) {
+        const Shade shade = run_case(name, true, false, n[0], n[1], n[2], lights);
+        const int light = shade.red + shade.green + shade.blue;
+        darkest = std::min(darkest, light);
+        brightest = std::max(brightest, light);
+        hue = std::max(hue, std::abs(shade.red - shade.blue));
+    }
+    return {brightest - darkest, hue};
+}
+
+static bool check_craft_lighting() {
+    using namespace aero::craft_light;
+    const Settings base{{80, 80, 80}, {190, 190, 190}, {40, 110, 45}, {0, 0, 0}, {0, 0, 0}};
+    CraftState state;
+    state.course_color = base.color;
+    const Look off = measure_look("craft_off", lights_from(base));
+    const Look lit = measure_look("craft_reflective", lights_from(CraftLight().apply(base, state)));
+    const bool pass = lit.contrast > off.contrast && lit.hue_shift > off.hue_shift + 20;
+    std::printf("[light-selftest] craft lighting: contrast %d to %d, hue shift %d to %d: %s\n",
+                off.contrast, lit.contrast, off.hue_shift, lit.hue_shift, pass ? "PASS" : "FAIL");
+    return pass;
 }
 
 }
@@ -1414,8 +1454,9 @@ int run_lighting_selftest() {
     selftest::run_case("n_along_L1",  true, false,  11, 45,  101);
     selftest::run_case("n_back_both", true, false,   0, -128,  0);
     selftest::run_case("rotz90_n_plus_x", true, true, 127, 0, 0);
+    const bool pass = selftest::check_craft_lighting();
     std::printf("[light-selftest] done\n");
-    return 0;
+    return pass ? 0 : 1;
 }
 
 }

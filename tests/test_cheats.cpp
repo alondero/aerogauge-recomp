@@ -30,6 +30,7 @@ static unsigned projections;
 static unsigned haptics_ticks;
 
 extern "C" void aero_haptics_race_tick(uint8_t*, gpr) { ++haptics_ticks; }
+extern "C" void aero_craft_light_published(uint8_t*, gpr, gpr) {}
 
 static void project(uint8_t*, recomp_context* ctx) {
     ++projections;

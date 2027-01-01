@@ -1,5 +1,6 @@
 #include "aero_display_list.h"
 #include "aero_guest_math.h"
+#include "aero_hud_telemetry.h"
 #include "aero_port_seams.h"
 
 static void emit(uint8_t* rdram, uint32_t w0, uint32_t w1) {
@@ -292,9 +293,10 @@ static void draw_node(uint8_t* rdram, recomp_context* ctx, gpr node) {
         AERO_CALL(aero_emit_billboard_matrix);
     }
     for (int32_t i = 0; i < NODE_DISPLAY_LIST_COUNT; ++i) {
-        const int32_t display_list = MEM_W(NODE_DISPLAY_LISTS + i * WORD_SIZE, node);
+        const uint32_t display_list =
+            aero_full_track_visible_list((uint32_t)MEM_W(NODE_DISPLAY_LISTS + i * WORD_SIZE, node));
         if (display_list != 0) {
-            emit(rdram, GFX_CALL_LIST, (uint32_t)display_list);
+            emit(rdram, GFX_CALL_LIST, display_list);
         }
     }
     const int32_t child = MEM_W(NODE_CHILD, node);
@@ -310,7 +312,7 @@ void aero_draw_node_tree(uint8_t* rdram, recomp_context* ctx) {
     gpr node = ctx->r4;
     ctx->r29 = ADD32(caller_stack, -FRAME_SIZE);
     do {
-        if ((MEM_HU(NODE_FLAGS, node) & NODE_FLAG_HIDDEN) == 0) {
+        if ((MEM_HU(NODE_FLAGS, node) & NODE_FLAG_HIDDEN) == 0 && !aero_full_track_hides(rdram, node)) {
             draw_node(rdram, ctx, node);
         }
         node = MEM_W(NODE_NEXT, node);
@@ -373,6 +375,7 @@ void aero_draw_layer_overlays(uint8_t* rdram, recomp_context* ctx) {
         if (MEM_B(SETUP_MODE, RACE_SETUP) == RACE_MODE_VERSUS) {
             menu = index == 0 ? PAUSE_MENU_PLAYER_1 : PAUSE_MENU_PLAYER_2;
         }
+        aero_hud_withdraw();
         shade_screen(rdram, ctx, cursor, PAUSE_ALPHA);
         ctx->r4 = cursor;
         ctx->r5 = menu;

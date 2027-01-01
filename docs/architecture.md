@@ -174,9 +174,12 @@ Several port features write directly into guest memory:
 
 1. full-track mode builds synthetic display lists in an unused high RDRAM
    region and links them into game-owned node lists;
-2. the HUD pass re-emits commands and changes a matrix through the game's
+2. craft reflections and the modern effects build display lists in the same
+   region, which `src/aero_reserved_memory.h` divides, and
+   `src/aero_scene_overlays.cpp` links them in before the race display;
+3. the HUD pass re-emits commands and changes a matrix through the game's
    display-list cursor; and
-3. save-state loading copies a snapshot over the low 8 MiB and repairs a
+4. save-state loading copies a snapshot over the low 8 MiB and repairs a
    small set of native thread-context references.
 
 This works only because the current ROM layout, allocator use, byte order,

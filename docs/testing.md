@@ -444,6 +444,12 @@ The current CMake file registers these tests:
 | music_pack_race | ROM | Races headless with a generated pack. Passes when both the race song and the final-lap song start in order, the rendered music is not silent and the game shuts down cleanly. Takes about 35 seconds |
 | filtering_and_haze | Host | No ROM. Checks that the filtering settings map to the renderer configuration, that unknown values keep the default, and that course haze keeps the original fog under Original, thickens with distance, leaves nearby track clear and survives the game's own fog encoding at every draw distance |
 | haze_render | ROM | Draws the same Canyon Rush frames headless with haze Off and Subtle. Passes when changed pixels move towards the haze colour and the track beside the car stays clear. Takes about 25 seconds |
+| modern_hud | Host | No ROM. Checks the Modern race display's data: unit conversion, split and time text, heat thresholds, sector and lap splits across restarts and courses, hiding while paused, a frame shared between threads, and a circuit map that stays inside its box |
+| drs_and_perf_overlay | Host | No ROM. Checks the dynamic resolution controller (limits, recovery, no oscillation at a steady load) and the overlay's frame ring, percentiles and rates |
+| perf_overlay_rml | Host | RmlUi; no ROM, window or graphics device. Lays out the performance overlay in every mode and corner |
+| enhanced_craft_lighting | Host | No ROM. Checks that craft light colours and directions stay in range, that the impact flash fades back to the exact light before it, the Turbo and tunnel tints, and the reflection axes and picture |
+| modern_fx | Host | No ROM. Checks exhaust ribbons, breaks after a teleport, wreck or restart, falling and bouncing sparks, fixed pools over 10,000 frames, the worst frame's size against its memory, and that Original emits nothing |
+| modern_hud_rml | Host | RmlUi; no ROM, window or graphics device. Lays out the Modern and Minimal displays at five window sizes, three display sizes, with one or two players and with the widest values. Fails on overlapping or clipped panels and text, or when speed, Turbo, splits or the wrong-way banner do not follow the data |
 | postprocess_config | Host | No ROM. Checks that Off sets every effect to exactly zero, that speed and Turbo drive the blur, that menus and pause are never blurred, and that custom strengths are clamped |
 | postprocess_shaders | Dependency shader contract | Python 3, patched RT64 submodule and its bundled dxc; no ROM or graphics device. Compiles every effect pass for Vulkan and Direct3D 12 and rejects the operation Adreno drivers refuse. Runs `spirv-val` when it is installed |
 | postprocess_render | Renderer | Linux with a Vulkan device, which can be a software one; skipped without. No ROM. Runs the real passes on a synthetic picture and measures the halo, blurred edges, sharp centre, vignette, brightness, matching results with anti-aliasing, and separation of split-screen views |
@@ -482,11 +488,13 @@ The current CMake file registers these tests:
 | hud_messages | Host | RT64 headers from the initialized submodule |
 | race_intro | ROM-backed | Generated regional code and RT64 headers |
 | full_track_policy | Host | No ROM |
+| full_track_culling | Host | No ROM. Checks the picture's edges at three aspect ratios, camera motion, the previous frame's view and bounds |
 | startup_mode | Host | No ROM; asserts the desktop startup default and the AERO_LAUNCHER=1 opt-in |
 | rom_startup | Host | No ROM; explicit-path precedence, local/cache ordering, noninteractive failure, picker retry and cancellation |
 | rom_picker_init_failure, rom_picker_open_failure, and rom_picker_prompt_failure | Host | Real startup adapter with SDL/NFD fixtures that fail the prompt or picker; checks stderr, non-cancel failure status, and dialog/cleanup counts; dependency headers, no ROM or desktop |
 | rom_picker_quit, rom_picker_browse_cancel, rom_picker_browse_success, rom_picker_retry_quit, rom_picker_exe_fallback, and rom_picker_working_before_exe | Host | Real startup adapter with scripted SDL/NFD fixtures; checks Browse/Quit, picker cancel, a Unicode selection that imports successfully, invalid-pick retry, executable-directory fallback, and working-directory precedence; dependency headers, no ROM or desktop |
 | rom_picker_explicit_invalid_no_dialog | Host | Real startup adapter with scripted SDL/NFD fixtures; checks that an invalid explicit ROM path exits through diagnostics without opening any interactive dialog; dependency headers, no ROM or desktop |
+| shader_cache | Host | RT64 sources; no ROM or graphics device. Checks that the shader cache survives a round trip and that a missing, damaged, truncated or outdated file is refused |
 | full_track_registration and full_track_registration_jp | Host | Synthetic sparse course tables and 150-object registration in both regional address layouts; runtime headers, no ROM |
 | turbo_boost_gate | Host | No ROM |
 | control_tape | Host | No ROM |
@@ -832,7 +840,8 @@ built baseline Release executable. It needs the USA ROM and a D3D12 device;
 see [the audit](performance.md) for the command, scenario and measured limits.
 It is a measurement tool, not a pass/fail claim about FPS or low-end hardware.
 
-The built executable also has a no-ROM lighting self-test:
+The built executable also has a no-ROM lighting self-test. It fails when
+enhanced craft lighting does not add contrast and colour:
 
 ~~~bash
 AERO_LIGHTING_SELFTEST=1 ./build/aerogauge_modern

@@ -74,6 +74,10 @@ inline std::filesystem::path log_dir() {
     return app_data_dir() / "logs";
 }
 
+inline std::filesystem::path shader_cache_dir() {
+    return app_data_dir() / "cache";
+}
+
 inline std::filesystem::path crash_dir() {
     return app_data_dir() / "crashes";
 }

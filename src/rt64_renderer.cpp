@@ -24,6 +24,7 @@
 #include "ultramodern/renderer_context.hpp"
 
 #include "aero_rt64.h"
+#include "aero_rt64_performance.h"
 #include "aero_config.h"
 #include "aero_filtering.h"
 #include "aero_scene_effects.h"
@@ -37,6 +38,7 @@
 #include "aero_paths.h"
 #include "aero_race_options.h"
 #include "aero_shadow_depth.h"
+#include "aero_version.h"
 #include "aero_log.h"
 #if defined(__ANDROID__)
 #include "android/aero_android.h"
@@ -178,6 +180,29 @@ void log_graphics_settings(const ultramodern::renderer::GraphicsConfig& config) 
     AERO_LOG_INFO("rt64", "graphics settings: %s\n", aero::config::graphics_summary(config).c_str());
 }
 
+bool shader_cache_enabled() {
+    const char* text = std::getenv("AERO_SHADER_CACHE");
+    return text == nullptr || (std::strcmp(text, "0") != 0 && std::strcmp(text, "off") != 0);
+}
+
+void log_shader_cache(const RT64::ShaderCacheReport& report) {
+    using Result = RT64::ShaderCacheFile::Result;
+    if (report.path.empty()) {
+        AERO_LOG_INFO("rt64", "shader cache: off\n");
+        return;
+    }
+    const std::string file = report.path.filename().string();
+    if (report.result == Result::Loaded) {
+        AERO_LOG_INFO("rt64", "shader cache: warm, %u shaders, %zu KiB of driver data from %s\n",
+                      report.shaderCount, report.pipelineBytes / 1024, file.c_str());
+    } else if (report.result == Result::Missing) {
+        AERO_LOG_INFO("rt64", "shader cache: cold, %s will be created on exit\n", file.c_str());
+    } else {
+        AERO_LOG_WARN("rt64", "shader cache: %s is %s and will be rebuilt\n", file.c_str(),
+                      RT64::ShaderCacheFile::resultText(report.result));
+    }
+}
+
 double recent_average(const RT64::ProfilingTimer& timer) {
     return aero::render_health::recent_average(timer.data(), timer.size(), timer.index());
 }
@@ -237,6 +262,10 @@ public:
         appConfig.detectDataPath = storage.detect_data_path;
         appConfig.dataPath = storage.data_path;
         appConfig.useConfigurationFile = false;
+        if (shader_cache_enabled()) {
+            appConfig.shaderCachePath = aero::paths::shader_cache_dir();
+            appConfig.shaderCacheBuild = aero::version::text();
+        }
         if (const char* text = std::getenv("AERO_RT64_WORKERS")) {
             if (const std::optional<AeroRenderWorkers> workers = aero_parse_render_workers(text)) {
                 appConfig.rasterShaderThreads = workers->raster_shader;
@@ -291,7 +320,10 @@ public:
                       app->rasterShaderCache->ubershaderThreadCount,
                       app->textureCache->streamThreads.size());
 
+        log_shader_cache(app->shaderCacheReport);
+
         g_aero_active_app = app.get();
+        aero::rt64_performance::attach(app.get());
         aero_scene_effects_set_supported(1);
 
         const std::string dump_dir = aero::config::texture_dump_dir();
@@ -320,6 +352,7 @@ public:
     ~RT64Context() override {
         if (g_aero_active_app == app.get()) {
             g_aero_active_app = nullptr;
+            aero::rt64_performance::detach();
             aero_scene_effects_set_supported(0);
         }
     }
@@ -536,6 +569,9 @@ public:
             : in_race && phase == PHASE_PAUSED ? Stage::Paused : Stage::Ended;
         const uint32_t framebuffer = ultramodern::renderer::get_vi_regs()->VI_ORIGIN_REG;
         log_race_pacing(aero::race_pacing::monitor().refresh(stage, framebuffer));
+        using Scene = aero::rt64_performance::Scene;
+        const Scene scene = stage == Stage::Racing ? Scene::Racing : stage == Stage::Paused ? Scene::Paused : Scene::Other;
+        aero::rt64_performance::refresh(app.get(), scene, framebuffer);
     }
 
     void update_screen() override {

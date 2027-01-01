@@ -1,5 +1,6 @@
 #include "aero_game_random.h"
 #include "aero_guest_math.h"
+#include "aero_hud_telemetry.h"
 #include "aero_race.h"
 #include "aero_race_options.h"
 
@@ -349,7 +350,7 @@ static void update_needle(uint8_t* rdram, recomp_context* ctx, gpr hud) {
     enum { FRAME = 0x70, APPROACH_STEPS = 3 };
     const gpr node = ADD32(hud, HUD_NEEDLE_NODE);
     const int racing = (MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_PAUSABLE) != 0;
-    MEM_W(NODE_DISPLAY_LISTS, node) = racing ? (int32_t)NEEDLE_LIST : 0;
+    MEM_W(NODE_DISPLAY_LISTS, node) = racing && aero_hud_is_classic() ? (int32_t)NEEDLE_LIST : 0;
 
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     aero_guest_call(rdram, ctx, AERO_ENTRY(aero_approach_in_steps), ADD32(hud, HUD_SPEED_SHOWN),

@@ -1,3 +1,5 @@
+find_package(Threads REQUIRED)
+
 add_executable(test_gyro tests/test_gyro.cpp)
 target_include_directories(test_gyro PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_test(NAME gyro_steering COMMAND test_gyro)
@@ -18,6 +20,17 @@ add_test(NAME guest_byte_loads COMMAND test_guest_byte_loads)
 add_executable(test_full_track_policy tests/test_full_track_policy.cpp)
 target_include_directories(test_full_track_policy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME full_track_policy COMMAND test_full_track_policy)
+add_executable(test_full_track_culling tests/test_full_track_culling.cpp)
+target_include_directories(test_full_track_culling PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME full_track_culling COMMAND test_full_track_culling)
+
+add_executable(test_enhanced_craft_lighting tests/test_enhanced_craft_lighting.cpp src/aero_craft_light_math.cpp)
+target_include_directories(test_enhanced_craft_lighting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME enhanced_craft_lighting COMMAND test_enhanced_craft_lighting)
+
+add_executable(test_modern_fx tests/test_modern_fx.cpp src/aero_fx_modern.cpp)
+target_include_directories(test_modern_fx PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_test(NAME modern_fx COMMAND test_modern_fx)
 
 add_executable(test_startup_mode tests/test_startup_mode.cpp src/aero_startup.cpp)
 target_include_directories(test_startup_mode PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -97,6 +110,14 @@ add_test(NAME analog_and_coach COMMAND test_analog_and_coach)
 add_executable(test_filtering_and_haze tests/test_filtering_and_haze.cpp)
 target_link_libraries(test_filtering_and_haze PRIVATE aero_settings)
 add_test(NAME filtering_and_haze COMMAND test_filtering_and_haze)
+
+add_executable(test_modern_hud tests/test_modern_hud.cpp)
+target_link_libraries(test_modern_hud PRIVATE aero_settings Threads::Threads)
+add_test(NAME modern_hud COMMAND test_modern_hud)
+
+add_executable(test_drs_and_perf_overlay tests/test_drs_and_perf_overlay.cpp)
+target_link_libraries(test_drs_and_perf_overlay PRIVATE aero_settings Threads::Threads)
+add_test(NAME drs_and_perf_overlay COMMAND test_drs_and_perf_overlay)
 
 add_executable(test_postprocess_config tests/test_postprocess_config.cpp)
 target_link_libraries(test_postprocess_config PRIVATE aero_settings)

@@ -51,18 +51,6 @@ name = "RENDER_FIELD_00"
 reason = "aero_init_scene sets this render state halfword to 1; no reader was found in the source or among the ROM references to the render state"
 
 [[exception]]
-rule = "raw-address"
-name = "0x80700000"
-file = "src/aero_full_track.cpp"
-reason = "start of the expansion memory the port reserves for its full-course lists; the game never uses it"
-
-[[exception]]
-rule = "raw-address"
-name = "0x80000000u"
-file = "src/aero_full_track.cpp"
-reason = "segment bits compared by the pointer validity check, not the address of any data"
-
-[[exception]]
 rule = "placeholder"
 name = "EFFECT_FIELD_10"
 reason = "aero_init_effect_slots writes 5, the default libaudio priority; no reader found in the ROM"
@@ -121,3 +109,27 @@ rule = "placeholder"
 name = "EXCEPTION_UNKNOWN"
 file = "src/aero_crash.cpp"
 reason = "text that the crash report prints for an exception code outside its list"
+
+[[exception]]
+rule = "raw-address"
+name = "0x80700000u"
+file = "src/aero_reserved_memory.h"
+reason = "start of the expansion memory the port reserves for its own display lists; the game never uses it"
+
+[[exception]]
+rule = "raw-address"
+name = "0x80780000u"
+file = "src/aero_reserved_memory.h"
+reason = "end of the full-course lists in the reserved expansion memory"
+
+[[exception]]
+rule = "raw-address"
+name = "0x807A0000u"
+file = "src/aero_reserved_memory.h"
+reason = "end of the craft reflections and start of the modern effects in the reserved expansion memory"
+
+[[exception]]
+rule = "raw-address"
+name = "0x80000000u"
+file = "src/aero_full_track.cpp"
+reason = "segment bits compared by the pointer validity check, not the address of any data"

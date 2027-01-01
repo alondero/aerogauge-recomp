@@ -31,7 +31,8 @@ target_include_directories(aero_log PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_log PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 add_library(aero_settings STATIC src/aero_settings.cpp src/aero_camera_math.c
-    src/aero_assist_rules.c src/aero_haze_math.c src/aero_post_process.c)
+    src/aero_assist_rules.c src/aero_haze_math.c src/aero_post_process.c
+    src/aero_hud_telemetry.cpp src/aero_perf_telemetry.cpp src/aero_drs.cpp)
 target_include_directories(aero_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(aero_settings PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT WIN32)
@@ -161,9 +162,10 @@ set(AERO_FEATURE_SOURCES
     src/aero_audio_buses.c
     src/aero_camera_effects.c
     src/aero_driving_assists.c
+    src/aero_hud_capture.c
     src/aero_race_options.c
     src/aero_scene_effects.c)
-set_source_files_properties(src/aero_scene_effects.c PROPERTIES INCLUDE_DIRECTORIES
+set_source_files_properties(src/aero_scene_effects.c src/aero_fx_overlay.cpp src/aero_scene_overlays.cpp PROPERTIES INCLUDE_DIRECTORIES
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/include)
 set(AERO_DIFFERENTIAL_SOURCES
     src/aero_controller.c
@@ -289,6 +291,13 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         src/libultra_stubs.c
         src/aero_draw_distance.cpp
         src/aero_full_track.cpp
+        src/aero_display_list_bounds.cpp
+        src/aero_craft_light.cpp
+        src/aero_craft_light_math.cpp
+        src/aero_fx_modern.cpp
+        src/aero_fx_overlay.cpp
+        src/aero_overlay_list.cpp
+        src/aero_scene_overlays.cpp
         src/aero_shadow_depth.cpp
         src/aero_warp.c
         src/aero_hud_widescreen.c
@@ -924,8 +933,17 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/include)
     target_link_libraries(test_hud_messages PRIVATE aero_log)
     add_test(NAME hud_messages COMMAND test_hud_messages)
+    add_executable(test_shader_cache
+        tests/test_shader_cache.cpp
+        lib/rt64/src/render/rt64_shader_cache_file.cpp)
+    target_include_directories(test_shader_cache PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64/src/contrib)
+    add_test(NAME shader_cache COMMAND test_shader_cache)
+
     add_executable(test_full_track_registration
         tests/test_full_track_registration.cpp src/aero_full_track.cpp
+        src/aero_display_list_bounds.cpp
         src/aero_course_registry.c)
     target_include_directories(test_full_track_registration PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src ${N64MR}/N64Recomp/include
@@ -1124,7 +1142,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
         target_link_libraries(aerogauge_modern PRIVATE RecompiledFuncs)
     endif()
 
-    target_sources(aerogauge_modern PRIVATE src/rt64_renderer.cpp)
+    target_sources(aerogauge_modern PRIVATE src/rt64_renderer.cpp src/aero_rt64_performance.cpp)
     include(cmake/Frontend.cmake)
     set(RT64_DIR ${CMAKE_CURRENT_SOURCE_DIR}/lib/rt64)
     target_include_directories(aerogauge_modern PRIVATE

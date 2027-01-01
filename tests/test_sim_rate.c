@@ -45,6 +45,7 @@ recomp_func_t aero_update_car, aero_update_race_cars, aero_apply_car_forces, aer
 int aero_sim_steps_per_frame(void) { return steps_per_frame; }
 int aero_turbo_boost_start(uint8_t* ram, gpr car) { (void)ram; (void)car; return 0; }
 void aero_haptics_race_tick(uint8_t* ram, gpr car) { (void)ram; (void)car; ++haptic_ticks; }
+void aero_craft_light_published(uint8_t* ram, gpr car, gpr light) { (void)ram; (void)car; (void)light; }
 float aero_cheat_damage(uint8_t* ram, gpr car, float collision) {
     (void)ram; (void)car;
     ++damage_ticks;
