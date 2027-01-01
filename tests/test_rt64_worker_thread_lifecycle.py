@@ -30,7 +30,7 @@ TEXTURE_METHODS = (
     "void TextureCache::waitForAllStreamThreads(",
 )
 SCENARIOS = (
-    "compiler-keeps-working", "compiler-stops-at-startup", "compiler-stops-before-wait",
+    "compiler-keeps-working", "compiler-prewarms", "compiler-stops-at-startup", "compiler-stops-before-wait",
     "textures-keep-working", "uploader-stops-at-startup", "uploader-stops-before-wait",
     "streamer-stops-at-startup", "streamer-stops-before-wait",
 )

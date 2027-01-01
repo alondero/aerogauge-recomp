@@ -50,7 +50,8 @@ struct RasterShaderCache {
     };
     std::mutex descQueueMutex, GPUShadersMutex;
     std::condition_variable descQueueChanged;
-    std::queue<ShaderDescription> descQueue;
+    std::queue<ShaderDescription> descQueue, prewarmQueue;
+    std::unordered_map<uint64_t, bool> claimed;
     int32_t descQueueActiveCount = 1;
     std::unique_ptr<ShaderUber> shaderUber = std::make_unique<ShaderUber>();
     RenderMultisampling multisampling;
@@ -60,6 +61,11 @@ struct RasterShaderCache {
     OptimizerCache optimizerCacheSPIRV;
     std::unordered_map<uint64_t, std::unique_ptr<RasterShader>> GPUShaders;
 
+    bool claim(const ShaderDescription &desc) { return claimed.emplace(desc.id, true).second; }
+    void prewarm(uint64_t id) {
+        { const std::scoped_lock lock(descQueueMutex); prewarmQueue.push({ id }); }
+        descQueueChanged.notify_all();
+    }
     void submit(uint64_t id) {
         { const std::scoped_lock lock(descQueueMutex); descQueue.push({ id }); }
         descQueueChanged.notify_all();
@@ -210,6 +216,11 @@ int main(int argc, char **argv) {
             eventually("a shader compiler exited while its cache was running", [id] { return shaders.compiled() == id; });
         }
         finishesWithin("an idle shader compiler never stopped", [&] { worker.reset(); });
+    } else if (scenario == "compiler-prewarms") {
+        auto worker = compiler();
+        for (uint64_t id : {1, 1, 2, 3}) shaders.prewarm(id);
+        eventually("cached shaders were not compiled while the game asked for none", [] { return shaders.compiled() == 3; });
+        finishesWithin("a shader compiler never stopped after the cached shaders", [&] { worker.reset(); });
     } else if (scenario == "compiler-stops-at-startup") {
         auto *worker = compiler().release();
         finishesWithin("a shader compiler overwrote the stop issued while it started", [worker] { delete worker; });

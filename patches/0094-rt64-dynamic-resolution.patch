@@ -1,0 +1,178 @@
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -425,6 +425,9 @@
+                 presentTimestamp = Timer::current();
+                 swapChainValid = ext.swapChain->present(swapChainIndex, &waitSemaphore, 1);
+                 presentProfiler.logAndRestart();
++                if (RenderHookPresent *presentHook = GetRenderHookPresent()) {
++                    presentHook();
++                }
+             }
+         }
+     }
+diff --git a/src/hle/rt64_shared_queue_resources.h b/src/hle/rt64_shared_queue_resources.h
+--- a/src/hle/rt64_shared_queue_resources.h
++++ b/src/hle/rt64_shared_queue_resources.h
+@@ -32,6 +32,11 @@
+         uint32_t swapChainRate = 0;
+         hlslpp::float2 resolutionScale = 1.0f;
+         uint32_t targetRate = 0;
++
++        // Multiplies the resolution of the next workload. Render targets are allocated for the limit, so changing
++        // the scale only changes the area drawn inside them and never recreates them.
++        float dynamicResolutionScale = 1.0f;
++        float dynamicResolutionLimit = 1.0f;
+         UserConfiguration userConfig;
+         EnhancementConfiguration enhancementConfig;
+         EmulatorConfiguration emulatorConfig;
+@@ -80,6 +85,12 @@
+             newConfigValidated = false;
+         }
+ 
++        void setDynamicResolution(float scale, float limit) {
++            std::scoped_lock<std::mutex> configurationLock(configurationMutex);
++            dynamicResolutionScale = scale;
++            dynamicResolutionLimit = std::max(scale, limit);
++        }
++
+         void setEmulatorConfig(const EmulatorConfiguration &newEmulatorConfig) {
+             std::scoped_lock<std::mutex> configurationLock(configurationMutex);
+             emulatorConfig = newEmulatorConfig;
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -6,6 +6,8 @@
+ #include <cstdlib>
+ #include "rt64_workload_queue.h"
+ 
++#include "rhi/rt64_render_hooks.h"
++
+ #include "common/rt64_thread.h"
+ 
+ #include "rt64_present_queue.h"
+@@ -292,6 +294,10 @@
+             break;
+         }
+ 
++        const float dynamicScale = ext.sharedResources->dynamicResolutionScale;
++        resolutionMultiplier *= dynamicScale;
++        workloadConfig.resolutionReserve = ext.sharedResources->dynamicResolutionLimit / dynamicScale;
++
+         uint32_t msaaSampleCount = ext.sharedResources->userConfig.msaaSampleCount();
+ 
+         // Build the resolution scale vector from the configuration.
+@@ -436,6 +442,7 @@
+             targetManager.setOverride(overrideTargetKey, overrideTarget);
+         }
+ 
++        double gpuTimeTotal = 0.0;
+         for (uint32_t w = 0; w < curFrame.workloads.size(); w++) {
+             Workload &workload = workloads[curFrame.workloads[w]];
+ 
+@@ -534,6 +541,11 @@
+ 
+                     rtWidth = targetWidth;
+                     rtHeight = targetHeight;
++                    if (workloadConfig.resolutionReserve > 1.0f) {
++                        uint32_t reservedMisalignX;
++                        RenderTarget::computeScaledSize(nativeColorWidth, nativeColorHeight, fixedResScale * workloadConfig.resolutionReserve, rtWidth, rtHeight, reservedMisalignX);
++                        rtWidth += rtWidth & 0x1;
++                    }
+ 
+                     // The desired size should not be less than the existing size of the color and depth targets.
+                     RenderTarget *chosenRt = nullptr;
+@@ -914,7 +926,9 @@
+             // Update the GPU profiler with the results from the timestamps of the frame.
+             queryPool->queryResults();
+             const uint64_t *frameTimestamps = queryPool->getResults();
+-            rendererGPUProfiler.log(double(frameTimestamps[1] - frameTimestamps[0]) / 1000000.0);
++            const double gpuTime = double(frameTimestamps[1] - frameTimestamps[0]) / 1000000.0;
++            gpuTimeTotal += gpuTime;
++            rendererGPUProfiler.log(gpuTime);
+ 
+             // Indicate to the texture cache it's safe to delete the textures if no locks are active.
+             ext.textureCache->decrementLock();
+@@ -926,6 +940,10 @@
+ 
+         framebufferRenderer->advanceFrame(workloadConfig.raytracingEnabled);
+         rendererCPUProfiler.end();
++        if (RenderHookFrame *frameHook = GetRenderHookFrame()) {
++            frameHook(rendererCPUProfiler.accumulation, gpuTimeTotal);
++        }
++
+         rendererCPUProfiler.log();
+         rendererCPUProfiler.reset();
+ #   endif
+diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
+--- a/src/hle/rt64_workload_queue.h
++++ b/src/hle/rt64_workload_queue.h
+@@ -49,6 +49,7 @@
+ 
+         struct WorkloadConfiguration {
+             hlslpp::float2 resolutionScale = 1.0f;
++            float resolutionReserve = 1.0f; // Ratio between the largest dynamic resolution and the current one.
+             uint32_t downsampleMultiplier = 1;
+             bool raytracingEnabled = false;
+             float aspectRatioSource = 1.0f;
+diff --git a/src/rhi/rt64_render_hooks.cpp b/src/rhi/rt64_render_hooks.cpp
+--- a/src/rhi/rt64_render_hooks.cpp
++++ b/src/rhi/rt64_render_hooks.cpp
+@@ -4,10 +4,14 @@
+ 
+ #include "rt64_render_hooks.h"
+ 
++#include <atomic>
++
+ namespace RT64 {
+     static RenderHookInit *init = nullptr;
+     static RenderHookDraw *draw = nullptr;
+     static RenderHookDeinit *deinit = nullptr;
++    static std::atomic<RenderHookFrame *> frame = nullptr;
++    static std::atomic<RenderHookPresent *> present = nullptr;
+ 
+     RenderHookInit *GetRenderHookInit() {
+         return init;
+@@ -26,4 +30,17 @@
+         draw = draw_;
+         deinit = deinit_;
+     }
++
++    RenderHookFrame *GetRenderHookFrame() {
++        return frame;
++    }
++
++    RenderHookPresent *GetRenderHookPresent() {
++        return present;
++    }
++
++    void SetRenderTimingHooks(RenderHookFrame *frame_, RenderHookPresent *present_) {
++        frame = frame_;
++        present = present_;
++    }
+ };
+\ No newline at end of file
+diff --git a/src/rhi/rt64_render_hooks.h b/src/rhi/rt64_render_hooks.h
+--- a/src/rhi/rt64_render_hooks.h
++++ b/src/rhi/rt64_render_hooks.h
+@@ -11,9 +11,20 @@
+     using RenderHookDraw = void(RenderCommandList *list, RenderFramebuffer *swapChainFramebuffer);
+     using RenderHookDeinit = void();
+ 
++    // Called from the workload thread after each rendered frame, with its total and GPU time in milliseconds.
++    using RenderHookFrame = void(double frameTime, double gpuTime);
++
++    // Called from the present thread after each image handed to the swap chain.
++    using RenderHookPresent = void();
++
+     RenderHookInit *GetRenderHookInit();
+     RenderHookDraw *GetRenderHookDraw();
+     RenderHookDeinit *GetRenderHookDeinit();
+ 
+     void SetRenderHooks(RenderHookInit *init, RenderHookDraw *draw, RenderHookDeinit *deinit);
++
++    RenderHookFrame *GetRenderHookFrame();
++    RenderHookPresent *GetRenderHookPresent();
++
++    void SetRenderTimingHooks(RenderHookFrame *frame, RenderHookPresent *present);
+ };
