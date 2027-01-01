@@ -19,8 +19,6 @@ if(AERO_PS5)
     add_compile_options(-march=nehalem)
 endif()
 
-# Clang 17 and 18 truncate the 64-bit offset of merged guest byte loads to 32 bits,
-# which moves the access 4 GiB below guest memory. Keep those loads separate.
 if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 17
    AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19.1)
     add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:SHELL:-mllvm -aggressive-instcombine-max-scan-instrs=0>")
