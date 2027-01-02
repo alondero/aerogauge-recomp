@@ -71,6 +71,7 @@ far-plane clipping changes what fog can conceal.
 | Craft lighting and reflections | aero_craft_light.cpp | Port enhancement, off by default |
 | Exhaust ribbons, wingtip trails, sparks and spray | aero_fx_modern.cpp, aero_fx_overlay.cpp | Port enhancement, off by default |
 | Dynamic resolution decisions | aero_drs.cpp | Port policy; RT64 patch 0094 applies the scale |
+| Multisampled target memory | RT64 patch 0097 | Framebuffers of one size share a multisampled texture; each keeps its own resolved picture |
 | Shader cache file | RT64 patch 0095 and Plume patch 0096 | Generic; the port chooses the path |
 | Racer-shadow depth comparison | aero_shadow_depth.cpp, called from rt64_renderer.cpp | AeroGauge-specific task display-list correction |
 | Widescreen HUD retagging and needle matrix shift | aero_hud_widescreen.c | AeroGauge-specific display-list rewrite |

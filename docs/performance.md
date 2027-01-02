@@ -341,3 +341,25 @@ pipeline data, so only the shader descriptions can help there. That is untested.
 `tests/measure_performance.ps1` has `overlay-off` and `overlay-detailed`
 scenarios and fails when the detailed overlay costs 2% or more. It needs Windows
 and has not been run for this change.
+
+## Multisampled target memory (issue #228)
+
+At 3840x2160 with MSAA4X and 16-bit color, one multisampled color target takes
+about 253 MB. RT64 kept one for each of the game's four display buffers and one
+for the boot logo. On a PC with other programs holding video memory, Windows
+placed most of them in system memory, although about 2 GB was free, and the GPU
+drew across PCIe. The DXGI budget did not report it.
+
+Patch 0097 shares one multisampled texture between framebuffers of the same size
+and releases one that is no longer drawn to. Measured on 2 January 2027 with an
+RTX 3080 10 GB, driver 32.0.16.3020, Direct3D 12, a 120 Hz display, the Modern
+preset's picture settings and the eight-craft title demo:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Median presented frames per second | 9 | 120 |
+| GPU time per rendered frame, typical | 88-130 ms | 1-3 ms |
+
+Each column is one run on a desktop that was not visible. The boot logo still ran
+at 3-6 frames per second for about five seconds after the change, until Windows
+moved the shared texture into video memory. Other GPUs were not measured.
