@@ -98,9 +98,9 @@ playing song it was not asked for and follows it within a second.
 
 A loader thread reads the whole compressed file and opens the decoder; the
 audio thread decodes as it plays. Tracks are resampled to the device rate and
-added after the game's own audio is resampled. Resampling uses block sizes that
-map to a whole number of output samples, because `SDL_AudioStream` otherwise
-drops a fraction of a sample at every block, which is audible as a click. The
+added after the game's own audio is resampled. The player has its own resampler,
+which keeps its position and recent input between blocks. `SDL_AudioStream` in
+the bundled SDL 2.26.3 steps at every block, which is audible as a click. The
 sum passes through a soft limiter that leaves levels below 80% untouched, and
 nothing is added or limited while no track is playing.
 

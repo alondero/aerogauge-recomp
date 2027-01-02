@@ -1,13 +1,11 @@
 #include "aero_music_player.h"
 
-#include <SDL.h>
-
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <fstream>
 #include <numbers>
-#include <numeric>
 #include <utility>
 
 #include "aero_audio.h"
@@ -39,10 +37,84 @@ std::vector<uint8_t> read_file(const std::filesystem::path& path) {
     return bytes;
 }
 
-size_t whole_resample_frames(uint32_t from, uint32_t to) {
-    const size_t period = from / std::gcd(from, to);
-    return period > kChunkFrames ? kChunkFrames : kChunkFrames / period * period;
-}
+class Resampler {
+public:
+    void set_rates(uint32_t from, uint32_t to) {
+        if (from == from_ && to == to_) return;
+        from_ = from;
+        to_ = to;
+        phase_ = 0;
+        const double cutoff = std::min(1.0, double(to) / double(from));
+        kernel_.resize((kPhases + 1) * kTaps);
+        for (size_t phase = 0; phase <= kPhases; ++phase) {
+            float* row = &kernel_[phase * kTaps];
+            double sum = 0.0;
+            for (size_t tap = 0; tap < kTaps; ++tap) {
+                const double distance = double(tap) - double(kReach - 1) - double(phase) / double(kPhases);
+                const double angle = std::numbers::pi * distance * cutoff;
+                const double sinc = std::fabs(angle) < 1e-9 ? 1.0 : std::sin(angle) / angle;
+                const double edge = std::cos(std::numbers::pi * distance / double(2 * kReach));
+                row[tap] = float(sinc * edge * edge);
+                sum += row[tap];
+            }
+            for (size_t tap = 0; tap < kTaps; ++tap) row[tap] = float(row[tap] / sum);
+        }
+    }
+
+    template <typename Source>
+    size_t read(float* stereo, size_t frames, Source&& source) {
+        for (size_t i = 0; i < frames; ++i) {
+            while (!ended_ && input_.size() < (first_ + kTaps) * kChannels) refill(source);
+            if (ended_ && first_ + kReach - 1 >= real_frames_) return i;
+            const double place = double(phase_) * double(kPhases) / double(to_);
+            const size_t row = size_t(place);
+            const float blend = float(place - double(row));
+            const float* low = &kernel_[row * kTaps];
+            const float* high = low + kTaps;
+            const float* input = &input_[first_ * kChannels];
+            float left = 0.0f, right = 0.0f;
+            for (size_t tap = 0; tap < kTaps; ++tap) {
+                const float weight = low[tap] + (high[tap] - low[tap]) * blend;
+                left += input[tap * kChannels] * weight;
+                right += input[tap * kChannels + 1] * weight;
+            }
+            stereo[i * kChannels] = left;
+            stereo[i * kChannels + 1] = right;
+            phase_ += from_;
+            first_ += size_t(phase_ / to_);
+            phase_ %= to_;
+        }
+        return frames;
+    }
+
+private:
+    static constexpr size_t kReach = 16;
+    static constexpr size_t kTaps = 2 * kReach;
+    static constexpr size_t kPhases = 256;
+
+    template <typename Source>
+    void refill(Source&& source) {
+        const size_t used = std::min(first_, real_frames_);
+        input_.erase(input_.begin(), input_.begin() + std::ptrdiff_t(used * kChannels));
+        first_ -= used;
+        real_frames_ -= used;
+        input_.resize((real_frames_ + kChunkFrames) * kChannels);
+        const size_t got = source(&input_[real_frames_ * kChannels], kChunkFrames);
+        real_frames_ += got;
+        ended_ = got == 0;
+        input_.resize((real_frames_ + (ended_ ? first_ + kTaps : 0)) * kChannels, 0.0f);
+        if (ended_) std::fill(input_.begin() + std::ptrdiff_t(real_frames_ * kChannels), input_.end(), 0.0f);
+    }
+
+    std::vector<float> kernel_;
+    std::vector<float> input_ = std::vector<float>((kReach - 1) * kChannels, 0.0f);
+    size_t real_frames_ = kReach - 1;
+    size_t first_ = 0;
+    uint64_t phase_ = 0;
+    uint32_t from_ = 0;
+    uint32_t to_ = 0;
+    bool ended_ = false;
+};
 
 uint64_t frame_at(double milliseconds, uint32_t rate) {
     return uint64_t(std::llround(milliseconds * rate / 1000.0));
@@ -61,8 +133,6 @@ public:
         if (track.loop && start >= end) return nullptr;
         return std::unique_ptr<Voice>(new Voice(std::move(decoder), track, start, track.loop ? end : length));
     }
-
-    ~Voice() { if (stream_ != nullptr) SDL_FreeAudioStream(stream_); }
 
     void fade_in(uint32_t milliseconds, float level) {
         envelope_ = 0.0f;
@@ -122,40 +192,17 @@ private:
         return filled;
     }
 
-    bool open_stream(uint32_t rate) {
-        if (stream_ != nullptr && stream_rate_ == rate) return true;
-        if (stream_ != nullptr) SDL_FreeAudioStream(stream_);
-        stream_ = SDL_NewAudioStream(AUDIO_F32SYS, kChannels, int(decoder_->rate()), AUDIO_F32SYS, kChannels, int(rate));
-        stream_rate_ = rate;
-        chunk_frames_ = whole_resample_frames(decoder_->rate(), rate);
-        flushed_ = false;
-        return stream_ != nullptr;
-    }
-
     size_t read(float* stereo, size_t frames, uint32_t rate) {
-        if (!open_stream(rate)) {
-            drained_ = true;
-            return 0;
-        }
-        const int bytes = int(frames * kChannels * sizeof(float));
-        float chunk[kChunkFrames * kChannels];
-        while (SDL_AudioStreamAvailable(stream_) < bytes && !flushed_) {
-            const size_t decoded = source_ended_ ? 0 : decode(chunk, chunk_frames_);
-            if (decoded != 0) SDL_AudioStreamPut(stream_, chunk, int(decoded * kChannels * sizeof(float)));
-            if (source_ended_) {
-                SDL_AudioStreamFlush(stream_);
-                flushed_ = true;
-            }
-        }
-        const int got = SDL_AudioStreamGet(stream_, stereo, bytes);
-        if (got < bytes) drained_ = true;
-        return got > 0 ? size_t(got) / (kChannels * sizeof(float)) : 0;
+        resampler_.set_rates(decoder_->rate(), rate);
+        const size_t got = resampler_.read(stereo, frames, [this](float* out, size_t wanted) {
+            return source_ended_ ? 0 : decode(out, wanted);
+        });
+        if (got < frames) drained_ = true;
+        return got;
     }
 
     std::unique_ptr<Decoder> decoder_;
-    SDL_AudioStream* stream_ = nullptr;
-    uint32_t stream_rate_ = 0;
-    size_t chunk_frames_ = kChunkFrames;
+    Resampler resampler_;
     float gain_;
     bool loop_;
     uint64_t start_;
@@ -167,7 +214,6 @@ private:
     float target_ = 0.0f;
     uint32_t fade_ms_ = 0;
     bool source_ended_ = false;
-    bool flushed_ = false;
     bool drained_ = false;
 };
 
