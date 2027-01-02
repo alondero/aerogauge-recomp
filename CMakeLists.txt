@@ -1068,6 +1068,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                     -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_turbo_boost_e2e.ps1)
         set_tests_properties(turbo_boost_e2e PROPERTIES
             TIMEOUT 180 LABELS "e2e" SKIP_RETURN_CODE 77)
+        if(TARGET plume)
+            add_executable(test_d3d12_target_memory tests/test_d3d12_target_memory.cpp)
+            target_include_directories(test_d3d12_target_memory PRIVATE
+                $<TARGET_PROPERTY:plume,INCLUDE_DIRECTORIES>)
+            target_link_libraries(test_d3d12_target_memory PRIVATE plume DirectX-Guids d3d12 dxgi)
+            add_test(NAME d3d12_target_memory COMMAND test_d3d12_target_memory)
+            set_tests_properties(d3d12_target_memory PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        endif()
     endif()
 
     add_executable(test_live_config

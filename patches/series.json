@@ -592,6 +592,16 @@
     ]
   },
   {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0098-plume-d3d12-tiled-targets.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
     "repository": "lib/N64ModernRuntime",
     "patch": "0057-runtime-app-suspension.patch",
     "platforms": [

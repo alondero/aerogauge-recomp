@@ -531,6 +531,7 @@ The current CMake file registers these tests:
 | audio_intro_playback | End to end | Windows desktop, ROM, executable, and usable audio device |
 | haptics_race_e2e | End to end | Windows, ROM, executable, gdb.exe, and a run that reaches the race |
 | turbo_boost_e2e | End to end | Windows, ROM, executable, and gdb.exe |
+| d3d12_target_memory | Host | Windows and a Direct3D 12 device with tiled resources tier 2; no ROM. Checks that 4K color and depth targets are not one large allocation, that every drawn pixel survives a resolve and readback, and that small targets keep the ordinary allocation |
 | audio_task_crash | End to end | Windows, ROM, executable; headless audio path |
 | play_logging_quiet | End to end | Windows, ROM, executable, and a working RT64 graphics device |
 | coordinated_shutdown | End to end | Windows, ROM, and executable; headless path |
