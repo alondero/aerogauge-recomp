@@ -1,0 +1,516 @@
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -408,6 +408,7 @@
+         sharedQueueResources->setSwapChainRate(appWindow->getRefreshRate());
+         sharedQueueResources->renderTargetManager.setMultisampling(multisampling);
+         sharedQueueResources->renderTargetManager.setUsesHDR(usesHDR);
++        sharedQueueResources->renderTargetManager.sharesSurfaces = true;
+ 
+         WorkloadQueue::External workloadExt;
+         workloadExt.device = device.get();
+diff --git a/src/hle/rt64_framebuffer_manager.cpp b/src/hle/rt64_framebuffer_manager.cpp
+--- a/src/hle/rt64_framebuffer_manager.cpp
++++ b/src/hle/rt64_framebuffer_manager.cpp
+@@ -97,6 +97,7 @@
+             RenderTargetKey targetKey(it->second.addressStart, it->second.width, it->second.siz, it->second.lastWriteType);
+             RenderTarget &target = targetManager.get(targetKey);
+             if (!target.isEmpty()) {
++                targetManager.takeSurface(renderWorker, target, shaderLibrary);
+                 target.copyFromChanges(renderWorker, *fbChange, it->second.width, it->second.height, 0, shaderLibrary);
+             }
+         }
+@@ -164,6 +165,11 @@
+             tileCopy.readColorFromStorage = true;
+         }
+ 
++        if (targetManager.attachSurface(renderWorker, colorTarget)) {
++            assert(resizedTargets != nullptr);
++            resizedTargets->emplace(&colorTarget);
++        }
++
+         if (fbIt->second.everUsedAsDepth) {
+             RenderTargetKey depthTargetKey(fbIt->second.addressStart, fbIt->second.width, fbIt->second.siz, Framebuffer::Type::Depth);
+             RenderTarget &depthTarget = targetManager.get(depthTargetKey);
+@@ -191,6 +197,7 @@
+         RenderTargetKey colorTargetKey(fbIt->second.addressStart, fbIt->second.width, fbIt->second.siz, Framebuffer::Type::Color);
+         RenderTarget &colorTarget = targetManager.get(colorTargetKey);
+         if (tileCopy.readColorFromStorage) {
++            targetManager.takeSurface(renderWorker, colorTarget, shaderLibrary);
+             colorTarget.clearColorTarget(renderWorker);
+             FramebufferChange *fbChange = fbIt->second.readChangeFromStorage(renderWorker, fbStorage, scratchChangePool, Framebuffer::Type::Color, fbIt->second.lastWriteFmt, maxFbPairIndex, 0, fbIt->second.height, shaderLibrary);
+             if (fbChange != nullptr) {
+@@ -211,6 +218,7 @@
+             }
+ 
+             const FixedRect &r = fbIt->second.lastWriteRect;
++            targetManager.takeSurface(renderWorker, colorTarget, shaderLibrary);
+             colorTarget.copyFromTarget(renderWorker, &depthTarget, r.left(false), r.top(false), r.width(false, true), r.height(false, true), shaderLibrary);
+             fbIt->second.discardLastWrite();
+         }
+diff --git a/src/hle/rt64_present_queue.cpp b/src/hle/rt64_present_queue.cpp
+--- a/src/hle/rt64_present_queue.cpp
++++ b/src/hle/rt64_present_queue.cpp
+@@ -223,7 +223,13 @@
+                         RenderTarget &otherColorTarget = targetManager.get(otherColorTargetKey, true);
+                         if (!otherColorTarget.isEmpty()) {
+                             const FixedRect &r = presentFb->lastWriteRect;
++                            std::unique_lock<std::mutex> surfaceLock(ext.sharedResources->workloadMutex, std::defer_lock);
++                            if (!lockedWorkloadMutex) {
++                                surfaceLock.lock();
++                            }
++
+                             RenderWorkerExecution workerExecution(ext.presentGraphicsWorker);
++                            targetManager.takeSurface(ext.presentGraphicsWorker, *colorTarget, ext.shaderLibrary);
+                             colorTarget->copyFromTarget(ext.presentGraphicsWorker, &otherColorTarget, r.left(false), r.top(false), r.width(false, true), r.height(false, true), ext.shaderLibrary);
+                         }
+                     }
+@@ -259,6 +265,7 @@
+ 
+                 {
+                     RenderWorkerExecution workerExecution(ext.presentGraphicsWorker);
++                    targetManager.takeSurface(ext.presentGraphicsWorker, *colorTarget, ext.shaderLibrary);
+                     colorTarget->clearColorTarget(ext.presentGraphicsWorker);
+                     FramebufferChange *colorFbChange = scratchFb.readChangeFromBytes(ext.presentGraphicsWorker, scratchFbChangePool, Framebuffer::Type::Color,
+                         G_IM_FMT_RGBA, present.storage.data(), 0, scratchFb.height, ext.shaderLibrary);
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -433,6 +433,10 @@
+             lookAtProcessor.process(lookAtParams);
+             lookAtProcessor.upload(lookAtParams);
+             uploadLookAts = true;
++        }
++
++        for (RenderTarget *detachedTarget : targetManager.releaseIdleSurfaces()) {
++            renderFramebufferManager->destroyAllWithRenderTarget(detachedTarget);
+         }
+ 
+         // Reset the max height tracking for all active framebuffers.
+@@ -620,6 +624,10 @@
+                     if ((colorTarget != nullptr) && colorTarget->resize(ext.workloadGraphicsWorker, rtWidth, rtHeight)) {
+                         resizedTargets.emplace(colorTarget);
+                         colorFb->readHeight = 0;
++                    }
++
++                    if ((colorTarget != nullptr) && targetManager.attachSurface(ext.workloadGraphicsWorker, *colorTarget)) {
++                        resizedTargets.emplace(colorTarget);
+                     }
+ 
+                     // Set up the dummy target used for rendering the depth if no depth framebuffer is active.
+@@ -796,6 +804,8 @@
+                     const auto &depthImg = fbPair.depthImage;
+                     bool colorFormatUpdated = false;
+                     if (colorFb != nullptr) {
++                        targetManager.takeSurface(ext.workloadGraphicsWorker, *colorTarget, ext.shaderLibrary);
++
+                         if (colorImg.formatChanged) {
+                             colorFb->discardLastWrite();
+                         }
+@@ -843,6 +853,7 @@
+                             RenderTarget &otherDepthTarget = targetManager.get(otherDepthTargetKey);
+                             if (!otherDepthTarget.isEmpty()) {
+                                 const FixedRect &r = depthFb->lastWriteRect;
++                                targetManager.takeSurface(ext.workloadGraphicsWorker, otherDepthTarget, ext.shaderLibrary);
+                                 depthTarget->copyFromTarget(ext.workloadGraphicsWorker, &otherDepthTarget, r.left(false), r.top(false), r.width(false, true), r.height(false, true), ext.shaderLibrary);
+                                 depthFb->discardLastWrite();
+                                 depthFormatUpdated = true;
+@@ -868,6 +879,11 @@
+                         }
+                     }
+                     
++                    // Converting a color target to depth may have taken the surface.
++                    if (colorTarget != nullptr) {
++                        targetManager.takeSurface(ext.workloadGraphicsWorker, *colorTarget, ext.shaderLibrary);
++                    }
++
+                     framebufferRenderer->recordFramebuffer(ext.workloadGraphicsWorker, framebufferIndex++);
+ 
+                     // Transition the render targets in case the present queue will show them so it doesn't have to perform transitions.
+@@ -915,6 +931,9 @@
+                 fbManager.recordOperations(ext.workloadGraphicsWorker, &workload.fbChangePool, &workload.fbStorage, ext.shaderLibrary, ext.textureCache,
+                     fbPair.endFbOperations, targetManager, fixedResScale, f, workload.submissionFrame);
+             }
++
++            // The present queue may show a target while the next frame draws to the surface, unless it shows the override.
++            targetManager.resolveSurfaces(ext.workloadGraphicsWorker, ext.shaderLibrary, overrideTarget != nullptr);
+ 
+             ext.workloadGraphicsWorker->commandList->writeTimestamp(queryPool.get(), 1);
+             ext.workloadGraphicsWorker->commandList->end();
+diff --git a/src/render/rt64_render_target.cpp b/src/render/rt64_render_target.cpp
+--- a/src/render/rt64_render_target.cpp
++++ b/src/render/rt64_render_target.cpp
+@@ -12,6 +12,7 @@
+ #include "shared/rt64_texture_copy.h"
+ 
+ #include "rt64_raster_shader.h"
++#include "rt64_render_target_manager.h"
+ 
+ #define PRINT_CONSTRUCTOR_DESTRUCTOR 0
+ 
+@@ -37,7 +38,78 @@
+ #endif
+     }
+ 
++    bool RenderTarget::needsSurface() const {
++        return sharesSurface && (resolvedTexture != nullptr) && (texture == nullptr);
++    }
++
++    void RenderTarget::attachSurface(MultisampledSurface *newSurface) {
++        assert(newSurface != nullptr);
++
++        surface = newSurface;
++        texture = newSurface->texture;
++        textureView = newSurface->textureView;
++        textureRevision++;
++    }
++
++    void RenderTarget::detachSurface() {
++        if (surface == nullptr) {
++            return;
++        }
++
++        if (surface->owner == this) {
++            surface->owner = nullptr;
++        }
++
++        surface = nullptr;
++        textureFramebuffer.reset();
++        targetCopyDescSet.reset();
++        textureResolveDescSet.reset();
++        textureView.reset();
++        texture.reset();
++    }
++
++    void RenderTarget::restoreTarget(RenderWorker *worker, const ShaderLibrary *shaderLibrary) {
++        assert(worker != nullptr);
++        assert(usesResolve());
++
++        if (!resolvedTextureFilled) {
++            clearColorTarget(worker);
++            return;
++        }
++
++        setupColorFramebuffer(worker);
++
++        if (textureCopyDescSet == nullptr) {
++            textureCopyDescSet = std::make_unique<TextureCopyDescriptorSet>(worker->device);
++            textureCopyDescSet->setTexture(textureCopyDescSet->gInput, resolvedTexture.get(), RenderTextureLayout::SHADER_READ, resolvedTextureView.get());
++        }
++
++        RenderTextureBarrier restoreBarriers[] = {
++            RenderTextureBarrier(resolvedTexture.get(), RenderTextureLayout::SHADER_READ),
++            RenderTextureBarrier(texture.get(), RenderTextureLayout::COLOR_WRITE)
++        };
++
++        interop::TextureCopyCB textureCopyCB;
++        textureCopyCB.uvScroll = { 0.0f, 0.0f };
++        textureCopyCB.uvScale = { float(width), float(height) };
++
++        const ShaderRecord &textureRestore = shaderLibrary->textureRestore;
++        worker->commandList->barriers(RenderBarrierStage::GRAPHICS, restoreBarriers, uint32_t(std::size(restoreBarriers)));
++        worker->commandList->setFramebuffer(textureFramebuffer.get());
++        worker->commandList->setPipeline(textureRestore.pipeline.get());
++        worker->commandList->setGraphicsPipelineLayout(textureRestore.pipelineLayout.get());
++        worker->commandList->setVertexBuffers(0, nullptr, 0, nullptr);
++        worker->commandList->setViewports(RenderViewport(0.0f, 0.0f, float(width), float(height)));
++        worker->commandList->setScissors(RenderRect(0, 0, width, height));
++        worker->commandList->setGraphicsDescriptorSet(textureCopyDescSet->get(), 0);
++        worker->commandList->setGraphicsPushConstants(0, &textureCopyCB);
++        worker->commandList->drawInstanced(3, 1, 0, 0);
++    }
++
+     void RenderTarget::releaseTextures() {
++        detachSurface();
++        resolvedTextureDirty = false;
++        resolvedTextureFilled = false;
+         textureView.reset();
+         resolvedTextureView.reset();
+         texture.reset();
+@@ -86,9 +158,12 @@
+         format = colorBufferFormat(usesHDR);
+         
+         RenderClearValue clearValue = RenderClearValue::Color(RenderColor(), format);
+-        texture = worker->device->createTexture(RenderTextureDesc::ColorTarget(width, height, format, multisampling, &clearValue));
+-        textureView = texture->createTextureView(RenderTextureViewDesc::Texture2D(format));
+-        texture->setName("Render Target Color #" + std::to_string(addressForName));
++        if (!sharesSurface) {
++            texture = worker->device->createTexture(RenderTextureDesc::ColorTarget(width, height, format, multisampling, &clearValue));
++            textureView = texture->createTextureView(RenderTextureViewDesc::Texture2D(format));
++            texture->setName("Render Target Color #" + std::to_string(addressForName));
++        }
++
+         textureRevision++;
+ 
+         if (multisampling.sampleCount > 1) {
+@@ -433,6 +508,7 @@
+         }
+ 
+         resolvedTextureDirty = false;
++        resolvedTextureFilled = true;
+     }
+ 
+     void RenderTarget::recordRasterResolve(RenderWorker *worker, const TextureCopyDescriptorSet *srcDescriptorSet, uint32_t x, uint32_t y, uint32_t width, uint32_t height, const ShaderLibrary *shaderLibrary) {
+@@ -481,7 +557,7 @@
+     }
+ 
+     bool RenderTarget::isEmpty() const {
+-        return texture == nullptr;
++        return (texture == nullptr) && (resolvedTexture == nullptr);
+     }
+ 
+     void RenderTarget::computeScaledSize(uint32_t nativeWidth, uint32_t nativeHeight, hlslpp::float2 resolutionScale, uint32_t &scaledWidth, uint32_t &scaledHeight, uint32_t &misalignmentX) {
+diff --git a/src/render/rt64_render_target.h b/src/render/rt64_render_target.h
+--- a/src/render/rt64_render_target.h
++++ b/src/render/rt64_render_target.h
+@@ -16,12 +16,14 @@
+ namespace RT64 {
+     struct RenderWorker;
+ 
++    struct MultisampledSurface;
++
+     struct RenderTarget {
+         static const long MaxDimension;
+ 
+-        std::unique_ptr<RenderTexture> texture;
++        std::shared_ptr<RenderTexture> texture;
+         std::unique_ptr<RenderTexture> resolvedTexture;
+-        std::unique_ptr<RenderTextureView> textureView;
++        std::shared_ptr<RenderTextureView> textureView;
+         std::unique_ptr<RenderTextureView> resolvedTextureView;
+         std::unique_ptr<RenderTexture> downsampledTexture;
+         uint32_t downsampledTextureMultiplier = 0;
+@@ -45,11 +47,21 @@
+         int32_t misalignX = 0;
+         int32_t invMisalignX = 0;
+         bool resolvedTextureDirty = false;
++        bool resolvedTextureFilled = false;
++
++        // A target that shares its multisampled texture only holds its picture there while it owns the surface.
++        // The resolved texture keeps the picture the rest of the time.
++        bool sharesSurface = false;
++        MultisampledSurface *surface = nullptr;
+         bool usesHDR = false;
+ 
+         RenderTarget(uint32_t addressForName, Framebuffer::Type type, const RenderMultisampling &multisampling, bool usesHDR);
+         ~RenderTarget();
+         void releaseTextures();
++        bool needsSurface() const;
++        void attachSurface(MultisampledSurface *newSurface);
++        void detachSurface();
++        void restoreTarget(RenderWorker *worker, const ShaderLibrary *shaderLibrary);
+         bool resize(RenderWorker *worker, uint32_t newWidth, uint32_t newHeight);
+         void setupColor(RenderWorker *worker, uint32_t width, uint32_t height);
+         void setupDepth(RenderWorker *worker, uint32_t width, uint32_t height);
+diff --git a/src/render/rt64_render_target_manager.cpp b/src/render/rt64_render_target_manager.cpp
+--- a/src/render/rt64_render_target_manager.cpp
++++ b/src/render/rt64_render_target_manager.cpp
+@@ -3,6 +3,8 @@
+ //
+ 
+ #include "rt64_render_target_manager.h"
++
++#include <algorithm>
+ 
+ #include "xxHash/xxh3.h"
+ 
+@@ -51,11 +53,99 @@
+         }
+ 
+         target = std::make_unique<RenderTarget>(key.address, key.fbType, multisampling, usesHDR);
++        target->sharesSurface = sharesSurfaces && (key.fbType == Framebuffer::Type::Color) && (multisampling.sampleCount > 1);
+         return *target;
++    }
++
++    std::unique_ptr<MultisampledSurface> RenderTargetManager::createSurface(RenderWorker *worker, const RenderTarget &target) {
++        std::unique_ptr<MultisampledSurface> surface = std::make_unique<MultisampledSurface>();
++        RenderClearValue clearValue = RenderClearValue::Color(RenderColor(), target.format);
++        surface->texture = worker->device->createTexture(RenderTextureDesc::ColorTarget(target.width, target.height, target.format, multisampling, &clearValue));
++        surface->texture->setName("Shared Multisampled Surface");
++        surface->textureView = surface->texture->createTextureView(RenderTextureViewDesc::Texture2D(target.format));
++        surface->width = target.width;
++        surface->height = target.height;
++        return surface;
++    }
++
++    bool RenderTargetManager::attachSurface(RenderWorker *worker, RenderTarget &target) {
++        if (!target.needsSurface()) {
++            return false;
++        }
++
++        auto it = std::find_if(surfaces.begin(), surfaces.end(), [&](const std::unique_ptr<MultisampledSurface> &surface) {
++            return (surface->width == target.width) && (surface->height == target.height);
++        });
++
++        if (it == surfaces.end()) {
++            it = surfaces.insert(surfaces.end(), createSurface(worker, target));
++        }
++
++        (*it)->idleFrames = 0;
++        target.attachSurface(it->get());
++        return true;
++    }
++
++    void RenderTargetManager::takeSurface(RenderWorker *worker, RenderTarget &target, const ShaderLibrary *shaderLibrary) {
++        attachSurface(worker, target);
++
++        MultisampledSurface *surface = target.surface;
++        if (surface == nullptr) {
++            return;
++        }
++
++        surface->idleFrames = 0;
++        if (surface->owner == &target) {
++            return;
++        }
++
++        if (surface->owner != nullptr) {
++            surface->owner->resolveTarget(worker, shaderLibrary);
++        }
++
++        surface->owner = &target;
++        target.restoreTarget(worker, shaderLibrary);
++    }
++
++    void RenderTargetManager::resolveSurfaces(RenderWorker *worker, const ShaderLibrary *shaderLibrary, bool onlyIdle) {
++        for (const std::unique_ptr<MultisampledSurface> &surface : surfaces) {
++            const bool idle = (surface->idleFrames >= MultisampledSurface::IdleFrameLimit);
++            if ((surface->owner == nullptr) || (onlyIdle && !idle)) {
++                continue;
++            }
++
++            surface->owner->resolveTarget(worker, shaderLibrary);
++        }
++    }
++
++    std::vector<RenderTarget *> RenderTargetManager::releaseIdleSurfaces() {
++        std::vector<RenderTarget *> detachedTargets;
++        for (auto it = surfaces.begin(); it != surfaces.end();) {
++            MultisampledSurface *surface = it->get();
++            const bool idle = (surface->idleFrames >= MultisampledSurface::IdleFrameLimit);
++            const bool resolved = (surface->owner == nullptr) || !surface->owner->resolvedTextureDirty;
++            if (!idle || !resolved) {
++                surface->idleFrames++;
++                it++;
++                continue;
++            }
++
++            for (auto &target : targetMap) {
++                if ((target.second != nullptr) && (target.second->surface == surface)) {
++                    target.second->detachSurface();
++                    detachedTargets.emplace_back(target.second.get());
++                }
++            }
++
++            it = surfaces.erase(it);
++        }
++
++        return detachedTargets;
+     }
+     
+     void RenderTargetManager::destroyAll() {
+         targetMap.clear();
++        surfaces.clear();
+     }
+ 
+     void RenderTargetManager::setOverride(const RenderTargetKey &key, RenderTarget *target) {
+diff --git a/src/render/rt64_render_target_manager.h b/src/render/rt64_render_target_manager.h
+--- a/src/render/rt64_render_target_manager.h
++++ b/src/render/rt64_render_target_manager.h
+@@ -4,7 +4,9 @@
+ 
+ #pragma once
+ 
++#include <memory>
+ #include <unordered_map>
++#include <vector>
+ 
+ #include "common/rt64_common.h"
+ #include "hle/rt64_framebuffer.h"
+@@ -24,16 +26,44 @@
+         bool isEmpty() const;
+     };
+ 
++    // A multisampled texture is several times the size of its resolved picture, but only matters while it is drawn to.
++    // Color targets of the same size take turns with one, which avoids allocations too large to stay in video memory.
++    struct MultisampledSurface {
++        std::shared_ptr<RenderTexture> texture;
++        std::shared_ptr<RenderTextureView> textureView;
++        uint32_t width = 0;
++        uint32_t height = 0;
++        uint32_t idleFrames = 0;
++        RenderTarget *owner = nullptr;
++
++        // Kept short, as an idle surface can keep the one in use out of video memory.
++        static constexpr uint32_t IdleFrameLimit = 12;
++    };
++
+     struct RenderTargetManager {
++        // Declared before the targets, as they refer to the surfaces while they're destroyed.
++        std::vector<std::unique_ptr<MultisampledSurface>> surfaces;
+         std::unordered_map<uint64_t, std::unique_ptr<RenderTarget>> targetMap;
+         std::unordered_map<uint64_t, RenderTarget *> overrideMap;
+         RenderMultisampling multisampling;
+         bool usesHDR = false;
++        bool sharesSurfaces = false;
+ 
+         RenderTargetManager();
+         void setMultisampling(const RenderMultisampling &multisampling);
+         void setUsesHDR(bool usesHDR);
+         RenderTarget &get(const RenderTargetKey &key, bool ignoreOverrides = false);
++        std::unique_ptr<MultisampledSurface> createSurface(RenderWorker *worker, const RenderTarget &target);
++
++        // Gives a target the surface for its size. Returns true if framebuffers made from its texture must be recreated.
++        bool attachSurface(RenderWorker *worker, RenderTarget &target);
++
++        // Must be recorded before a target's multisampled texture is used.
++        void takeSurface(RenderWorker *worker, RenderTarget &target, const ShaderLibrary *shaderLibrary);
++        void resolveSurfaces(RenderWorker *worker, const ShaderLibrary *shaderLibrary, bool onlyIdle);
++
++        // Must be called once per frame while the GPU is not using any surface. Returns the targets that lost theirs.
++        std::vector<RenderTarget *> releaseIdleSurfaces();
+         void destroyAll();
+         void setOverride(const RenderTargetKey &key, RenderTarget *target);
+         void removeOverride(const RenderTargetKey &key);
+diff --git a/src/render/rt64_shader_library.cpp b/src/render/rt64_shader_library.cpp
+--- a/src/render/rt64_shader_library.cpp
++++ b/src/render/rt64_shader_library.cpp
+@@ -964,6 +964,27 @@
+             rspVertexTestZMS.pipeline = device->createComputePipeline(RenderComputePipelineDesc(rspVertexTestZMS.pipelineLayout.get(), computeShaderMS.get(), 1, 1, 1));
+         }
+ 
++        // Texture Restore.
++        {
++            TextureCopyDescriptorSet descriptorSet;
++            layoutBuilder.begin();
++            layoutBuilder.addPushConstant(0, 0, sizeof(interop::TextureCopyCB), RenderShaderStageFlag::PIXEL);
++            layoutBuilder.addDescriptorSet(descriptorSet);
++            layoutBuilder.end();
++            textureRestore.pipelineLayout = layoutBuilder.create(device);
++
++            std::unique_ptr<RenderShader> pixelShader = device->createShader(CREATE_SHADER_INPUTS(TextureCopyPSBlobDXIL, TextureCopyPSBlobSPIRV, TextureCopyPSBlobMSL, "PSMain", shaderFormat));
++            RenderGraphicsPipelineDesc pipelineDesc;
++            pipelineDesc.pipelineLayout = textureRestore.pipelineLayout.get();
++            pipelineDesc.renderTargetBlend[0] = RenderBlendDesc::Copy();
++            pipelineDesc.renderTargetFormat[0] = RenderTarget::colorBufferFormat(usesHDR);
++            pipelineDesc.renderTargetCount = 1;
++            pipelineDesc.vertexShader = fullScreenVertexShader.get();
++            pipelineDesc.pixelShader = pixelShader.get();
++            pipelineDesc.multisampling = multisampling;
++            textureRestore.pipeline = device->createGraphicsPipeline(pipelineDesc);
++        }
++
+         // Texture Resolve.
+         if (TextureResolvePSBlob != nullptr) {
+             TextureCopyDescriptorSet descriptorSet;
+diff --git a/src/render/rt64_shader_library.h b/src/render/rt64_shader_library.h
+--- a/src/render/rt64_shader_library.h
++++ b/src/render/rt64_shader_library.h
+@@ -59,6 +59,7 @@
+         ShaderRecord textureDecode;
+         ShaderRecord textureCopy;
+         ShaderRecord textureResolve;
++        ShaderRecord textureRestore;
+         ShaderRecord videoInterfaceLinear;
+         ShaderRecord videoInterfaceNearest;
+         ShaderRecord videoInterfacePixel;

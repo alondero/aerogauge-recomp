@@ -467,7 +467,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_test(NAME renderer_platform_regressions
         COMMAND ${Python3_EXECUTABLE} -B -m unittest
             tests.test_android_resolution_limit tests.test_rt64_frame_matching tests.test_rt64_frame_rate
-            tests.test_rt64_texture_retention
+            tests.test_rt64_texture_retention tests.test_rt64_shared_surfaces
             tests.test_rt64_queue_barrier tests.test_rt64_shutdown_order tests.test_rt64_worker_budget
             tests.test_rt64_worker_thread_lifecycle tests.test_thread_exit_order
             tests.test_vulkan_swapchain
@@ -1068,6 +1068,14 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
                     -File ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_turbo_boost_e2e.ps1)
         set_tests_properties(turbo_boost_e2e PROPERTIES
             TIMEOUT 180 LABELS "e2e" SKIP_RETURN_CODE 77)
+        if(TARGET plume)
+            add_executable(test_d3d12_target_memory tests/test_d3d12_target_memory.cpp)
+            target_include_directories(test_d3d12_target_memory PRIVATE
+                $<TARGET_PROPERTY:plume,INCLUDE_DIRECTORIES>)
+            target_link_libraries(test_d3d12_target_memory PRIVATE plume DirectX-Guids d3d12 dxgi)
+            add_test(NAME d3d12_target_memory COMMAND test_d3d12_target_memory)
+            set_tests_properties(d3d12_target_memory PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+        endif()
     endif()
 
     add_executable(test_live_config

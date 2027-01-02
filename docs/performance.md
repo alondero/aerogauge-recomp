@@ -341,3 +341,42 @@ pipeline data, so only the shader descriptions can help there. That is untested.
 `tests/measure_performance.ps1` has `overlay-off` and `overlay-detailed`
 scenarios and fails when the detailed overlay costs 2% or more. It needs Windows
 and has not been run for this change.
+
+## Multisampled target memory (issue #228)
+
+At 3840x2160 with MSAA4X and 16-bit color, one multisampled color target takes
+about 253 MB. RT64 kept one for each of the game's four display buffers and one
+for the boot logo. Windows placed most of them in system memory, although about
+2 GB was free, and the GPU drew across PCIe. The DXGI budget did not report it.
+
+Two patches address this:
+
+- 0097 shares one multisampled texture between framebuffers of the same size and
+  releases one that is no longer drawn to, which lowers the total.
+- 0098 builds large Direct3D 12 targets from 16 MiB heaps, which Windows can
+  place in the video memory that is free.
+
+A standalone program that only clears 253 MB targets shows the placement effect.
+It ran twice for each row, on a desktop using 7.6 GB of the card's 10 GB:
+
+| Targets | One allocation each | 16 MiB heaps |
+| --- | ---: | ---: |
+| 1 | 0.7 and 22.6 ms | 0.8 and 0.8 ms |
+| 3 | 42 and 58 ms | 1.0 and 1.0 ms |
+
+The title demo was measured on 2 January 2027 with an RTX 3080 10 GB, driver
+32.0.16.3020, Direct3D 12, a 120 Hz display and the Modern preset's picture
+settings. Values are median presented frames per second. The last column has
+another program drawing to a further 1.5 GB of video memory.
+
+| | Effects | Ordinary desktop | Video memory nearly full |
+| --- | --- | ---: | ---: |
+| Neither patch | Original | 9 | not measured |
+| 0097 only | High, reflective craft | 30 in the race | not measured |
+| 0098 only | High, reflective craft | 120 | 12 and 24 |
+| Both | High, reflective craft | 120 | 120 |
+
+With 0097 alone the result depended on where Windows placed the shared texture:
+another run stayed at 6-8 frames per second. Both patches together also bring the
+boot logo to full speed from the first second. Other GPUs were not measured, and
+0098 does not affect Vulkan.

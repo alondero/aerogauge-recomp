@@ -1,0 +1,258 @@
+diff --git a/plume_d3d12.cpp b/plume_d3d12.cpp
+--- a/plume_d3d12.cpp
++++ b/plume_d3d12.cpp
+@@ -2850,7 +2850,162 @@
+ 
+     D3D12TextureView::~D3D12TextureView() { }
+ 
++    // D3D12TileMapper
++
++    D3D12TileMapper::~D3D12TileMapper() {
++        if (commandList != nullptr) {
++            commandList->Release();
++        }
++
++        if (commandAllocator != nullptr) {
++            commandAllocator->Release();
++        }
++
++        if (fence != nullptr) {
++            fence->Release();
++        }
++
++        if (fenceEvent != nullptr) {
++            CloseHandle(fenceEvent);
++        }
++
++        if (queue != nullptr) {
++            queue->Release();
++        }
++    }
++
++    bool D3D12TileMapper::create(ID3D12Device8 *device) {
++        D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
++        HRESULT res = device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof(options));
++        if (FAILED(res) || (options.TiledResourcesTier < D3D12_TILED_RESOURCES_TIER_2)) {
++            return false;
++        }
++
++        D3D12_COMMAND_QUEUE_DESC queueDesc = {};
++        queueDesc.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
++        if (FAILED(device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&queue))) ||
++            FAILED(device->CreateCommandAllocator(queueDesc.Type, IID_PPV_ARGS(&commandAllocator))) ||
++            FAILED(device->CreateCommandList(0, queueDesc.Type, commandAllocator, nullptr, IID_PPV_ARGS(&commandList))) ||
++            FAILED(commandList->Close()) ||
++            FAILED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)))) {
++            return false;
++        }
++
++        fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
++        return fenceEvent != nullptr;
++    }
++
++    bool D3D12TileMapper::finishMapping(ID3D12Resource *resource, D3D12_RESOURCE_STATES targetState, D3D12_RESOURCE_STATES finalState) {
++        if (FAILED(commandAllocator->Reset()) || FAILED(commandList->Reset(commandAllocator, nullptr))) {
++            return false;
++        }
++
++        // Targets in reserved memory must be discarded, cleared or copied to before they are drawn to.
++        commandList->DiscardResource(resource, nullptr);
++
++        D3D12_RESOURCE_BARRIER barrier = {};
++        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
++        barrier.Transition.pResource = resource;
++        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
++        barrier.Transition.StateBefore = targetState;
++        barrier.Transition.StateAfter = finalState;
++        commandList->ResourceBarrier(1, &barrier);
++        if (FAILED(commandList->Close())) {
++            return false;
++        }
++
++        // Other queues may use the target as soon as it is returned, so the mapping has to be finished by then.
++        ID3D12CommandList *commandLists[] = { commandList };
++        queue->ExecuteCommandLists(1, commandLists);
++        fenceValue++;
++        if (FAILED(queue->Signal(fence, fenceValue)) || FAILED(fence->SetEventOnCompletion(fenceValue, fenceEvent))) {
++            return false;
++        }
++
++        WaitForSingleObject(fenceEvent, INFINITE);
++        return true;
++    }
++
+     // D3D12Texture
++
++    // Windows can leave a single large allocation in system memory although enough video memory is free in
++    // smaller pieces. Large targets are mapped to heaps of this size instead.
++    static constexpr UINT64 TileHeapSize = 16ull * 1024 * 1024;
++    static constexpr UINT64 TiledTargetMinimumSize = 32ull * 1024 * 1024;
++
++    bool D3D12Texture::createTiled(D3D12_RESOURCE_DESC resourceDesc, const D3D12_CLEAR_VALUE *clearValue) {
++        const bool target = (resourceDesc.Flags & (D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL)) != 0;
++        const bool simple = (resourceDesc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D) && (resourceDesc.MipLevels == 1) && (resourceDesc.DepthOrArraySize == 1);
++        if ((device->tileMapper == nullptr) || (pool != nullptr) || !target || !simple || (resourceDesc.Layout != D3D12_TEXTURE_LAYOUT_UNKNOWN)) {
++            return false;
++        }
++
++        const UINT64 targetSize = UINT64(desc.width) * desc.height * RenderFormatSize(desc.format) * resourceDesc.SampleDesc.Count;
++        if (targetSize < TiledTargetMinimumSize) {
++            return false;
++        }
++
++        const bool depth = (resourceDesc.Flags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) != 0;
++        const D3D12_RESOURCE_STATES targetState = depth ? D3D12_RESOURCE_STATE_DEPTH_WRITE : D3D12_RESOURCE_STATE_RENDER_TARGET;
++        resourceDesc.Layout = D3D12_TEXTURE_LAYOUT_64KB_UNDEFINED_SWIZZLE;
++        if (FAILED(device->d3d->CreateReservedResource(&resourceDesc, targetState, clearValue, IID_PPV_ARGS(&d3d)))) {
++            d3d = nullptr;
++            return false;
++        }
++
++        UINT tileCount = 0;
++        D3D12_SUBRESOURCE_TILING tiling = {};
++        UINT tilingCount = 1;
++        device->d3d->GetResourceTiling(d3d, &tileCount, nullptr, nullptr, &tilingCount, 0, &tiling);
++        if ((tileCount == 0) || (tiling.WidthInTiles == 0)) {
++            releaseTiled();
++            return false;
++        }
++
++        std::scoped_lock<std::mutex> lock(device->tileMapper->mutex);
++        const UINT tilesPerHeap = UINT(TileHeapSize / D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES);
++        for (UINT tile = 0; tile < tileCount; tile += tilesPerHeap) {
++            const UINT count = std::min(tilesPerHeap, tileCount - tile);
++            D3D12_HEAP_DESC heapDesc = {};
++            heapDesc.SizeInBytes = UINT64(count) * D3D12_TILED_RESOURCE_TILE_SIZE_IN_BYTES;
++            heapDesc.Properties.Type = D3D12_HEAP_TYPE_DEFAULT;
++            heapDesc.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_RT_DS_TEXTURES;
++
++            ID3D12Heap *heap = nullptr;
++            if (FAILED(device->d3d->CreateHeap(&heapDesc, IID_PPV_ARGS(&heap)))) {
++                releaseTiled();
++                return false;
++            }
++
++            tileHeaps.emplace_back(heap);
++
++            D3D12_TILED_RESOURCE_COORDINATE coordinate = {};
++            coordinate.X = tile % tiling.WidthInTiles;
++            coordinate.Y = tile / tiling.WidthInTiles;
++            D3D12_TILE_REGION_SIZE region = {};
++            region.NumTiles = count;
++            const D3D12_TILE_RANGE_FLAGS rangeFlags = D3D12_TILE_RANGE_FLAG_NONE;
++            const UINT heapOffset = 0;
++            device->tileMapper->queue->UpdateTileMappings(d3d, 1, &coordinate, &region, heap, 1, &rangeFlags, &heapOffset, &count, D3D12_TILE_MAPPING_FLAG_NONE);
++        }
++
++        if (!device->tileMapper->finishMapping(d3d, targetState, resourceStates)) {
++            releaseTiled();
++            return false;
++        }
++
++        return true;
++    }
++
++    void D3D12Texture::releaseTiled() {
++        d3d->Release();
++        d3d = nullptr;
++        for (ID3D12Heap *heap : tileHeaps) {
++            heap->Release();
++        }
++
++        tileHeaps.clear();
++    }
+ 
+     D3D12Texture::D3D12Texture(D3D12Device *device, D3D12Pool *pool, const RenderTextureDesc &desc) {
+         assert(device != nullptr);
+@@ -2885,6 +3040,10 @@
+             memcpy(optimizedClearValue.Color, desc.optimizedClearValue->color.rgba, sizeof(optimizedClearValue.Color));
+         }
+ 
++        if (createTiled(resourceDesc, (desc.optimizedClearValue != nullptr) ? &optimizedClearValue : nullptr)) {
++            return;
++        }
++
+         HRESULT res = device->allocator->CreateResource(&allocationDesc, &resourceDesc, resourceStates, (desc.optimizedClearValue != nullptr) ? &optimizedClearValue : nullptr, &allocation, IID_PPV_ARGS(&d3d));
+         if (FAILED(res)) {
+             fprintf(stderr, "CreateResource failed with error code 0x%lX.\n", res);
+@@ -2893,7 +3052,10 @@
+     }
+ 
+     D3D12Texture::~D3D12Texture() {
+-        if (allocation != nullptr) {
++        if (!tileHeaps.empty()) {
++            releaseTiled();
++        }
++        else if (allocation != nullptr) {
+             d3d->Release();
+             allocation->Release();
+         }
+@@ -3824,6 +3986,11 @@
+             return;
+         }
+ 
++        tileMapper = std::make_unique<D3D12TileMapper>();
++        if (!tileMapper->create(d3d)) {
++            tileMapper.reset();
++        }
++
+         if (capabilities.raytracing) {
+             RenderPipelineLayoutDesc pipelineLayoutDesc;
+             rtDummyGlobalPipelineLayout = createPipelineLayout(pipelineLayoutDesc);
+@@ -3903,6 +4070,7 @@
+         samplerHeapAllocator.reset();
+         rtDummyGlobalPipelineLayout.reset();
+         rtDummyLocalPipelineLayout.reset();
++        tileMapper.reset();
+         release();
+     }
+ 
+diff --git a/plume_d3d12.h b/plume_d3d12.h
+--- a/plume_d3d12.h
++++ b/plume_d3d12.h
+@@ -300,12 +300,15 @@
+         RenderTextureLayout layout = RenderTextureLayout::UNKNOWN;
+         D3D12Device *device = nullptr;
+         D3D12MA::Allocation *allocation = nullptr;
++        std::vector<ID3D12Heap *> tileHeaps;
+         D3D12Pool *pool = nullptr;
+         RenderTextureDesc desc;
+ 
+         D3D12Texture() = default;
+         D3D12Texture(D3D12Device *device, D3D12Pool *pool, const RenderTextureDesc &desc);
+         ~D3D12Texture() override;
++        bool createTiled(D3D12_RESOURCE_DESC resourceDesc, const D3D12_CLEAR_VALUE *clearValue);
++        void releaseTiled();
+         std::unique_ptr<RenderTextureView> createTextureView(const RenderTextureViewDesc &desc) const override;
+         void setName(const std::string &name) override;
+     };
+@@ -429,6 +432,21 @@
+ 
+         D3D12PipelineLayout(D3D12Device *device, const RenderPipelineLayoutDesc &desc);
+         ~D3D12PipelineLayout() override;
++    };
++
++    // Maps small heaps to large targets and prepares them for their first use.
++    struct D3D12TileMapper {
++        ID3D12CommandQueue *queue = nullptr;
++        ID3D12CommandAllocator *commandAllocator = nullptr;
++        ID3D12GraphicsCommandList *commandList = nullptr;
++        ID3D12Fence *fence = nullptr;
++        HANDLE fenceEvent = nullptr;
++        UINT64 fenceValue = 0;
++        std::mutex mutex;
++
++        ~D3D12TileMapper();
++        bool create(ID3D12Device8 *device);
++        bool finishMapping(ID3D12Resource *resource, D3D12_RESOURCE_STATES targetState, D3D12_RESOURCE_STATES finalState);
+     };
+ 
+     struct D3D12Device : RenderDevice {
+@@ -444,6 +462,7 @@
+         std::unique_ptr<D3D12DescriptorHeapAllocator> colorTargetHeapAllocator;
+         std::unique_ptr<D3D12DescriptorHeapAllocator> depthTargetHeapAllocator;
+         std::unique_ptr<D3D12Pool> customUploadPool;
++        std::unique_ptr<D3D12TileMapper> tileMapper;
+         RenderDeviceCapabilities capabilities;
+         RenderDeviceDescription description;
+         uint64_t timestampFrequency = 1;

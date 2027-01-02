@@ -472,6 +472,16 @@
     ]
   },
   {
+    "repository": "lib/rt64",
+    "patch": "0097-rt64-shared-multisampled-surfaces.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
     "repository": "lib/rt64/src/contrib/plume",
     "patch": "0041-plume-variable-descriptor-pool-retry.patch",
     "platforms": [
@@ -574,6 +584,16 @@
   {
     "repository": "lib/rt64/src/contrib/plume",
     "patch": "0096-plume-pipeline-cache.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0098-plume-d3d12-tiled-targets.patch",
     "platforms": [
       "windows",
       "linux",
