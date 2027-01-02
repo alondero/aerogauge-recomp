@@ -65,7 +65,8 @@ void Controller::speed_up(const Limits& limits) {
 
 float Controller::observe(const FrameCost& cost, const Limits& limits) {
     scale_ = std::clamp(scale_, limits.minimum, std::max(limits.maximum, limits.minimum));
-    if (!(cost.total_ms > 0.0) || !std::isfinite(cost.total_ms) || !(limits.target_ms > 0.0)) return scale_;
+    const bool is_measured = cost.total_ms > 0.0 && std::isfinite(cost.total_ms) && std::isfinite(cost.gpu_ms);
+    if (!is_measured || !(limits.target_ms > 0.0)) return scale_;
     if (cost.total_ms > limits.target_ms * kStall && ++stalls_ < kStallFrames) return scale_;
     if (cost.total_ms <= limits.target_ms * kStall) stalls_ = 0;
     if (since_raise_ < kLongestWait && ++since_raise_ == kLongestWait) wait_ = kFastFrames;

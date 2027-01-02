@@ -1,6 +1,8 @@
 #include "aero_overlay_list.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "aero_gfx_commands.h"
 
@@ -20,12 +22,18 @@ void load_image(Writer& out, const ImageLoad& image) {
     out.command(GFX_SET_TILE_SIZE, TILE_INDEX(image.tile) | size);
 }
 
+static int32_t fixed_point(float value) {
+    using Limits = std::numeric_limits<int32_t>;
+    if (std::isnan(value)) return 0;
+    return static_cast<int32_t>(std::llround(std::clamp<double>(value * 65536.0, Limits::min(), Limits::max())));
+}
+
 void store_scaled_matrix(Writer& out, float scale, Vector position) {
     constexpr int kElements = 16;
     const float elements[kElements] = {scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0,
                                        position.x, position.y, position.z, 1};
     int32_t fixed[kElements];
-    for (int i = 0; i < kElements; ++i) fixed[i] = static_cast<int32_t>(std::lround(elements[i] * 65536.0f));
+    for (int i = 0; i < kElements; ++i) fixed[i] = fixed_point(elements[i]);
     for (int i = 0; i < kElements; i += 2) {
         out.word((static_cast<uint32_t>(fixed[i]) & 0xFFFF0000u) | static_cast<uint32_t>(fixed[i + 1]) >> 16);
     }

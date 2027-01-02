@@ -216,7 +216,8 @@ bool handle_event(const SDL_Event& event) {
         toggle_fullscreen();
         return true;
     }
-    if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F3 && ready) {
+    if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F3 &&
+        (event.key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_SHIFT | KMOD_GUI)) == 0 && ready) {
         step_perf_overlay();
         refresh_settings();
         return true;

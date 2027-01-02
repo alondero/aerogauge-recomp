@@ -24,7 +24,7 @@ enum Command : uint8_t {
 gpr pointer(uint32_t address) { return static_cast<gpr>(static_cast<int32_t>(address)); }
 
 bool readable(uint32_t address, uint32_t size) {
-    return address - static_cast<uint32_t>(RDRAM_SEGMENT) <= kGuestMemorySize - size;
+    return address % DISPLAY_COMMAND_SIZE == 0 && address - static_cast<uint32_t>(RDRAM_SEGMENT) <= kGuestMemorySize - size;
 }
 
 struct Walk {

@@ -177,6 +177,21 @@ void test_map() {
     check(aero_hud_latest_map(&map) != serial && map.count == AERO_HUD_MAP_POINTS, "a course is bounded");
 }
 
+void test_invalid_readings() {
+    const float broken = std::nanf("");
+    AeroHudFrame frame = frame_at(90'000, 1, broken, 1'000'000);
+    frame.players[0].kilometers_per_hour = HUGE_VALF;
+    frame.players[0].heat = broken;
+    frame.cars[0].heading = broken;
+    aero_hud_publish(&frame);
+    AeroHudFrame shown;
+    aero_hud_latest(&shown);
+    check(shown.players[0].progress == 0.0f && shown.players[0].kilometers_per_hour == 0.0f &&
+          shown.players[0].heat == 0.0f && shown.cars[0].heading == 0.0f, "broken readings become zero");
+    const AeroHudMapScale scale{0.0f, 0.0f, 1.0f, 0};
+    check(aero_hud_place_on_map(&scale, {broken, broken}).x == 0.0f, "a broken position stays on the map");
+}
+
 void test_style() {
     check(aero_hud_is_classic(), "Classic is the default");
     aero::options::store(AERO_SETTING_HUD_STYLE, HUD_STYLE_MODERN);
@@ -194,6 +209,7 @@ int main() {
     test_threads();
     test_style();
     test_map();
+    test_invalid_readings();
     if (failures == 0) std::puts("modern_hud: PASS");
     return failures == 0 ? 0 : 1;
 }

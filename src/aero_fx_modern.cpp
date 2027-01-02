@@ -31,8 +31,6 @@ float lens_fade(float distance) { return unit((distance - 8) / 22); }
 
 float view_fade(float distance) { return unit((kFurthestView - distance) / 800); }
 
-bool finite(Vector v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
-
 }
 
 Budget budget(Quality quality) {
@@ -52,7 +50,7 @@ void Trail::resize(int capacity) {
 
 void Trail::push(const TrailPoint& point, float furthest) {
     if (capacity_ == 0) return;
-    if (!finite(point.position)) return clear();
+    if (!is_finite(point.position)) return clear();
     if (!points_.empty() && length(point.position - points_.front().position) > furthest) clear();
     points_.insert(points_.begin(), point);
     if (size() > capacity_) points_.pop_back();
@@ -130,7 +128,7 @@ void World::step(const std::array<CarInput, kCars>& cars, uint32_t clock) {
 
 void World::step_car(CarEffects& effects, const CarInput& car, int steps) {
     const float furthest = kFurthestStep * static_cast<float>(steps);
-    if (!car.visible || !finite(car.position)) return effects.clear();
+    if (!car.visible || !is_finite(car.position)) return effects.clear();
     if (effects.seen && length(car.position - effects.last_position) > furthest) effects.clear();
     effects.velocity = effects.seen ? (car.position - effects.last_position) * (1.0f / static_cast<float>(steps)) : Vector{};
     effects.last_position = car.position;
@@ -153,12 +151,13 @@ void World::step_car(CarEffects& effects, const CarInput& car, int steps) {
     }
 
     const Budget limits = budget(quality_);
-    if (car.touching) {
+    const bool has_shape = is_finite(car.forward) && is_finite(car.up) && is_finite(car.side) && std::isfinite(car.spray_width);
+    if (car.touching && has_shape) {
         const int streaks = effects.touching ? limits.sparks_per_scrape * steps : limits.sparks_per_hit;
         if (car.speed > 20) emit_sparks(effects, car, streaks);
     }
     effects.touching = car.touching;
-    if (car.over_water && car.speed > 80) {
+    if (car.over_water && has_shape && is_finite(car.water) && car.speed > 80) {
         for (int i = 0; i < steps; ++i) emit_spray(effects, car);
     }
 }
@@ -357,10 +356,10 @@ struct Commands {
     }
 };
 
-uint32_t byte(float value) { return static_cast<uint32_t>(std::lround(std::clamp(value, 0.0f, 255.0f))); }
+uint32_t byte(float value) { return static_cast<uint32_t>(std::lround(clamped(value, 0.0f, 255.0f))); }
 
 uint32_t half(float value) {
-    return static_cast<uint32_t>(std::lround(std::clamp(value, -32768.0f, 32767.0f))) & 0xFFFF;
+    return static_cast<uint32_t>(std::lround(clamped(value, -32768.0f, 32767.0f))) & 0xFFFF;
 }
 
 void put_vertex(std::vector<uint32_t>& out, const Vertex& vertex, Vector eye) {

@@ -32,16 +32,21 @@ float g_applied_limit = 1.0f;
 int g_refreshes = 0;
 aero::perf::Renderer g_renderer;
 
-uint32_t target_rate(const RT64::SharedQueueResources& shared) {
+uint32_t display_rate(RT64::SharedQueueResources& shared) {
+    std::lock_guard lock(shared.configurationMutex);
+    return shared.targetRate > 0 ? shared.targetRate : kDefaultRate;
+}
+
+uint32_t target_rate(RT64::SharedQueueResources& shared) {
     switch (aero_setting_int(AERO_SETTING_DRS_TARGET_FPS)) {
         case DRS_TARGET_60: return 60;
         case DRS_TARGET_120: return 120;
         case DRS_TARGET_MANUAL: return uint32_t(aero_setting_int(AERO_SETTING_DRS_MANUAL_FPS));
-        default: return shared.targetRate > 0 ? shared.targetRate : kDefaultRate;
+        default: return display_rate(shared);
     }
 }
 
-aero::drs::Limits current_limits(const RT64::SharedQueueResources& shared) {
+aero::drs::Limits current_limits(RT64::SharedQueueResources& shared) {
     const float minimum = aero_setting(AERO_SETTING_DRS_MIN_SCALE);
     return {1000.0 / target_rate(shared), minimum, std::max(aero_setting(AERO_SETTING_DRS_MAX_SCALE), minimum)};
 }
@@ -83,7 +88,8 @@ void read_queues(RT64::Application& application) {
     auto& textures = *application.textureCache;
     {
         std::lock_guard lock(shaders.descQueueMutex);
-        g_renderer.shaders_queued = uint32_t(shaders.descQueue.size()) + uint32_t(shaders.descQueueActiveCount);
+        g_renderer.shaders_queued = uint32_t(shaders.descQueue.size()) + uint32_t(shaders.prewarmQueue.size()) +
+                                    uint32_t(shaders.descQueueActiveCount);
     }
     {
         std::lock_guard lock(shaders.GPUShadersMutex);

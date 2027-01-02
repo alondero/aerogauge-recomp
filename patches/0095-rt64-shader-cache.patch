@@ -71,7 +71,7 @@ diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
  
  #   if RT_ENABLED
          if (device->getCapabilities().raytracing) {
-@@ -533,6 +538,59 @@
+@@ -533,6 +538,62 @@
          rasterShaderCache->destroyAll();
      }
  
@@ -99,7 +99,10 @@ diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
 +        shaderCacheReport.result = ShaderCacheFile::load(shaderCacheReport.path, key, sizeof(ShaderDescription), contents);
 +
 +        std::vector<ShaderDescription> descs(contents.descriptions.size() / sizeof(ShaderDescription));
-+        memcpy(descs.data(), contents.descriptions.data(), descs.size() * sizeof(ShaderDescription));
++        if (!descs.empty()) {
++            memcpy(descs.data(), contents.descriptions.data(), descs.size() * sizeof(ShaderDescription));
++        }
++
 +        shaderCacheReport.shaderCount = uint32_t(descs.size());
 +        if (!contents.pipelines.empty() && device->loadPipelineCache(contents.pipelines.data(), contents.pipelines.size())) {
 +            shaderCacheReport.pipelineBytes = contents.pipelines.size();
@@ -131,7 +134,7 @@ diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
      void Application::updateMultisampling() {
  #   if SAMPLE_LOCATIONS_REQUIRED
          // This operation does nothing if sample locations isn't supported.
-@@ -541,6 +599,8 @@
+@@ -541,6 +602,8 @@
          }
  #   endif
  
@@ -140,7 +143,7 @@ diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
          // Destroy shader cache by waiting for the queues to be idle.
          destroyShaderCache();
  
-@@ -559,6 +619,7 @@
+@@ -559,6 +622,7 @@
  
          // Wait for all pipelines of the ubershader to be ready again.
          rasterShaderCache->shaderUber->waitForPipelineCreation();
@@ -148,7 +151,7 @@ diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
      }
  
  #ifdef _WIN32
-@@ -691,6 +752,10 @@
+@@ -691,6 +755,10 @@
              presentQueue->join();
          }
  
@@ -413,7 +416,7 @@ diff --git a/src/render/rt64_shader_cache_file.cpp b/src/render/rt64_shader_cach
 new file mode 100644
 --- /dev/null
 +++ b/src/render/rt64_shader_cache_file.cpp
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,194 @@
 +//
 +// RT64
 +//
@@ -425,6 +428,7 @@ new file mode 100644
 +#include <cstdio>
 +#include <cstring>
 +#include <fstream>
++#include <random>
 +#include <system_error>
 +
 +#include "xxHash/xxh3.h"
@@ -550,13 +554,15 @@ new file mode 100644
 +        header.headerHash = hashHeader(header);
 +
 +        std::error_code error;
-+        std::filesystem::create_directories(path.parent_path(), error);
-+        if (error) {
-+            return false;
++        if (path.has_parent_path()) {
++            std::filesystem::create_directories(path.parent_path(), error);
++            if (error) {
++                return false;
++            }
 +        }
 +
 +        std::filesystem::path temporary = path;
-+        temporary += ".tmp";
++        temporary += "." + std::to_string(std::random_device()()) + ".tmp";
 +        if (writeFile(temporary, header, contents)) {
 +            std::filesystem::rename(temporary, path, error);
 +            if (!error) {

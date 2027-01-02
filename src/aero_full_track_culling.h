@@ -60,8 +60,9 @@ inline Plane clip_plane(const Matrix& view_projection, float w, float x, float y
     };
     const Point normal{row(0), row(1), row(2)};
     const float length = std::sqrt(normal.x * normal.x + normal.y * normal.y + normal.z * normal.z);
-    if (!(length > 0)) return {{}, 0};
-    return {{normal.x / length, normal.y / length, normal.z / length}, row(3) / length};
+    const float distance = row(3) / length;
+    if (!(length > 0) || !std::isfinite(length) || !std::isfinite(distance)) return {{}, 0};
+    return {{normal.x / length, normal.y / length, normal.z / length}, distance};
 }
 
 inline Frustum frustum(const Matrix& view_projection, float output_aspect, float margin = kFrustumMargin) {

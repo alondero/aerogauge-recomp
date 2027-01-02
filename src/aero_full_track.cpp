@@ -52,12 +52,13 @@ constexpr uint32_t SIDE_ARENA_BYTES = SIDE_SLOTS * NODE_SIZE;
 constexpr uint32_t RES_FAKES    = RES_SIDE + MAX_VIEWS * OBJECT_LIST_COUNT * SIDE_ARENA_BYTES;
 constexpr uint32_t MAX_BUCKETS  = 16;
 constexpr uint32_t FAKE_ENTRY_SIZE = 0x28;
-constexpr uint32_t RES_DLS      = RES_FAKES + MAX_BUCKETS * FAKE_ENTRY_SIZE;
 constexpr uint32_t RES_END      = RESERVED_FULL_TRACK_END;
 constexpr uint32_t CULL_FRAMES  = 2;
 constexpr uint32_t CULL_ARENA_BYTES = 0x4000;
 constexpr uint32_t RES_CULLED   = RES_END - CULL_FRAMES * MAX_VIEWS * CULL_ARENA_BYTES;
 constexpr uint32_t BANK_SPAN    = (RES_CULLED - RES_FAKES) / 2;
+static_assert(TRANSLUCENT_OBJECT_COUNTER + 4 <= RES_SIDE);
+static_assert(RES_FAKES < RES_CULLED && BANK_SPAN > MAX_BUCKETS * FAKE_ENTRY_SIZE);
 
 constexpr int MAX_ZONES = 64;
 

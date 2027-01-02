@@ -32,12 +32,13 @@ static void follow_route(uint8_t* rdram, int32_t course) {
     const uint32_t first = MEM_BU(RACE_LAST_WAYPOINT, RACE_STATE) + 1;
     uint32_t index = first;
     route = (CourseRoute){.route = ELEMENT_W(COURSE_ROUTES, course), .course = course};
-    do {
+    while (index < AERO_HUD_MAP_POINTS && route.count < AERO_HUD_MAP_POINTS) {
         points[route.count] = route_ground_point(rdram, index);
         route.order[index] = (uint16_t)route.count;
         ++route.count;
         index = MEM_HU(ROUTE_POINT_NEXT, route_point(index));
-    } while (index != first && index < AERO_HUD_MAP_POINTS && route.count < AERO_HUD_MAP_POINTS);
+        if (index == first) break;
+    }
     aero_hud_publish_map(points, route.count);
 }
 

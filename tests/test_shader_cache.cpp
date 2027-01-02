@@ -81,14 +81,25 @@ static void check_atomic_write(const std::filesystem::path& path) {
     const auto key = sample_key();
     require(File::save(path, key, kDescriptionSize, sample_contents()), "the cache is saved");
     const auto before = read_all(path);
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-    require(!std::filesystem::exists(temporary), "no temporary file is left behind");
+    const auto files = [&] {
+        return std::distance(std::filesystem::directory_iterator(path.parent_path()), std::filesystem::directory_iterator());
+    };
+    require(files() == 1, "no temporary file is left behind");
 
-    std::filesystem::create_directories(temporary / "occupied");
-    require(!File::save(path, key, kDescriptionSize, {}), "a write that cannot start is reported");
+    require(!File::save(path / "below-a-file.bin", key, kDescriptionSize, {}), "a write that cannot start is reported");
+    const auto blocked = path.parent_path() / "blocked.bin";
+    std::filesystem::create_directories(blocked / "occupied");
+    require(!File::save(blocked, key, kDescriptionSize, sample_contents()), "a file that cannot be replaced is reported");
+    require(files() == 2, "a failed write removes its temporary file");
+    std::filesystem::remove_all(blocked);
     require(read_all(path) == before, "a failed write leaves the previous cache untouched");
-    std::filesystem::remove_all(temporary);
+
+    const auto previous = std::filesystem::current_path();
+    std::filesystem::current_path(path.parent_path());
+    const bool is_saved = File::save("relative.bin", key, kDescriptionSize, sample_contents());
+    std::filesystem::current_path(previous);
+    require(is_saved, "a file name without a directory is saved");
+    std::filesystem::remove(path.parent_path() / "relative.bin");
 
     RT64::ShaderCacheContents partial = sample_contents();
     partial.descriptions.pop_back();

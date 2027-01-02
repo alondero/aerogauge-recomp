@@ -65,6 +65,7 @@ private:
     void arrange(const AeroHudFrame& frame, const Options& options);
     bool find_parts(Panel& panel);
     void assign_paint(Panel& panel);
+    void start_race(Panel& panel, const AeroHudPlayer& player);
     void update_panel(Panel& panel, const AeroHudPlayer& player, float seconds);
     void write_timing(Panel& panel);
     void write_drive(Panel& panel);
@@ -82,6 +83,7 @@ private:
     void paint_track(Painter& painter, Point size) const;
     void paint_markers(Painter& painter, Point size) const;
     Point map_point(AeroHudPoint world, Point size) const;
+    float map_heading(float heading, Point size) const;
     bool is_minimal() const;
 
     Rml::ElementDocument* document_ = nullptr;

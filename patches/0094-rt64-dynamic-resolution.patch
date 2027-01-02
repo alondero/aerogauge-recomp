@@ -32,8 +32,8 @@ diff --git a/src/hle/rt64_shared_queue_resources.h b/src/hle/rt64_shared_queue_r
  
 +        void setDynamicResolution(float scale, float limit) {
 +            std::scoped_lock<std::mutex> configurationLock(configurationMutex);
-+            dynamicResolutionScale = scale;
-+            dynamicResolutionLimit = std::max(scale, limit);
++            dynamicResolutionScale = (scale > 0.0f) ? scale : 1.0f;
++            dynamicResolutionLimit = std::max(dynamicResolutionScale, limit);
 +        }
 +
          void setEmulatorConfig(const EmulatorConfiguration &newEmulatorConfig) {

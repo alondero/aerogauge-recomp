@@ -62,6 +62,9 @@ void test_jitter_and_stalls() {
     check(near(controller.scale(), 1.0f), "nothing follows from one stall");
     controller.observe({std::nan(""), 0.0}, limits);
     controller.observe({-1.0, 0.0}, limits);
+    for (const double broken : {std::nan(""), HUGE_VAL, -HUGE_VAL}) {
+        for (int frame = 0; frame < 40; ++frame) controller.observe({25.0, broken}, limits);
+    }
     check(near(controller.scale(), 1.0f), "invalid times are ignored");
     for (int frame = 0; frame < 40; ++frame) controller.observe({80.0, 80.0}, limits);
     check(near(controller.scale(), limits.minimum), "a lasting overload is not a stall");

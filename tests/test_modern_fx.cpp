@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 
 #include "aero_gfx_commands.h"
 #include "aero_reserved_memory.h"
@@ -35,7 +36,7 @@ static CarInput racer(float ahead) {
     return car;
 }
 
-static void drive(World& world, int frames, uint32_t& clock, float& ahead, void (*change)(CarInput&) = nullptr) {
+static void drive(World& world, int frames, uint32_t& clock, float& ahead, const std::function<void(CarInput&)>& change = {}) {
     for (int i = 0; i < frames; ++i) {
         Cars cars;
         cars[0] = racer(ahead += 15);
@@ -199,6 +200,49 @@ static void check_layout() {
     require(opened == mesh.groups.size() && closed == opened, "every matrix group is closed");
 }
 
+static void check_spray() {
+    World world = high();
+    uint32_t clock = 0;
+    float ahead = 0;
+    drive(world, 10, clock, ahead, [](CarInput& car) {
+        car.over_water = true;
+        car.spray_width = 12;
+    });
+    const Mesh mesh = world.mesh({0, 20, ahead - 60}, {0, 0, 1});
+    require(std::any_of(mesh.groups.begin(), mesh.groups.end(), [](const Group& group) { return group.image == Image::Mist; }),
+            "a craft over water throws up spray");
+}
+
+static void check_invalid_vectors() {
+    const float broken = std::nanf("");
+    const auto breaks = {
+        +[](CarInput& car, float value) { car.water.x = value; },
+        +[](CarInput& car, float value) { car.ground.y = value; },
+        +[](CarInput& car, float value) { car.ground_normal.y = value; },
+        +[](CarInput& car, float value) { car.contact_normal.x = value; },
+        +[](CarInput& car, float value) { car.forward.z = value; },
+        +[](CarInput& car, float value) { car.side.x = value; },
+        +[](CarInput& car, float value) { car.up.y = value; },
+        +[](CarInput& car, float value) { car.spray_width = value; },
+        +[](CarInput& car, float value) { car.nozzles[0].x = value; },
+        +[](CarInput& car, float value) { car.thrust = value; },
+    };
+    for (const float value : {broken, HUGE_VALF, -HUGE_VALF}) {
+        for (const auto change : breaks) {
+            World world = high();
+            uint32_t clock = 0;
+            float ahead = 0;
+            drive(world, 20, clock, ahead, [&](CarInput& car) {
+                car.touching = car.over_water = car.boosting = true;
+                change(car, value);
+            });
+            for (const Vertex& vertex : world.mesh({0, 20, ahead - 60}, {0, 0, 1}).vertices) {
+                require(is_finite(vertex.position) && std::isfinite(vertex.alpha), "a broken input draws nothing broken");
+            }
+        }
+    }
+}
+
 static void check_original() {
     World world;
     uint32_t clock = 0;
@@ -221,6 +265,8 @@ int main() {
     check_bounds(Quality::Enhanced);
     check_bounds(Quality::High);
     check_layout();
+    check_spray();
+    check_invalid_vectors();
     check_original();
     std::puts("PASS modern effects: ribbons, breaks, sparks, limits and layout");
 }

@@ -48,7 +48,8 @@ private:
 struct CraftState {
     uint32_t course = 0;
     uint32_t clock = 0;
-    bool boosting = false, grounded = false, repairing = false, touching = false;
+    bool boosting = false, grounded = false, repairing = false, touching = false,
+         wrecked = false;
     Vector forward{0, 0, 1}, up{0, 1, 0}, contact_normal;
     std::array<uint8_t, 3> course_color{};
 };
@@ -59,8 +60,12 @@ public:
     Settings apply(const Settings& base, const CraftState& state) const;
 
 private:
+    bool is_continued_by(const CraftState& state) const;
+
     ImpactFlash flash_;
     float boost_ = 0;
+    uint32_t course_ = 0, clock_ = 0;
+    bool wrecked_ = false;
 };
 
 struct LookAt {

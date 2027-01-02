@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include "aero_settings.h"
+#include "aero_vector.h"
 
 namespace {
 
@@ -66,8 +67,8 @@ struct SplitTimer {
     }
 
     static void extend(LapTrace& trace, int step, uint32_t time) {
-        if (step <= trace.reached) return;
         const uint32_t from = trace.times[trace.reached];
+        if (step <= trace.reached || time < from) return;
         const int span = step - trace.reached;
         for (int i = 1; i <= span; ++i) {
             trace.times[trace.reached + i] = from + uint32_t((uint64_t(time) - from) * uint64_t(i) / uint64_t(span));
@@ -76,14 +77,14 @@ struct SplitTimer {
     }
 
     static uint32_t time_at(const LapTrace& trace, float progress) {
-        const float place = std::clamp(progress, 0.0f, 1.0f) * float(kSplitSteps);
+        const float place = aero::clamped(progress, 0.0f, 1.0f) * float(kSplitSteps);
         const int step = std::min(int(place), kSplitSteps - 1);
         const float rest = place - float(step);
         return uint32_t(float(trace.times[step]) + float(trace.times[step + 1] - trace.times[step]) * rest);
     }
 
     void update(AeroHudPlayer& player) {
-        const float progress = std::clamp(player.progress, 0.0f, 1.0f);
+        const float progress = aero::clamped(player.progress, 0.0f, 1.0f);
         if (player.lap != lap) {
             if (lap > 0 && player.lap == lap + 1) {
                 finish_lap(player.last_lap_microseconds != kNoTime ? player.last_lap_microseconds : previous_time);
@@ -117,6 +118,18 @@ struct SplitTimer {
     }
 };
 
+void drop_invalid_readings(AeroHudFrame& frame) {
+    for (AeroHudPlayer& player : frame.players) {
+        for (float* reading : {&player.kilometers_per_hour, &player.boost, &player.heat, &player.damage,
+                               &player.altitude, &player.pitch, &player.roll, &player.progress}) {
+            if (!std::isfinite(*reading)) *reading = 0.0f;
+        }
+    }
+    for (AeroHudMarker& car : frame.cars) {
+        if (!std::isfinite(car.heading)) car.heading = 0.0f;
+    }
+}
+
 struct Exchange {
     std::mutex mutex;
     std::array<AeroHudFrame, 2> frames{};
@@ -149,6 +162,7 @@ extern "C" int aero_hud_is_classic(void) { return aero_setting_int(AERO_SETTING_
 
 extern "C" void aero_hud_publish(AeroHudFrame* frame) {
     Session& race = session();
+    drop_invalid_readings(*frame);
     const bool is_versus = frame->is_versus != 0;
     if (race.course != frame->course || race.is_versus != is_versus) {
         race.timers = {};
@@ -167,9 +181,9 @@ extern "C" void aero_hud_publish(AeroHudFrame* frame) {
     frame->is_live = 1;
 
     Exchange& shared = exchange();
+    std::lock_guard lock(shared.mutex);
     const int back = 1 - shared.front;
     shared.frames[back] = *frame;
-    std::lock_guard lock(shared.mutex);
     shared.front = back;
 }
 
@@ -212,7 +226,8 @@ extern "C" AeroHudMapScale aero_hud_fit_map(const AeroHudPoint* points, int coun
 extern "C" AeroHudPoint aero_hud_place_on_map(const AeroHudMapScale* fit, AeroHudPoint world) {
     const float x = fit->is_turned ? world.y : world.x;
     const float y = fit->is_turned ? -world.x : world.y;
-    return {std::clamp((x - fit->left) * fit->scale, 0.0f, 1.0f), std::clamp((y - fit->top) * fit->scale, 0.0f, 1.0f)};
+    return {aero::clamped((x - fit->left) * fit->scale, 0.0f, 1.0f),
+            aero::clamped((y - fit->top) * fit->scale, 0.0f, 1.0f)};
 }
 
 extern "C" void aero_hud_publish_map(const AeroHudPoint* points, int count) {

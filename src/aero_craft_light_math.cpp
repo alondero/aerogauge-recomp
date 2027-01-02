@@ -19,7 +19,7 @@ constexpr CourseLook kLooks[] = {
 };
 
 uint8_t unsigned_byte(float value) {
-    return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0f, 255.0f)));
+    return static_cast<uint8_t>(std::lround(clamped(value, 0.0f, 255.0f)));
 }
 
 Vector vector_of(const std::array<int8_t, 3>& bytes) {
@@ -89,7 +89,17 @@ float ImpactFlash::strength() const {
     return left * left;
 }
 
+bool CraftLight::is_continued_by(const CraftState& state) const {
+    constexpr uint32_t kLongestPause = 8;
+    return state.course == course_ && state.clock >= clock_ && state.clock - clock_ <= kLongestPause &&
+           (state.wrecked || !wrecked_);
+}
+
 void CraftLight::step(const CraftState& state) {
+    if (!is_continued_by(state)) *this = {};
+    course_ = state.course;
+    clock_ = state.clock;
+    wrecked_ = state.wrecked;
     flash_.step(state.touching, state.contact_normal);
     const float goal = state.boosting ? 1.0f : 0.0f;
     boost_ += std::clamp(goal - boost_, -0.125f, 0.25f);
@@ -129,7 +139,7 @@ LookAt look_at(Vector eye, Vector target, Vector up) {
 }
 
 int8_t signed_byte(float value) {
-    return static_cast<int8_t>(std::lround(std::clamp(value, -1.0f, 1.0f) * 127.0f));
+    return static_cast<int8_t>(std::lround(clamped(value, -1.0f, 1.0f) * 127.0f));
 }
 
 ReflectionTexel reflection_texel(int x, int y) {
@@ -150,7 +160,7 @@ ReflectionTexel reflection_texel(int x, int y) {
 
 float reflection_alpha(float distance) {
     constexpr float kFull = 120, kNone = 420;
-    return std::clamp((kNone - distance) / (kNone - kFull), 0.0f, 1.0f);
+    return clamped((kNone - distance) / (kNone - kFull), 0.0f, 1.0f);
 }
 
 }

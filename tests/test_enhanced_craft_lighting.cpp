@@ -102,6 +102,50 @@ static void check_turbo() {
     require(same(light.apply(base, state), before), "the glow leaves nothing behind");
 }
 
+static void check_new_start() {
+    const Settings base = daylight();
+    CraftState state = calm();
+    state.clock = 500;
+    const Settings before = CraftLight{}.apply(base, state);
+    const auto after = [&](auto change) {
+        CraftLight light;
+        CraftState busy = state;
+        busy.boosting = busy.touching = true;
+        busy.contact_normal = {1, 0, 0};
+        for (int i = 0; i < 4; ++i) light.step(busy);
+        CraftState next = state;
+        change(light, next);
+        light.step(next);
+        CraftState shown = state;
+        shown.course = next.course;
+        return same(light.apply(base, shown), CraftLight{}.apply(base, shown));
+    };
+    require(!after([](CraftLight&, CraftState&) {}), "the light fades during a race");
+    require(!after([](CraftLight&, CraftState& next) { next.clock += 2; }), "a skipped frame keeps the light");
+    require(after([](CraftLight&, CraftState& next) { next.clock = 0; }), "a restart clears the light");
+    require(after([](CraftLight&, CraftState& next) { next.clock += 1000; }), "a long gap clears the light");
+    require(after([](CraftLight&, CraftState& next) { next.course = 3; }), "a new course clears the light");
+    require(after([](CraftLight& light, CraftState& next) {
+        next.wrecked = true;
+        light.step(next);
+        next.wrecked = false;
+    }), "a rebuilt craft starts clean");
+    require(same(before, CraftLight{}.apply(base, state)), "a new light is calm");
+}
+
+static void check_invalid_vectors() {
+    const float broken = std::nanf("");
+    CraftState state = calm();
+    state.boosting = state.repairing = state.touching = true;
+    state.forward = state.up = state.contact_normal = {broken, broken, broken};
+    CraftLight light;
+    light.step(state);
+    const Settings lit = light.apply(daylight(), state);
+    require(std::abs(span(lit.second_direction) - 127) < 2, "a broken vector still gives a direction");
+    require(signed_byte(broken) == 0, "a broken direction is zero");
+    require(reflection_alpha(broken) >= 0 && reflection_alpha(broken) <= 1, "a broken distance is limited");
+}
+
 static void check_tunnel() {
     const CraftLight light;
     const CraftState state = calm(1);
@@ -140,6 +184,8 @@ int main() {
     check_limits();
     check_flash();
     check_turbo();
+    check_new_start();
+    check_invalid_vectors();
     check_tunnel();
     check_look_at();
     check_reflection_image();

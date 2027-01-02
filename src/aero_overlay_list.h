@@ -26,7 +26,7 @@ public:
     }
 
     void word(uint32_t value) {
-        if (cursor_ >= end_) {
+        if (end_ <= cursor_ || end_ - cursor_ < WORD_SIZE) {
             full_ = true;
             return;
         }

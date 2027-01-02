@@ -954,6 +954,16 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
     add_test(NAME full_track_registration COMMAND test_full_track_registration)
     add_test(NAME full_track_registration_jp COMMAND test_full_track_registration jp)
 
+    add_executable(test_guest_overlays
+        tests/test_guest_overlays.cpp src/aero_craft_light.cpp src/aero_craft_light_math.cpp
+        src/aero_display_list_bounds.cpp src/aero_hud_capture.c src/aero_overlay_list.cpp)
+    target_include_directories(test_guest_overlays PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${N64MR}/N64Recomp/include)
+    target_compile_definitions(test_guest_overlays PRIVATE AERO_JAPAN_SUPPORT)
+    target_compile_options(test_guest_overlays PRIVATE -fno-strict-aliasing)
+    target_link_libraries(test_guest_overlays PRIVATE aero_settings aero_log)
+    add_test(NAME guest_overlays COMMAND test_guest_overlays)
+
     add_executable(test_turbo_boost tests/test_turbo_boost.cpp src/aero_turbo_boost.c)
     target_include_directories(test_turbo_boost PRIVATE ${N64MR}/N64Recomp/include)
     add_test(NAME turbo_boost_gate COMMAND test_turbo_boost)

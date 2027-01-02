@@ -75,6 +75,17 @@ static void check_history() {
     require(!history.sees(ahead), "the older view is forgotten");
 }
 
+static void check_invalid_cameras() {
+    const Hull behind = at(0, 0, -100);
+    for (const float value : {std::nanf(""), HUGE_VALF, -HUGE_VALF}) {
+        for (auto& row : {0, 1, 2, 3}) {
+            Matrix camera = camera_at({0, 0, 0});
+            for (float& element : camera[static_cast<size_t>(row)]) element = value;
+            require(frustum(camera, kOriginalAspect).sees(behind), "a broken camera hides nothing");
+        }
+    }
+}
+
 static void check_bounds() {
     Box box;
     require(box.empty, "a box starts empty");
@@ -100,6 +111,7 @@ int main() {
     check_depth_and_size();
     check_moved_camera();
     check_history();
+    check_invalid_cameras();
     check_bounds();
     std::puts("PASS full track culling: aspects, depth, camera motion and bounds");
 }

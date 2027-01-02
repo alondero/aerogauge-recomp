@@ -180,13 +180,23 @@ void View::update(const AeroHudFrame& frame, const AeroHudMap& map, const Option
     frame_ = frame;
     for (int i = 0; i < (frame.is_versus ? 2 : 1); ++i) {
         if (is_new_race) {
-            panels_[i].split_flash = {frame.players[i].split_serial, 0.0f};
-            panels_[i].last_view = -1;
-            panels_[i].view_remaining = 0.0f;
+            start_race(panels_[i], frame.players[i]);
         }
         update_panel(panels_[i], frame.players[i], seconds);
     }
     update_map(map);
+}
+
+void View::start_race(Panel& panel, const AeroHudPlayer& player) {
+    panel.now = player;
+    panel.split_flash = {player.split_serial, 0.0f};
+    panel.last_view = -1;
+    panel.view_remaining = 0.0f;
+    panel.shown_speed = std::max(player.kilometers_per_hour, 0.0f);
+    panel.shown_damage = player.damage;
+    panel.shown_heat = player.heat;
+    panel.damage_jolt = 0.0f;
+    panel.boost_glow = 0.0f;
 }
 
 void View::write_timing(Panel& panel) {
@@ -260,6 +270,13 @@ Point View::map_point(AeroHudPoint world, Point size) const {
     AeroHudPoint place = aero_hud_place_on_map(&map_scale_, world);
     if (frame_.is_mirrored) place.x = 1.0f - place.x;
     return {place.x * size.x, place.y * size.y};
+}
+
+float View::map_heading(float heading, Point size) const {
+    const float east = std::cos(heading), south = std::sin(heading);
+    const float across = map_scale_.is_turned ? south : east;
+    const float down = map_scale_.is_turned ? -east : south;
+    return std::atan2(down * size.y, (frame_.is_mirrored ? -across : across) * size.x);
 }
 
 void View::update_map(const AeroHudMap& map) {
@@ -485,12 +502,10 @@ void View::paint_markers(Painter& p, Point size) const {
         gem(at, 9, kBlack);
         gem(at, 6.5f, craft_ink(car.color));
     }
-    for (int i = players - 1; i >= 0; --i) {
+    for (int i = std::min<int>(players, frame_.car_count) - 1; i >= 0; --i) {
         const AeroHudMarker& car = frame_.cars[i];
         const Point at = map_point(car.position, size);
-        const Point ahead = map_point({car.position.x + std::cos(car.heading) * 20.0f,
-                                       car.position.y + std::sin(car.heading) * 20.0f}, size) - at;
-        const float turn = std::atan2(ahead.y, ahead.x);
+        const float turn = map_heading(car.heading, size);
         const auto corner = [&](float along, float across) {
             return Point{at.x + std::cos(turn) * along - std::sin(turn) * across,
                          at.y + std::sin(turn) * along + std::cos(turn) * across};

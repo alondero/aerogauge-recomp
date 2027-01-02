@@ -53,6 +53,7 @@ CraftState read_state(uint8_t* rdram, gpr car) {
     state.boosting = MEM_BU(CAR_BOOST_TIMER, car) != 0;
     state.grounded = (flags & CAR_FLAG_GROUNDED) != 0;
     state.repairing = (flags & CAR_FLAG_REPAIRING) != 0;
+    state.wrecked = (flags & CAR_FLAG_WRECKED) != 0;
     state.touching = wall || (flags & CAR_FLAG_OTHER_CAR) != 0;
     state.forward = overlay::load_vector(rdram, car, CAR_BODY_FORWARD_AXIS);
     state.up = overlay::load_vector(rdram, car, CAR_BODY_UP_AXIS);
@@ -117,13 +118,19 @@ uint32_t resolve_segment(uint8_t* rdram, uint32_t address) {
     return (base + (address & kOffset)) | static_cast<uint32_t>(RDRAM_SEGMENT);
 }
 
-bool copy_shape(uint8_t* rdram, uint32_t source, overlay::Writer& out, int depth) {
+struct ShapeCopy {
+    overlay::Writer out;
+    uint32_t commands = 0;
+};
+
+bool copy_shape(uint8_t* rdram, uint32_t source, ShapeCopy& copy, int depth) {
     constexpr int kDeepest = 6;
-    constexpr uint32_t kLongest = 2048, kBranch = 1;
-    constexpr uint32_t kHighest = RESERVED_MEMORY - static_cast<uint32_t>(RDRAM_SEGMENT) - kLongest * DISPLAY_COMMAND_SIZE;
+    constexpr uint32_t kMostCommands = 0x4000, kBranch = 1;
+    constexpr uint32_t kMemory = RESERVED_MEMORY - static_cast<uint32_t>(RDRAM_SEGMENT);
     source = resolve_segment(rdram, source);
-    if (depth > kDeepest || source - static_cast<uint32_t>(RDRAM_SEGMENT) >= kHighest) return false;
-    for (uint32_t i = 0; i < kLongest && !out.full(); ++i, source += DISPLAY_COMMAND_SIZE) {
+    if (depth > kDeepest || source % DISPLAY_COMMAND_SIZE != 0) return false;
+    for (; !copy.out.full() && ++copy.commands <= kMostCommands; source += DISPLAY_COMMAND_SIZE) {
+        if (source - static_cast<uint32_t>(RDRAM_SEGMENT) >= kMemory) return false;
         const uint32_t word = static_cast<uint32_t>(POINTEE_W(overlay::pointer(source)));
         const uint32_t argument = static_cast<uint32_t>(MEM_W(DISPLAY_COMMAND_ARGUMENT, overlay::pointer(source)));
         switch (word >> 24) {
@@ -131,10 +138,10 @@ bool copy_shape(uint8_t* rdram, uint32_t source, overlay::Writer& out, int depth
             case COMMAND_TRIANGLE:
             case COMMAND_TWO_TRIANGLES:
             case COMMAND_CULL_LIST:
-                out.command(word, argument);
+                copy.out.command(word, argument);
                 break;
             case COMMAND_CALL_LIST:
-                if (!copy_shape(rdram, argument, out, depth + 1)) return false;
+                if (!copy_shape(rdram, argument, copy, depth + 1)) return false;
                 if ((word >> 16 & 0xFF) == kBranch) return true;
                 break;
             case COMMAND_END_LIST:
@@ -149,12 +156,12 @@ bool copy_shape(uint8_t* rdram, uint32_t source, overlay::Writer& out, int depth
 uint32_t shape_of(uint8_t* rdram, uint32_t display_list) {
     const auto found = g_meshes.copies.find(display_list);
     if (found != g_meshes.copies.end()) return found->second;
-    overlay::Writer out(rdram, g_meshes.cursor, RESERVED_REFLECTIONS_END);
+    ShapeCopy copy{{rdram, g_meshes.cursor, RESERVED_REFLECTIONS_END}};
     const uint32_t start = g_meshes.cursor;
-    const bool copied = copy_shape(rdram, display_list, out, 0);
-    out.command(GFX_END_LIST, 0);
-    const bool usable = copied && !out.full();
-    if (usable) g_meshes.cursor = out.cursor();
+    const bool copied = copy_shape(rdram, display_list, copy, 0);
+    copy.out.command(GFX_END_LIST, 0);
+    const bool usable = copied && !copy.out.full();
+    if (usable) g_meshes.cursor = copy.out.cursor();
     else AERO_LOG_WARN("light", "craft list %08X has no reflection\n", display_list);
     return g_meshes.copies[display_list] = usable ? start : 0;
 }
@@ -208,13 +215,15 @@ int put_craft(uint8_t* rdram, overlay::Writer& out, gpr car, const Color& tint, 
     const auto level = [](float value) { return static_cast<uint32_t>(value); };
     out.command(GFX_PIPE_SYNC, 0);
     out.command(GFX_SET_PRIMITIVE_COLOR, aero_rgba(level(tint.red), level(tint.green), level(tint.blue), level(strength * 255)));
+    bool is_solid = is_opaque(rdram, ADD32(car, CAR_NODES));
     int drawn = 0;
     for (int part = 0; part < parts; ++part) {
         const gpr node = ADD32(car, CAR_NODES + part * NODE_SIZE);
         const uint32_t matrix = static_cast<uint32_t>(MEM_W(NODE_MATRIX_POINTER, node));
         const uint32_t list = static_cast<uint32_t>(MEM_W(NODE_DISPLAY_LISTS, node));
         if (matrix == 0 || list == 0 || (MEM_HU(NODE_FLAGS, node) & NODE_FLAG_HIDDEN) != 0) continue;
-        if (!is_opaque(rdram, ADD32(car, CAR_NODES))) continue;
+        if ((MEM_HU(NODE_FLAGS, node) & NODE_FLAG_DRAWN) != 0) is_solid = is_opaque(rdram, node);
+        if (!is_solid) continue;
         const uint32_t shape = shape_of(rdram, list);
         if (shape == 0) continue;
         out.command(GFX_LOAD_MATRIX, matrix);
