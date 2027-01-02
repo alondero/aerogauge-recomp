@@ -10,43 +10,59 @@
 enum { NO_COURSE = -1 };
 
 typedef struct {
-    gpr route;
     int32_t course;
     int32_t count;
+    AeroHudPoint points[AERO_HUD_MAP_POINTS];
     uint16_t order[AERO_HUD_MAP_POINTS];
+    uint8_t is_traced[AERO_HUD_MAP_POINTS];
 } CourseRoute;
 
 static CourseRoute route = {.course = NO_COURSE};
 
-static gpr route_point(uint32_t index) {
-    return ADD32(route.route, index * ROUTE_POINT_SIZE);
+static AeroHudPoint route_ground_point(uint8_t* rdram, gpr point) {
+    return (AeroHudPoint){aero_route_coordinate(rdram, point, 0) / ROUTE_UNITS_PER_METER,
+                          aero_route_coordinate(rdram, point, 2) / ROUTE_UNITS_PER_METER};
 }
 
-static AeroHudPoint route_ground_point(uint8_t* rdram, uint32_t index) {
-    return (AeroHudPoint){aero_route_coordinate(rdram, route_point(index), 0) / ROUTE_UNITS_PER_METER,
-                          aero_route_coordinate(rdram, route_point(index), 2) / ROUTE_UNITS_PER_METER};
+static int is_junction(uint8_t kind) {
+    return kind >= WAYPOINT_KIND_CEILING_FORK && kind <= WAYPOINT_KIND_WALL_MERGE;
+}
+
+static uint32_t following_waypoint(uint8_t* rdram, gpr waypoint, uint32_t steered, uint32_t from) {
+    const uint32_t next = MEM_HU(WAYPOINT_NEXT, waypoint);
+    const uint32_t previous = MEM_HU(WAYPOINT_PREVIOUS, waypoint);
+    const int is_branch = is_junction(MEM_BU(WAYPOINT_KIND, waypoint)) &&
+                          steered == MEM_HU(WAYPOINT_BRANCH, waypoint);
+    if (steered != from && (steered == next || steered == previous || is_branch)) return steered;
+    return from == next ? previous : next;
 }
 
 static void follow_route(uint8_t* rdram, int32_t course) {
-    AeroHudPoint points[AERO_HUD_MAP_POINTS];
-    const uint32_t first = MEM_BU(RACE_LAST_WAYPOINT, RACE_STATE) + 1;
-    uint32_t index = first;
-    route = (CourseRoute){.route = ELEMENT_W(COURSE_ROUTES, course), .course = course};
-    while (index < AERO_HUD_MAP_POINTS && route.count < AERO_HUD_MAP_POINTS) {
-        points[route.count] = route_ground_point(rdram, index);
+    const gpr steering = ELEMENT_W(COURSE_ROUTES, course);
+    const gpr waypoints = MEM_W(COURSE_TABLE_WAYPOINTS, GLOBAL_W(COURSE_TABLES));
+    uint32_t from = MEM_BU(RACE_LAST_WAYPOINT, RACE_STATE);
+    uint32_t index = from + 1;
+    route = (CourseRoute){.course = course};
+    while (index < AERO_HUD_MAP_POINTS && !route.is_traced[index]) {
+        const gpr point = ADD32(steering, index * ROUTE_POINT_SIZE);
+        route.points[route.count] = route_ground_point(rdram, point);
         route.order[index] = (uint16_t)route.count;
+        route.is_traced[index] = 1;
         ++route.count;
-        index = MEM_HU(ROUTE_POINT_NEXT, route_point(index));
-        if (index == first) break;
+        const uint32_t following = following_waypoint(rdram, ADD32(waypoints, index * WAYPOINT_SIZE),
+                                                      MEM_HU(ROUTE_POINT_NEXT, point), from);
+        from = index;
+        index = following;
     }
-    aero_hud_publish_map(points, route.count);
+    aero_hud_publish_map(route.points, route.count);
 }
 
 static float lap_progress(uint8_t* rdram, gpr car) {
     const uint32_t waypoint = MEM_HU(CAR_WAYPOINT, car);
-    if (waypoint >= AERO_HUD_MAP_POINTS || route.count == 0) return 0.0f;
-    const AeroHudPoint from = route_ground_point(rdram, waypoint);
-    const AeroHudPoint to = route_ground_point(rdram, MEM_HU(ROUTE_POINT_NEXT, route_point(waypoint)));
+    if (waypoint >= AERO_HUD_MAP_POINTS || !route.is_traced[waypoint]) return 0.0f;
+    const int32_t order = route.order[waypoint];
+    const AeroHudPoint from = route.points[order];
+    const AeroHudPoint to = route.points[(order + 1) % route.count];
     const AeroVector position = aero_guest_load_vector(rdram, car, CAR_POSITION);
     const float along_x = to.x - from.x;
     const float along_y = to.y - from.y;
@@ -54,7 +70,7 @@ static float lap_progress(uint8_t* rdram, gpr car) {
     float part = length > 0.0f
         ? ((position.x - from.x) * along_x + (position.z - from.y) * along_y) / length : 0.0f;
     part = part < 0.0f ? 0.0f : part > 1.0f ? 1.0f : part;
-    return ((float)route.order[waypoint] + part) / (float)route.count;
+    return ((float)order + part) / (float)route.count;
 }
 
 static uint32_t last_lap_time(uint8_t* rdram, gpr racer, int is_endless) {

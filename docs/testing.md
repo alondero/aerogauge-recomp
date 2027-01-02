@@ -489,7 +489,7 @@ The current CMake file registers these tests:
 | race_intro | ROM-backed | Generated regional code and RT64 headers |
 | full_track_policy | Host | No ROM |
 | full_track_culling | Host | No ROM. Checks the picture's edges at three aspect ratios, camera motion, the previous frame's view, bounds, and that a broken camera hides nothing |
-| guest_overlays | Host | N64Recomp headers; no ROM. Runs the reflection, culling bounds and race display capture code on a made-up guest memory: which craft parts reflect, and display lists or routes that are misaligned, endless or too long |
+| guest_overlays | Host | N64Recomp headers; no ROM. Runs the reflection, culling bounds and race display capture code on a made-up guest memory: which craft parts reflect, and display lists or routes that are misaligned, endless or too long, and a map that follows the whole circuit where the computer drivers' route skips a corner or stops |
 | startup_mode | Host | No ROM; asserts the desktop startup default and the AERO_LAUNCHER=1 opt-in |
 | rom_startup | Host | No ROM; explicit-path precedence, local/cache ordering, noninteractive failure, picker retry and cancellation |
 | rom_picker_init_failure, rom_picker_open_failure, and rom_picker_prompt_failure | Host | Real startup adapter with SDL/NFD fixtures that fail the prompt or picker; checks stderr, non-cancel failure status, and dialog/cleanup counts; dependency headers, no ROM or desktop |

@@ -24,6 +24,7 @@ int32_t aero_race_lap_slot(int32_t lap) { return lap; }
 namespace {
 
 constexpr uint32_t kCamera = 0x80500000, kLists = 0x80600000, kRoute = 0x80610000;
+constexpr uint32_t kCourseTables = 0x80620000, kWaypoints = 0x80630000;
 constexpr uint32_t kVertices = 0x04000C00, kTriangle = 0xBF000000, kCall = 0x06000000;
 constexpr uint32_t kEnd = 0xB8000000, kOther = 0xB7000000;
 constexpr int kCraft = 2;
@@ -156,25 +157,89 @@ void test_list_bounds() {
     assert(!extents.of(rdram, kLists + 0x204).known);
 }
 
-int captured_map_points(uint8_t last_waypoint) {
-    static uint32_t clock = 1000;
+gpr waypoint(int index) { return address(kWaypoints + index * WAYPOINT_SIZE); }
+
+void steer(int index, int next) { MEM_H(index * ROUTE_POINT_SIZE, address(kRoute)) = static_cast<int16_t>(next); }
+
+void link(int index, int next, int previous) {
+    MEM_H(WAYPOINT_NEXT, waypoint(index)) = static_cast<int16_t>(next);
+    MEM_H(WAYPOINT_PREVIOUS, waypoint(index)) = static_cast<int16_t>(previous);
+}
+
+void join(int index, int kind, int branch) {
+    MEM_B(WAYPOINT_KIND, waypoint(index)) = static_cast<int8_t>(kind);
+    MEM_H(WAYPOINT_BRANCH, waypoint(index)) = static_cast<int16_t>(branch);
+}
+
+void start_course(int waypoints) {
     memory.fill(0);
     ELEMENT_W(COURSE_ROUTES, 0) = static_cast<int32_t>(kRoute);
-    for (int i = 0; i < AERO_HUD_MAP_POINTS; ++i) MEM_H(i * ROUTE_POINT_SIZE, address(kRoute)) = static_cast<int16_t>(i + 1);
-    MEM_H((AERO_HUD_MAP_POINTS - 1) * ROUTE_POINT_SIZE, address(kRoute)) = 0;
-    MEM_B(RACE_LAST_WAYPOINT, RACE_STATE) = static_cast<int8_t>(last_waypoint);
+    GLOBAL_W(COURSE_TABLES) = static_cast<int32_t>(kCourseTables);
+    MEM_W(COURSE_TABLE_WAYPOINTS, address(kCourseTables)) = static_cast<int32_t>(kWaypoints);
     MEM_W(CAR_SETTINGS, CARS) = static_cast<int32_t>(kLists);
+    for (int i = 0; i < waypoints; ++i) {
+        steer(i, (i + 1) % waypoints);
+        link(i, (i + 1) % waypoints, (i + waypoints - 1) % waypoints);
+        ELEMENT_H(address(kRoute + i * ROUTE_POINT_SIZE), ROUTE_POINT_AXES) = static_cast<int16_t>(i * 10);
+    }
+}
+
+std::vector<int> captured_waypoints() {
+    static uint32_t clock = 1000;
     MEM_W(RACE_CLOCK, RACE_STATE) = static_cast<int32_t>(--clock);
     aero_hud_capture(rdram);
     static AeroHudMap map;
     aero_hud_latest_map(&map);
-    return map.count;
+    std::vector<int> visited;
+    for (int i = 0; i < map.count; ++i) visited.push_back(static_cast<int>(map.points[i].x));
+    return visited;
+}
+
+size_t captured_map_points(uint8_t last_waypoint) {
+    start_course(AERO_HUD_MAP_POINTS);
+    MEM_B(RACE_LAST_WAYPOINT, RACE_STATE) = static_cast<int8_t>(last_waypoint);
+    return captured_waypoints().size();
 }
 
 void test_route_limits() {
     assert(captured_map_points(254) == AERO_HUD_MAP_POINTS);
     assert(captured_map_points(255) == 0);
     assert(captured_map_points(0) == AERO_HUD_MAP_POINTS);
+}
+
+float captured_progress(int at) {
+    MEM_H(CAR_WAYPOINT, CARS) = static_cast<int16_t>(at);
+    aero_guest_store_f32(rdram, CARS, CAR_POSITION, static_cast<float>(at));
+    captured_waypoints();
+    AeroHudFrame frame{};
+    aero_hud_latest(&frame);
+    return frame.players[0].progress;
+}
+
+void test_route_past_steering_shortcuts() {
+    start_course(8);
+    steer(3, 3);
+    steer(4, 6);
+    assert((captured_waypoints() == std::vector<int>{1, 2, 3, 4, 5, 6, 7, 0}));
+    assert(captured_progress(3) == 2.0f / 8.0f && captured_progress(5) == 4.0f / 8.0f);
+}
+
+void test_route_lanes() {
+    start_course(10);
+    link(5, 0, 4);
+    link(0, 1, 5);
+    steer(5, 0);
+    join(2, WAYPOINT_KIND_WALL_FORK, 9);
+    join(4, WAYPOINT_KIND_WALL_MERGE, 6);
+    link(9, 4, 8);
+    link(6, 7, 2);
+    assert((captured_waypoints() == std::vector<int>{1, 2, 3, 4, 5, 0}));
+    steer(2, 9);
+    for (int i = 9; i > 6; --i) steer(i, i - 1);
+    steer(6, 4);
+    link(9, 2, 8);
+    link(6, 7, 4);
+    assert((captured_waypoints() == std::vector<int>{1, 2, 9, 8, 7, 6, 4, 5, 0}));
 }
 
 }
@@ -188,5 +253,7 @@ int main() {
     test_full_memory();
     test_list_bounds();
     test_route_limits();
+    test_route_past_steering_shortcuts();
+    test_route_lanes();
     std::puts("PASS guest overlays: part materials, list copies, limits, bounds and routes");
 }

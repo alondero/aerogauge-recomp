@@ -490,6 +490,16 @@ The per-frame camera update registers sections only when the current waypoint
 changed, but registers objects every frame. The two latest totals are stored at
 USA 0x8010CA30 and Japan Rev A 0x80109B20.
 
+### Course waypoints and the steering route
+
+COURSE_ROUTES points to one table per course that steers the computer drivers.
+It is not the course's centerline: a record's next index can skip corners
+(Chinatown 59 to 70), repeat itself (Canyon Rush 82 to 82) or miss the start
+line (Neo Speed Way 121 to 122). The waypoint records' next, previous and branch
+links do follow the whole circuit, but Chinatown Jam drives some lanes from next
+to previous. [aero_hud_capture.c](../../src/aero_hud_capture.c) traces the map
+through those links and uses the steering route only to choose between them.
+
 ### Render node
 
 Nodes are 0xB8 bytes. [aero_render_nodes.c](../../src/aero_render_nodes.c) builds
