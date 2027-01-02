@@ -28,7 +28,20 @@ function Invoke-TurboScenario([string]$enabled, [string]$name) {
     return $text
 }
 
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("aero-turbo-" + [guid]::NewGuid())
+$isolated = @{
+    LOCALAPPDATA = $scratch
+    AERO_GRAPHICS_CONFIG = (Join-Path $scratch "graphics.json")
+    AERO_ENHANCEMENTS_CONFIG = (Join-Path $scratch "enhancements.json")
+    AERO_PAK_PATH = (Join-Path $scratch "controller.mpk")
+}
+$saved = @{}
 try {
+    New-Item -ItemType Directory $scratch | Out-Null
+    foreach ($name in $isolated.Keys) {
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+        [Environment]::SetEnvironmentVariable($name, $isolated[$name], "Process")
+    }
     $env:AERO_HEADLESS = "1"
     $env:AERO_WARP = "1:1"
     $env:AERO_MODERN_INPUT = "8000:0:0"
@@ -40,6 +53,8 @@ try {
     Remove-Item Env:AERO_HEADLESS, Env:AERO_WARP, Env:AERO_MODERN_INPUT,
         Env:AERO_MODERN_INPUT_AFTER, Env:AERO_EASY_TURBO, Env:AERO_MODERN_MAX_VIS `
         -ErrorAction SilentlyContinue
+    foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }
+    Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if (-not $positive.Contains("[turbo-harness] PASS start_boost=1 race_turbo=1 heat=1")) {
