@@ -6,6 +6,8 @@
 #include "aero_region.h"
 #include "ui/aero_flight_coach.h"
 #include "ui/aero_frontend_settings.h"
+#include "ui/aero_modern_hud.h"
+#include "ui/aero_perf_overlay.h"
 #include "ui/aero_texture_pack_ui.h"
 #include "recompui/recompui.h"
 #include "recompui/config.h"
@@ -106,8 +108,12 @@ void render(plume::RenderCommandList* commands, plume::RenderFramebuffer* frameb
         recompui::open_info_prompt("Unable to load mods", message, "OK", {},
                                    recompui::ButtonStyle::Tertiary);
     }
-    const bool coaching = ultramodern::is_game_started() && update_flight_coach(capture.load());
-    if (!ultramodern::is_game_started() || capture.load() || coaching) draw_hook(commands, framebuffer);
+    const bool menu_open = capture.load();
+    const bool started = ultramodern::is_game_started();
+    const bool racing = started && update_modern_hud(menu_open);
+    const bool coaching = started && update_flight_coach(menu_open);
+    const bool measuring = update_perf_overlay();
+    if (!started || menu_open || racing || coaching || measuring) draw_hook(commands, framebuffer);
     capture.store(recompui::is_context_capturing_input(), std::memory_order_release);
 }
 
@@ -116,6 +122,8 @@ void deinitialize() {
     ready = false;
     capture.store(false, std::memory_order_release);
     destroy_flight_coach();
+    destroy_modern_hud();
+    destroy_perf_overlay();
     deinit_hook();
 }
 }
@@ -170,6 +178,8 @@ void attach(SDL_Window* value) {
     recompui::programconfig::set_program_id(u8"AeroGaugeRecomp");
     recompui::register_primary_font("LatoLatin-Regular.ttf", "LatoLatin");
     recompui::register_extra_font("LatoLatin-Bold.ttf");
+    recompui::register_extra_font("hud/AeroGaugeHud-Regular.ttf");
+    recompui::register_extra_font("hud/AeroGaugeHud-Worn.ttf");
     recompui::register_launcher_init_callback([](recompui::LauncherMenu* launcher) {
         auto* options = launcher->init_game_options_menu(
             AERO_BRANCH(u8"aerogauge.us", u8"aerogauge.jp.rev_a"),
@@ -204,6 +214,12 @@ bool handle_event(const SDL_Event& event) {
         (event.key.keysym.sym == SDLK_F11 ||
          (event.key.keysym.sym == SDLK_RETURN && (event.key.keysym.mod & KMOD_ALT)))) {
         toggle_fullscreen();
+        return true;
+    }
+    if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F3 &&
+        (event.key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_SHIFT | KMOD_GUI)) == 0 && ready) {
+        step_perf_overlay();
+        refresh_settings();
         return true;
     }
     const bool menu_toggle = (event.type == SDL_KEYDOWN && !event.key.repeat &&

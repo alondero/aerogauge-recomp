@@ -18,6 +18,7 @@ void get_callbacks(ultramodern::audio_callbacks_t* out);
 void shutdown();
 
 void set_suspended(bool suspended);
+uint32_t playback_rebuffers();
 
 using MusicSource = bool (*)(float* stereo, size_t frames, uint32_t rate);
 

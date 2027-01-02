@@ -74,6 +74,7 @@
 #include "aero_guest_functions.h"
 #include "aero_guest_globals.h"
 #include "aero_race_layout.h"
+#include "aero_version.h"
 extern "C" void osViSwapBuffer(uint8_t* rdram, int32_t frameBufPtr);
 extern "C" void osViSetMode(uint8_t* rdram, int32_t mode_);
 
@@ -1067,7 +1068,8 @@ static int application_main(int argc, char** argv) {
     watchdog.detach();
 
     recomp::Configuration cfg{};
-    cfg.project_version = recomp::Version{1, 0, 0, std::string{}};
+    cfg.project_version =
+        recomp::Version{aero::version::kMajor, aero::version::kMinor, aero::version::kPatch, std::string{}};
     cfg.rsp_callbacks.get_rsp_microcode = get_rsp_microcode_stub;
     cfg.renderer_callbacks.create_render_context = headless::create_render_context;
     cfg.gfx_callbacks.create_window = create_window_stub;

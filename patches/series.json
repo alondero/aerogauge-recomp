@@ -452,6 +452,26 @@
     ]
   },
   {
+    "repository": "lib/rt64",
+    "patch": "0094-rt64-dynamic-resolution.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64",
+    "patch": "0095-rt64-shader-cache.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
     "repository": "lib/rt64/src/contrib/plume",
     "patch": "0041-plume-variable-descriptor-pool-retry.patch",
     "platforms": [
@@ -544,6 +564,16 @@
   {
     "repository": "lib/rt64/src/contrib/plume",
     "patch": "0080-plume-vulkan-scissor-bounds.patch",
+    "platforms": [
+      "windows",
+      "linux",
+      "android",
+      "ps5"
+    ]
+  },
+  {
+    "repository": "lib/rt64/src/contrib/plume",
+    "patch": "0096-plume-pipeline-cache.patch",
     "platforms": [
       "windows",
       "linux",

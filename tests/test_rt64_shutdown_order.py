@@ -94,13 +94,17 @@ class RT64ShutdownTests(unittest.TestCase):
         teardown = end[end.index("{") + 1:end.index("RenderHookDeinit")].replace("#   if SCRIPT_ENABLED", "#if 0")
         exe = build(self.tree, "application", r'''
 #include <cassert>
+#include <cstdio>
 #include <memory>
-static int stopped = 0, joined = 0, destroyed = 0;
+#include <string>
+static int stopped = 0, joined = 0, destroyed = 0, saved = 0;
 struct Queue {
     void stop() { assert(joined == 0 && destroyed == 0); ++stopped; }
     void join() { assert(stopped == 2 && destroyed == 0); ++joined; }
     ~Queue() { assert(joined == 2); ++destroyed; }
 };
+struct { std::string path; } shaderCacheReport;
+bool saveShaderCache() { assert(saved > 0 || (joined == 2 && destroyed == 0)); return ++saved; }
 struct State { ~State() { assert(destroyed == 2); destroyed = 3; } };
 int main() {
     auto workloadQueue = std::make_unique<Queue>(), presentQueue = std::make_unique<Queue>();
@@ -108,7 +112,7 @@ int main() {
     {
 ''' + teardown + r'''
     }
-    assert(stopped == 2 && joined == 2 && destroyed == 3);
+    assert(stopped == 2 && joined == 2 && destroyed == 3 && saved == 1);
     {
 ''' + teardown + r'''
     }

@@ -146,10 +146,15 @@ as Custom, with the defaults listed on this page.
 | texture_filtering, anisotropic_filtering | N64ThreePoint, Off | ModernBilinear, 16x |
 | upscale_2d | ScaledOnly | All |
 | atmospheric_haze | Original | Subtle |
+| enhanced_craft_lighting | Off | Reflective |
+| fx_quality | Original | High |
+| drs_enabled | false | Unchanged |
+| hud_style | Classic | Modern |
 | music_pack | Empty (original songs) | Unchanged |
 
-Volumes, control bindings, rumble, tilt steering, the window and
-`vi_filtering` belong to neither preset.
+Volumes, control bindings, rumble, tilt steering, the window, `vi_filtering`,
+the performance overlay, the other `drs_` settings and the other `hud_` settings
+belong to neither preset.
 
 `AERO_EXPERIENCE_PRESET=authentic` or `modern` applies a preset for one run
 without changing any file, and locks the settings it covers. For each setting
@@ -196,6 +201,15 @@ The normal file contains the following keys. Enum values are case-sensitive.
 | upscale_2d | Original, ScaledOnly, All | ScaledOnly | Which menu and race display images are drawn at full resolution |
 | vi_filtering | Linear, PixelAA, Nearest | PixelAA | How a low-resolution picture is stretched to the window |
 | atmospheric_haze | Original, Subtle, Cinematic, Off | Original | Distance haze; Original is the game's own fog. See the [renderer reference](reference/renderer.md) |
+| enhanced_craft_lighting | Off, Standard, Reflective | Off | Craft lighting; see [Craft lighting and effects](frontend.md#craft-lighting-and-effects) |
+| fx_quality | Original, Enhanced, High | Original | Exhaust ribbons, wingtip trails, sparks and spray; Original adds nothing to the game's own effects |
+| perf_overlay | Off, Minimal, Detailed, Graph | Off | Performance figures on top of the game; F3 steps through them |
+| perf_overlay_corner | TopLeft, TopRight, BottomLeft, BottomRight | TopRight | Where the figures are drawn |
+| drs_enabled | true or false | false | Dynamic resolution: lowers the 3D picture's resolution when the GPU misses the target |
+| drs_target_fps | Display, 60, 120, Manual | Display | The rate to protect; Display follows rr_option |
+| drs_manual_fps | integer 30 to 360 | 60 | Target when drs_target_fps is Manual |
+| drs_min_scale | 0.5 to 1 | 0.6 | Lowest share of the normal resolution |
+| drs_max_scale | 0.75 to 2 | 1 | Highest share of the normal resolution |
 
 The current settings menu exposes the common graphics settings on the supported
 Windows, Linux, and Android paths. Android omits desktop-only window, API, and
@@ -261,11 +275,16 @@ The file contains the gameplay, camera, audio, rumble and motion settings:
 | auto_accelerate_p1, auto_accelerate_p2 | true or false | false | Holds that player's throttle during a race |
 | flight_coach | Off, Hints, Full | Off | Boost, Turbo and engine heat prompts for Player 1 |
 | flight_coach_learned | integer 0 to 15 | 0 | Lessons Hints has retired. The port writes it; turning the coach on from Off clears it |
+| hud_style | Classic, Modern, Minimal, Off | Classic | The race display. Classic is the original; see [Race display](frontend.md#race-display) |
+| hud_speed_unit | KMH or MPH | KMH | Speed unit on the Modern and Minimal displays |
+| hud_scale | integer 50 to 150 | 100 | Size of the Modern and Minimal displays in percent |
+| hud_opacity | integer 20 to 100 | 100 | Opacity of the Modern and Minimal displays in percent |
+| hud_show_splits | true or false | true | Shows each third of a lap against the best lap of the session |
 | volume_music, volume_sfx, volume_engine, volume_announcer | integer 0 to 100 | 100 | Volume of each part of the mix, under the master volume |
 | music_crossfade_ms | integer 250 to 500 | 400 | Length of a music pack's cross-fade into the final lap |
 | music_pack | text | empty | Id of the selected [music pack](music-packs.md); empty plays the original songs |
 
-Settings > Camera, Gameplay and Audio edit the new keys, and changes apply at
+Settings > Camera & HUD, Gameplay and Audio edit the new keys, and changes apply at
 once. Choice names in both files and in environment variables ignore case. An
 invalid value keeps the default, and a number outside its range is clamped.
 Races with a custom length, skipped qualifying or mirrored circuits keep the
@@ -352,6 +371,7 @@ setting, its value wins for that run.
 | AERO_SKIP_QUALIFYING, AERO_PAUSE_ON_MENU, AERO_QUICK_RESTART, AERO_CUSTOM_LAP_COUNT, AERO_MIRROR_MODE | As the JSON setting | Override the setting of the same name |
 | AERO_UNLOCK_ALL | 0 or 1 | Overrides unlock_all_content |
 | AERO_ANALOG_TRIGGERS, AERO_AUTO_ACCELERATE_P1, AERO_AUTO_ACCELERATE_P2, AERO_FLIGHT_COACH, AERO_FLIGHT_COACH_LEARNED | As the JSON setting | Override the setting of the same name |
+| AERO_HUD_STYLE, AERO_HUD_SPEED_UNIT, AERO_HUD_SCALE, AERO_HUD_OPACITY, AERO_HUD_SHOW_SPLITS | As the JSON setting | Override the setting of the same name |
 | AERO_VOLUME_MUSIC, AERO_VOLUME_SFX, AERO_VOLUME_ENGINE, AERO_VOLUME_ANNOUNCER | 0 to 100 | Override the volume of one part of the mix |
 | AERO_MUSIC_CROSSFADE_MS | 250 to 500 | Overrides music_crossfade_ms |
 | AERO_MUSIC_PACK | pack id or absolute folder path | Overrides music_pack |
@@ -359,6 +379,9 @@ setting, its value wins for that run.
 | AERO_BLOOM_INTENSITY, AERO_SPEED_BLUR, AERO_VIGNETTE | 0 to 100 | Override the Custom strengths |
 | AERO_TONEMAP | Off or ACES | Overrides tonemap_mode |
 | AERO_TEXTURE_FILTERING, AERO_ANISOTROPIC_FILTERING, AERO_UPSCALE_2D, AERO_VI_FILTERING, AERO_ATMOSPHERIC_HAZE | As the JSON setting | Override the setting of the same name |
+| AERO_CRAFT_LIGHTING, AERO_FX_QUALITY | As enhanced_craft_lighting and fx_quality | Override the setting |
+| AERO_PERF_OVERLAY, AERO_PERF_OVERLAY_CORNER | As the JSON setting | Override the setting of the same name |
+| AERO_DRS, AERO_DRS_TARGET_FPS, AERO_DRS_MANUAL_FPS, AERO_DRS_MIN_SCALE, AERO_DRS_MAX_SCALE | As drs_enabled and the other drs_ settings | Override the setting |
 | AERO_HEADLESS | 1 | Skips the window and RT64 and uses the software test renderer |
 | RECOMPLAUNCHER_DATA | directory path | Selects the single application data directory when `--data` is absent |
 
@@ -440,7 +463,11 @@ and remove the files after a run.
 | AERO_FT_SECTIONS | 0 or another value | Selects full-track section registration |
 | AERO_FT_OBJECTS | 0 or another value | Selects full-track object registration |
 | AERO_FT_ZONE_MASK | hexadecimal mask | Limits full-track registration to selected zones |
-| AERO_FT_TRACE | present | Logs full-track course rebuilds |
+| AERO_FT_TRACE | present | Logs full-track course rebuilds and how much of the course each view draws |
+| AERO_FT_CULL | 0 or compare | 0 draws the whole circuit in every view; compare switches culling on and off every 8 frames |
+| AERO_SHADER_CACHE | 0 or off | Neither reads nor writes the shader cache |
+| AERO_PERF_TRACE | present | Logs the performance overlay's figures once a second, also while it is hidden |
+| AERO_FX_TRACE | present | Logs how many effect vertices and triangles a view draws |
 | AERO_DL_SKIP_DL | comma-separated hex addresses | Replaces selected RT64 display-list calls with no-ops |
 | AERO_SWRENDER_NO_FOG | 1 | Omits fog in a software-renderer capture |
 | AERO_PROJ_PROBE | present | Logs software-renderer projection observations |
@@ -551,7 +578,11 @@ renderer; use them only with a saved investigation command.
 | AERO_FT_SECTIONS | Full-track investigation; 0 or another value | Enabled when unset; 0 selects the original section path | First section registration | Chooses section registration mode; src/aero_full_track.cpp | AERO_FT_SECTIONS=0 ./build/aerogauge_modern |
 | AERO_FT_OBJECTS | Full-track investigation; 0 or another value | Enabled when unset; 0 selects the original object path | First object registration | Chooses object registration mode; src/aero_full_track.cpp | AERO_FT_OBJECTS=0 ./build/aerogauge_modern |
 | AERO_FT_ZONE_MASK | Full-track investigation; hexadecimal mask | All zones when unset | First zone-mask query | Limits registered zones; src/aero_full_track.cpp | AERO_FT_ZONE_MASK=ff ./build/aerogauge_modern |
-| AERO_FT_TRACE | Full-track investigation; any present value | Unset means off | Each course rebuild | Logs course rebuild progress; src/aero_full_track.cpp | AERO_FT_TRACE=1 ./build/aerogauge_modern |
+| AERO_FT_TRACE | Full-track investigation; any present value | Unset means off | Each course rebuild, and every 30 frames of a view | Logs course rebuild progress and the course commands each view draws; src/aero_full_track.cpp | AERO_FT_TRACE=1 ./build/aerogauge_modern |
+| AERO_FT_CULL | Culling comparison; 0 or compare | Unset culls scenery outside the picture | First full-track view | 0 draws everything; compare alternates every 8 frames so a paused race can be checked for differences; src/aero_full_track.cpp | AERO_FT_CULL=compare ./build/aerogauge_modern |
+| AERO_SHADER_CACHE | Cold-start measurement; 0 or off | Unset uses the cache | Renderer startup and exit | Neither reads nor writes the shader cache; src/rt64_renderer.cpp | AERO_SHADER_CACHE=0 ./build/aerogauge_modern |
+| AERO_PERF_TRACE | Performance measurement; any present value | Unset means off | Once a second | Logs the performance overlay's figures whether or not it is shown; src/ui/aero_perf_overlay.cpp | AERO_PERF_TRACE=1 ./build/aerogauge_modern |
+| AERO_FX_TRACE | Effects investigation; any present value | Unset means off | Every 30 frames of a view | Logs effect groups, vertices and triangles; src/aero_fx_overlay.cpp | AERO_FX_TRACE=1 ./build/aerogauge_modern |
 | AERO_DL_SKIP_DL | RT64 investigation; comma-separated hexadecimal addresses | Unset means no rewrite | First RT64 display-list submission | Replaces matching G_DL commands with no-ops after the guest walk; src/rt64_renderer.cpp | AERO_DL_SKIP_DL=80012340 ./build/aerogauge_modern |
 | AERO_SWRENDER_NO_FOG | Software-renderer investigation; use 1 | Unset means fog is on | First software render | Omits fog from software captures; src/stub_renderer.cpp | AERO_SWRENDER_NO_FOG=1 AERO_HEADLESS=1 ./build/aerogauge_modern |
 | AERO_PROJ_PROBE | Software-renderer investigation; any present value | Unset means off | First software render | Logs projection observations; src/stub_renderer.cpp | AERO_PROJ_PROBE=1 AERO_HEADLESS=1 ./build/aerogauge_modern |

@@ -67,6 +67,11 @@ far-plane clipping changes what fog can conceal.
 | Retail course registration and node drawing | aero_course_registry.c and aero_render_nodes.c | Recovered game code |
 | Frame arenas, scene render dispatch, and graphics task packaging | aero_frame_render.c | Recovered game code |
 | Full-course geometry registration | aero_full_track.cpp | AeroGauge-specific transitional bridge |
+| Per-view culling of full-course geometry | aero_full_track_culling.h, aero_display_list_bounds.cpp | AeroGauge-specific; drops course lists whose bounds are outside the picture |
+| Craft lighting and reflections | aero_craft_light.cpp | Port enhancement, off by default |
+| Exhaust ribbons, wingtip trails, sparks and spray | aero_fx_modern.cpp, aero_fx_overlay.cpp | Port enhancement, off by default |
+| Dynamic resolution decisions | aero_drs.cpp | Port policy; RT64 patch 0094 applies the scale |
+| Shader cache file | RT64 patch 0095 and Plume patch 0096 | Generic; the port chooses the path |
 | Racer-shadow depth comparison | aero_shadow_depth.cpp, called from rt64_renderer.cpp | AeroGauge-specific task display-list correction |
 | Widescreen HUD retagging and needle matrix shift | aero_hud_widescreen.c | AeroGauge-specific display-list rewrite |
 | Draw-distance replacement | aero_draw_distance.cpp | AeroGauge-specific native replacement |

@@ -32,6 +32,10 @@ void aero_scale_matrix(uint8_t*, gpr, float, float, float) { std::abort(); }
 void aero_translation_matrix(uint8_t*, gpr, float, float, float) { std::abort(); }
 void aero_ws_hud_scan_begin(uint8_t*) {}
 void aero_ws_hud_frame_end(uint8_t*) {}
+void aero_full_track_begin_view(uint8_t*, gpr) {}
+uint32_t aero_full_track_visible_list(uint32_t display_list) { return display_list; }
+int aero_full_track_hides(uint8_t*, gpr) { return 0; }
+void aero_scene_overlays_finish_view(uint8_t*, gpr, gpr, int) {}
 int aero_ws_pin_left_begin(uint8_t*, gpr) { return 0; }
 void aero_ws_pin_left_end(uint8_t*, gpr, int) {}
 void do_break(uint32_t) { std::abort(); }

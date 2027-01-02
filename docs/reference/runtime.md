@@ -46,7 +46,8 @@ N64Recomp helpers such as MEM_B, MEM_HU, and MEM_W so that KSEG address
 masking and the N64 byte order are handled consistently.
 
 The current port also reserves the guest range 0x80700000 through
-0x807FFFFF for synthetic full-track data. That reservation is a local
+0x807FFFFF for synthetic full-track data, craft reflections and effects;
+`src/aero_reserved_memory.h` divides it. That reservation is a local
 assumption, not a runtime guarantee.
 
 The host side owns the byte buffer, native threads, SDL objects, renderer

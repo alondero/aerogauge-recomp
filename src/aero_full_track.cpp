@@ -2,16 +2,24 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "recomp.h"
 
 #include "aero_config.h"
+#include "aero_display_list_bounds.h"
+#include "aero_full_track_culling.h"
 #include "aero_full_track_policy.h"
 #include "aero_log.h"
 #include "aero_port_seams.h"
+#include "aero_reserved_memory.h"
 #include "aero_guest.h"
 #include "aero_display_list.h"
+
+extern "C" uint32_t aero_ws_get_output_aspect_bits(void);
 
 #define register_section LOOKUP_FUNC(AERO_ENTRY(aero_register_section_node))
 #define reset_sections LOOKUP_FUNC(AERO_ENTRY(aero_reset_section_list))
@@ -30,7 +38,7 @@ constexpr uint32_t OBJECT_LISTS[OBJECT_LIST_COUNT] = {
     COURSE_VIEW_OPAQUE_OBJECTS, COURSE_VIEW_DECAL_OBJECTS, COURSE_VIEW_TRANSLUCENT_OBJECTS,
 };
 
-constexpr uint32_t RES_BASE     = 0x80700000;
+constexpr uint32_t RES_BASE     = RESERVED_FULL_TRACK;
 constexpr uint32_t RES_COUNTERS = RES_BASE;
 constexpr uint32_t OPAQUE_SECTION_COUNTER      = RES_COUNTERS;
 constexpr uint32_t TRANSLUCENT_SECTION_COUNTER = RES_COUNTERS + 4;
@@ -44,9 +52,13 @@ constexpr uint32_t SIDE_ARENA_BYTES = SIDE_SLOTS * NODE_SIZE;
 constexpr uint32_t RES_FAKES    = RES_SIDE + MAX_VIEWS * OBJECT_LIST_COUNT * SIDE_ARENA_BYTES;
 constexpr uint32_t MAX_BUCKETS  = 16;
 constexpr uint32_t FAKE_ENTRY_SIZE = 0x28;
-constexpr uint32_t RES_DLS      = RES_FAKES + MAX_BUCKETS * FAKE_ENTRY_SIZE;
-constexpr uint32_t RES_END      = 0x80800000;
-constexpr uint32_t BANK_SPAN    = (RES_END - RES_FAKES) / 2;
+constexpr uint32_t RES_END      = RESERVED_FULL_TRACK_END;
+constexpr uint32_t CULL_FRAMES  = 2;
+constexpr uint32_t CULL_ARENA_BYTES = 0x4000;
+constexpr uint32_t RES_CULLED   = RES_END - CULL_FRAMES * MAX_VIEWS * CULL_ARENA_BYTES;
+constexpr uint32_t BANK_SPAN    = (RES_CULLED - RES_FAKES) / 2;
+static_assert(TRANSLUCENT_OBJECT_COUNTER + 4 <= RES_SIDE);
+static_assert(RES_FAKES < RES_CULLED && BANK_SPAN > MAX_BUCKETS * FAKE_ENTRY_SIZE);
 
 constexpr int MAX_ZONES = 64;
 
@@ -96,6 +108,14 @@ struct CourseKey {
     }
 };
 
+struct CulledView {
+    uint32_t scene_camera = 0;
+    aero::full_track::ViewHistory history;
+    std::unordered_set<uint32_t> course_objects;
+    std::unordered_map<uint32_t, uint32_t> lists;
+    uint32_t commands = 0, drawn_commands = 0;
+};
+
 struct Bucket {
     uint16_t flags = 0, light = 0;
     int list = 0;
@@ -110,6 +130,8 @@ struct BuiltCourse {
     uint8_t zone_ids[MAX_ZONES] = {};
     std::vector<Bucket> buckets;
     uint32_t views[MAX_VIEWS] = {};
+    CulledView culled[MAX_VIEWS];
+    aero::full_track::ExtentCache extents;
     int n_views = 0;
     bool side_inited[MAX_VIEWS][OBJECT_LIST_COUNT] = {};
     bool warned_side_overflow = false;
@@ -154,6 +176,12 @@ int bucket_list_for(uint16_t flags) {
     if (kind == ENTRY_OPAQUE || kind == ENTRY_CUTOUT) return OPAQUE_SECTIONS;
     if (kind == ENTRY_TRANSLUCENT) return TRANSLUCENT_SECTIONS;
     return -1;
+}
+
+uint32_t put_command(uint8_t* rdram, uint32_t at, uint32_t command, uint32_t argument) {
+    ww(rdram, at, command);
+    ww(rdram, at + DISPLAY_COMMAND_ARGUMENT, argument);
+    return at + DISPLAY_COMMAND_SIZE;
 }
 
 bool build_course(uint8_t* rdram, const CourseKey& k) {
@@ -227,14 +255,8 @@ bool build_course(uint8_t* rdram, const CourseKey& k) {
             return false;
         }
         uint32_t dl = dlcur;
-        for (uint32_t d : b.dls) {
-            ww(rdram, dlcur, GFX_CALL_LIST);
-            ww(rdram, dlcur + DISPLAY_COMMAND_ARGUMENT, d);
-            dlcur += DISPLAY_COMMAND_SIZE;
-        }
-        ww(rdram, dlcur, GFX_END_LIST);
-        ww(rdram, dlcur + DISPLAY_COMMAND_ARGUMENT, 0);
-        dlcur += DISPLAY_COMMAND_SIZE;
+        for (const uint32_t section : b.dls) dlcur = put_command(rdram, dlcur, GFX_CALL_LIST, section);
+        dlcur = put_command(rdram, dlcur, GFX_END_LIST, 0);
         ww(rdram, fake + ENTRY_DISPLAY_LIST, dl);
         whu(rdram, fake + ENTRY_FLAGS, b.flags);
         whu(rdram, fake + SECTION_ENTRY_LIGHT, b.light);
@@ -275,6 +297,7 @@ int view_slot(uint32_t view) {
         if (g_course.views[i] == view) return i;
     if (g_course.n_views >= (int)MAX_VIEWS) {
         g_course.n_views = 0;
+        for (CulledView& culled : g_course.culled) culled = CulledView{};
         for (auto& row : g_course.side_inited)
             for (bool& b : row) b = false;
     }
@@ -330,11 +353,12 @@ void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t view, int vsl
                      int li, uint32_t counter_addr, uint32_t entry) {
     uint32_t list = view + OBJECT_LISTS[li];
     uint32_t cnt = rw(rdram, counter_addr);
+    auto& course_objects = g_course.culled[vslot].course_objects;
     if (cnt <= REAL_SLOTS) {
+        course_objects.insert(list + cnt * NODE_SIZE);
         call3(rdram, ctx, rom_register_object, counter_addr, list, entry);
         return;
     }
-    if (vslot < 0) return;
     uint32_t s = cnt - (REAL_SLOTS + 1);
     if (s >= SIDE_SLOTS) {
         if (!g_course.warned_side_overflow) {
@@ -346,6 +370,7 @@ void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t view, int vsl
     }
     ensure_side_init(rdram, ctx, vslot, li);
     uint32_t node = side_base(vslot, li) + s * NODE_SIZE;
+    course_objects.insert(node);
     call3(rdram, ctx, rom_register_object, counter_addr, node - cnt * NODE_SIZE, entry);
     if (s == 0) {
         uint32_t last_real = list + REAL_SLOTS * NODE_SIZE;
@@ -353,6 +378,139 @@ void register_object(uint8_t* rdram, recomp_context* ctx, uint32_t view, int vsl
     }
 }
 
+aero::full_track::Matrix load_matrix(uint8_t* rdram, uint32_t address) {
+    aero::full_track::Matrix matrix;
+    for (uint32_t i = 0; i < 16; ++i) {
+        const uint32_t bits = rw(rdram, address + i * 4);
+        std::memcpy(&matrix[i / 4][i % 4], &bits, sizeof(bits));
+    }
+    return matrix;
+}
+
+aero::full_track::Matrix load_fixed_matrix(uint8_t* rdram, uint32_t address) {
+    constexpr uint32_t FRACTIONS = 0x20;
+    aero::full_track::Matrix matrix;
+    for (uint32_t i = 0; i < 16; ++i) {
+        const uint32_t whole = rhu(rdram, address + i * 2), fraction = rhu(rdram, address + FRACTIONS + i * 2);
+        matrix[i / 4][i % 4] = static_cast<float>(static_cast<int32_t>(whole << 16 | fraction)) / 65536.0f;
+    }
+    return matrix;
+}
+
+CulledView* g_drawn_view = nullptr;
+
+bool comparison_shows_everything() {
+    constexpr uint32_t COMPARISON_FRAMES = 8;
+    static const char* const knob = std::getenv("AERO_FT_CULL");
+    static const bool comparing = knob != nullptr && std::strcmp(knob, "compare") == 0;
+    static uint32_t frames = 0;
+    if (!comparing) return false;
+    const bool everything = (frames / COMPARISON_FRAMES & 1) != 0;
+    if (frames++ % COMPARISON_FRAMES == 0) AERO_LOG_INFO("ft", "comparing: %s\n", everything ? "everything" : "culled");
+    return everything;
+}
+
+bool culling_enabled() {
+    static const bool enabled = is_env_knob_enabled("AERO_FT_CULL");
+    return enabled && aero::config::full_track() && g_course.valid && !comparison_shows_everything();
+}
+
+float output_aspect() {
+    const uint32_t bits = aero_ws_get_output_aspect_bits();
+    float aspect;
+    std::memcpy(&aspect, &bits, sizeof(aspect));
+    return aspect;
+}
+
+void cull_bucket(uint8_t* rdram, CulledView& view, const Bucket& bucket, const aero::full_track::Matrix& world,
+                 uint32_t& arena) {
+    const uint32_t start = arena;
+    for (const uint32_t section : bucket.dls) {
+        const auto& extent = g_course.extents.of(rdram, section);
+        view.commands += extent.commands;
+        if (extent.known &&
+            !view.history.sees(transformed(extent.box, world))) continue;
+        view.drawn_commands += extent.commands;
+        arena = put_command(rdram, arena, GFX_CALL_LIST, section);
+    }
+    const bool empty = arena == start;
+    if (!empty) arena = put_command(rdram, arena, GFX_END_LIST, 0);
+    view.lists[rw(rdram, bucket.fake_entry + ENTRY_DISPLAY_LIST)] = empty ? 0 : start;
+}
+
+void cull_sections(uint8_t* rdram, CulledView& view, int slot) {
+    size_t commands = 0;
+    for (const Bucket& bucket : g_course.buckets) commands += bucket.dls.size() + 1;
+    view.lists.clear();
+    if (commands * DISPLAY_COMMAND_SIZE > CULL_ARENA_BYTES) return;
+
+    const uint32_t frame = rw(rdram, FRAME_INDEX) % CULL_FRAMES;
+    uint32_t arena = RES_CULLED + (frame * MAX_VIEWS + static_cast<uint32_t>(slot)) * CULL_ARENA_BYTES;
+    const uint32_t course_view = g_course.views[slot];
+    for (const Bucket& bucket : g_course.buckets) {
+        const uint32_t root = course_view + (bucket.list == OPAQUE_SECTIONS ? COURSE_VIEW_OPAQUE_SECTIONS
+                                                                            : COURSE_VIEW_TRANSLUCENT_SECTIONS);
+        const uint32_t matrix = rw(rdram, root + NODE_MATRIX_POINTER);
+        if (!vptr(matrix)) continue;
+        cull_bucket(rdram, view, bucket, load_fixed_matrix(rdram, matrix), arena);
+    }
+}
+
+bool inherits_matrix(uint8_t* rdram, uint32_t node) {
+    return node != 0 && rw(rdram, node + NODE_MATRIX_POINTER) == 0 && rbu(rdram, node + NODE_BILLBOARD) == 0;
+}
+
+bool object_is_hidden(uint8_t* rdram, CulledView& view, uint32_t node) {
+    const uint32_t matrix = rw(rdram, node + NODE_MATRIX_POINTER);
+    const uint32_t list = rw(rdram, node + NODE_DISPLAY_LISTS);
+    if (!vptr(list)) return false;
+    const auto& extent = g_course.extents.of(rdram, list);
+    view.commands += extent.commands;
+    const bool simple = rw(rdram, node + NODE_CHILD) == 0 && rw(rdram, node + NODE_DISPLAY_LISTS + 4) == 0 &&
+                        rw(rdram, node + NODE_DISPLAY_LISTS + 8) == 0;
+    const bool hidden = simple && extent.known && vptr(matrix) &&
+                        !inherits_matrix(rdram, rw(rdram, node + NODE_NEXT)) &&
+                        !view.history.sees(transformed(extent.box, load_fixed_matrix(rdram, matrix)));
+    if (!hidden) view.drawn_commands += extent.commands;
+    return hidden;
+}
+
+void trace_culling(const CulledView& view, int slot) {
+    static const bool trace = std::getenv("AERO_FT_TRACE") != nullptr;
+    static uint32_t frames = 0;
+    if (!trace || view.commands == 0 || ++frames % 30 != 0) return;
+    AERO_LOG_INFO("ft", "view %d: %u of %u course commands drawn\n", slot, view.drawn_commands, view.commands);
+}
+
+}
+
+extern "C" void aero_full_track_begin_view(uint8_t* rdram, gpr scene_camera) {
+    g_drawn_view = nullptr;
+    if (!culling_enabled()) return;
+    for (int slot = 0; slot < g_course.n_views; ++slot) {
+        CulledView& view = g_course.culled[slot];
+        if (view.scene_camera != static_cast<uint32_t>(scene_camera)) continue;
+        trace_culling(view, slot);
+        view.commands = view.drawn_commands = 0;
+        view.history.advance(aero::full_track::frustum(
+            load_matrix(rdram, view.scene_camera + SCENE_CAMERA_VIEW_PROJECTION), output_aspect()));
+        cull_sections(rdram, view, slot);
+        g_drawn_view = &view;
+        return;
+    }
+}
+
+extern "C" uint32_t aero_full_track_visible_list(uint32_t display_list) {
+    if (g_drawn_view == nullptr) return display_list;
+    const auto found = g_drawn_view->lists.find(display_list);
+    return found == g_drawn_view->lists.end() ? display_list : found->second;
+}
+
+extern "C" int aero_full_track_hides(uint8_t* rdram, gpr node) {
+    if (g_drawn_view == nullptr) return 0;
+    const uint32_t course_node = static_cast<uint32_t>(node);
+    return g_drawn_view->course_objects.count(course_node) != 0 &&
+           object_is_hidden(rdram, *g_drawn_view, course_node);
 }
 
 extern "C" int aero_full_track_sections(uint8_t* rdram, recomp_context* ctx) {
@@ -395,6 +553,8 @@ extern "C" int aero_full_track_objects(uint8_t* rdram, recomp_context* ctx) {
     ww(rdram, decal_counter, 1);
     ww(rdram, translucent_counter, 1);
     int vslot = view_slot(view);
+    g_course.culled[vslot].scene_camera = camera + RACE_CAMERA_SCENE;
+    g_course.culled[vslot].course_objects.clear();
 
     for (int zi = 0; zi < g_course.zones; zi++) {
         uint8_t zone = g_course.zone_ids[zi];

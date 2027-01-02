@@ -1,0 +1,279 @@
+#race-display {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: "AeroGauge HUD";
+    font-size: 16dp;
+    color: #d8e0d6;
+    pointer-events: none;
+}
+
+div, hud-canvas {
+    display: block;
+    position: absolute;
+    white-space: nowrap;
+    line-height: 1em;
+    font-effect: none;
+}
+
+hud-canvas {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#players {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.player {
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.tag {
+    font-size: 0.85em;
+    color: #061012;
+}
+
+.timing {
+    left: 2.4em;
+    top: 2.2em;
+    width: 21em;
+    height: 9.4em;
+}
+
+.rank {
+    left: 0.11em;
+    top: 0.24em;
+    width: 1em;
+    text-align: center;
+    font-family: "AeroGauge Worn";
+    font-size: 6.1em;
+    color: #f2f4ea;
+}
+
+.field {
+    left: 3.09em;
+    top: 4.04em;
+    font-size: 1.7em;
+    color: #2fb8b0;
+}
+
+.lap-tag {
+    left: 10.3em;
+    top: 0.93em;
+}
+
+.lap {
+    left: 7.57em;
+    top: 0.22em;
+    width: 5em;
+    font-size: 1.7em;
+    text-align: left;
+}
+
+.clock {
+    left: 4.17em;
+    top: 1.31em;
+    width: 8em;
+    font-size: 1.95em;
+    color: #f3b13a;
+}
+
+.best-tag {
+    left: 9.78em;
+    top: 6.45em;
+}
+
+.best {
+    left: 10.65em;
+    top: 4.64em;
+    font-size: 1.15em;
+    color: #2fb8b0;
+}
+
+.split {
+    left: 1em;
+    top: 9.9em;
+    width: 11em;
+    height: 2.9em;
+}
+
+.delta {
+    left: 0.4em;
+    top: 0.28em;
+    width: 6em;
+    font-size: 1.85em;
+    color: #061012;
+}
+
+.hull {
+    left: 50%;
+    top: 1.9em;
+    width: 22em;
+    height: 3.5em;
+    margin-left: -11em;
+}
+
+.hull-tag {
+    left: 1.3em;
+    top: 0.42em;
+}
+
+.hull-value {
+    right: 0.7em;
+    top: 0.3em;
+    font-size: 1.2em;
+}
+
+.drive {
+    right: 1.5em;
+    bottom: 1.2em;
+    width: 24em;
+    height: 20em;
+}
+
+.speed {
+    left: 1.74em;
+    top: 1.92em;
+    width: 2.4em;
+    text-align: right;
+    font-family: "AeroGauge Worn";
+    font-size: 4.4em;
+    color: #f7b233;
+}
+
+.unit {
+    left: 16.8em;
+    top: 13.2em;
+    font-size: 1.1em;
+    color: #2fb8b0;
+}
+
+.turbo {
+    left: 8.2em;
+    top: 12.75em;
+    width: 6.5em;
+    text-align: center;
+    font-size: 1.15em;
+    color: #2fb8b0;
+}
+
+.air {
+    left: 0.6em;
+    top: 2.2em;
+    font-size: 1.1em;
+    color: #d8e0d6;
+    font-effect: outline(2dp #04090a);
+}
+
+.warning {
+    left: 50%;
+    top: 30%;
+    width: 30em;
+    height: 5em;
+    margin-left: -15em;
+}
+
+.warning-text {
+    left: 0;
+    top: 0.47em;
+    width: 100%;
+    text-align: center;
+    font-size: 2.5em;
+    color: #ffe1a8;
+}
+
+.view {
+    left: 50%;
+    bottom: 2.5em;
+    width: 12em;
+    height: 2.4em;
+    margin-left: -6em;
+}
+
+.view-text {
+    left: 0;
+    top: 0.5em;
+    width: 100%;
+    text-align: center;
+    font-size: 1.25em;
+}
+
+#map {
+    left: 2.4em;
+    bottom: 2em;
+    width: 16em;
+    height: 17.5em;
+}
+
+.track, .markers {
+    height: 16em;
+}
+
+.course {
+    left: 1.3em;
+    bottom: 0.1em;
+    font-size: 0.95em;
+    color: #2fb8b0;
+    font-effect: outline(2dp #04090a);
+}
+
+body.unranked .rank, body.unranked .field {
+    display: none;
+}
+
+body.unranked .timing {
+    left: -4.1em;
+}
+
+body.unranked .split {
+    left: 7.5em;
+}
+
+body.versus .player {
+    height: 50%;
+    font-size: 0.72em;
+}
+
+body.versus #player-2 {
+    top: 50%;
+}
+
+body.versus #player-2 .timing {
+    top: auto;
+    bottom: 4.4em;
+}
+
+body.versus #map {
+    top: 50%;
+    bottom: auto;
+    width: 16em;
+    font-size: 0.6em;
+    margin-top: -8.75em;
+}
+
+body.versus .warning {
+    top: 36%;
+}
+
+body.minimal .tag, body.minimal .course, body.minimal .hull-value, body.minimal .turbo, body.minimal .best,
+body.minimal .air, body.minimal #map {
+    display: none;
+}
+
+body.minimal .rank, body.minimal .field, body.minimal .lap, body.minimal .clock, body.minimal .speed,
+body.minimal .unit {
+    color: #f2f4ea;
+    font-effect: outline(2dp #04090a);
+}

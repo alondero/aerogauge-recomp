@@ -1,0 +1,43 @@
+<rml>
+<head>
+    <title>Race display</title>
+    <link type="text/rcss" href="hud_modern.rcss"/>
+</head>
+<body id="race-display">
+    <div id="players">
+        <div class="player" id="player-1">
+            <div class="timing">
+                <hud-canvas class="plate"/>
+                <div class="rank">1</div>
+                <div class="field">/8</div>
+                <div class="tag lap-tag">LAP</div>
+                <div class="lap">1/3</div>
+                <div class="clock">00:00.000</div>
+                <div class="tag best-tag">BEST</div>
+                <div class="best">--:--.---</div>
+                <div class="split"><hud-canvas class="plate"/><div class="delta">+00.00</div></div>
+            </div>
+            <div class="hull">
+                <hud-canvas class="plate"/>
+                <div class="tag hull-tag">DAMAGE</div>
+                <div class="hull-value">0</div>
+            </div>
+            <div class="drive">
+                <hud-canvas class="plate"/>
+                <hud-canvas class="dial"/>
+                <div class="speed">0</div>
+                <div class="unit">KM/H</div>
+                <div class="turbo">TURBO</div>
+                <div class="air">AIR 0M</div>
+            </div>
+            <div class="warning"><hud-canvas class="plate"/><div class="warning-text">WRONG WAY</div></div>
+            <div class="view"><hud-canvas class="plate"/><div class="view-text">CHASE</div></div>
+        </div>
+    </div>
+    <div id="map">
+        <hud-canvas class="track"/>
+        <hud-canvas class="markers"/>
+        <div class="course">CANYON RUSH</div>
+    </div>
+</body>
+</rml>

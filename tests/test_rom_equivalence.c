@@ -446,6 +446,17 @@ int aero_full_track_sections(uint8_t* memory, recomp_context* ctx) {
     record_seam(SEAM_COURSE_SECTIONS, ctx->r4);
     return 0;
 }
+void aero_full_track_begin_view(uint8_t* memory, gpr scene_camera) { (void)memory; (void)scene_camera; }
+uint32_t aero_full_track_visible_list(uint32_t display_list) { return display_list; }
+void aero_craft_light_published(uint8_t* memory, gpr car, gpr light) { (void)memory; (void)car; (void)light; }
+void aero_scene_overlays_finish_view(uint8_t* memory, gpr holder, gpr scene_camera, int view) {
+    (void)memory; (void)holder; (void)scene_camera; (void)view;
+}
+int aero_full_track_hides(uint8_t* memory, gpr node) {
+    (void)memory;
+    (void)node;
+    return 0;
+}
 int aero_full_track_objects(uint8_t* memory, recomp_context* ctx) {
     (void)memory;
     record_seam(SEAM_COURSE_OBJECTS, ctx->r4);

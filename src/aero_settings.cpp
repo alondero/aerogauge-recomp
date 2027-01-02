@@ -27,6 +27,13 @@ constexpr const char* kFilterNames[] = {"N64ThreePoint", "ModernBilinear", "Near
 constexpr const char* kAnisotropyNames[] = {"Off", "4x", "8x", "16x"};
 constexpr const char* kUpscaleNames[] = {"Original", "ScaledOnly", "All"};
 constexpr const char* kViNames[] = {"Linear", "PixelAA", "Nearest"};
+constexpr const char* kHudStyleNames[] = {"Classic", "Modern", "Minimal", "Off"};
+constexpr const char* kHudUnitNames[] = {"KMH", "MPH"};
+constexpr const char* kOverlayNames[] = {"Off", "Minimal", "Detailed", "Graph"};
+constexpr const char* kCornerNames[] = {"TopLeft", "TopRight", "BottomLeft", "BottomRight"};
+constexpr const char* kDrsTargetNames[] = {"Display", "60", "120", "Manual"};
+constexpr const char* kCraftLightingNames[] = {"Off", "Standard", "Reflective"};
+constexpr const char* kFxNames[] = {"Original", "Enhanced", "High"};
 constexpr const char* kHazeNames[] = {"Original", "Subtle", "Cinematic", "Off"};
 
 const Description kDescriptions[] = {
@@ -65,6 +72,20 @@ const Description kDescriptions[] = {
     {"upscale_2d", "AERO_UPSCALE_2D", kGraphics, kChoice, 0, 2, 1, kUpscaleNames, 1, 2},
     {"vi_filtering", "AERO_VI_FILTERING", kGraphics, kChoice, 0, 2, 1, kViNames, kFree, kFree},
     {"atmospheric_haze", "AERO_ATMOSPHERIC_HAZE", kGraphics, kChoice, 0, 3, 0, kHazeNames, 0, 1},
+    {"hud_style", "AERO_HUD_STYLE", kEnhancements, kChoice, 0, 3, 0, kHudStyleNames, 0, 1},
+    {"hud_speed_unit", "AERO_HUD_SPEED_UNIT", kEnhancements, kChoice, 0, 1, 0, kHudUnitNames, kFree, kFree},
+    {"hud_scale", "AERO_HUD_SCALE", kEnhancements, kWhole, 50, 150, 100, nullptr, kFree, kFree},
+    {"hud_opacity", "AERO_HUD_OPACITY", kEnhancements, kWhole, 20, 100, 100, nullptr, kFree, kFree},
+    {"hud_show_splits", "AERO_HUD_SHOW_SPLITS", kEnhancements, kToggle, 0, 1, 1, nullptr, kFree, kFree},
+    {"perf_overlay", "AERO_PERF_OVERLAY", kGraphics, kChoice, 0, 3, 0, kOverlayNames, kFree, kFree},
+    {"perf_overlay_corner", "AERO_PERF_OVERLAY_CORNER", kGraphics, kChoice, 0, 3, 1, kCornerNames, kFree, kFree},
+    {"drs_enabled", "AERO_DRS", kGraphics, kToggle, 0, 1, 0, nullptr, 0, kFree},
+    {"drs_target_fps", "AERO_DRS_TARGET_FPS", kGraphics, kChoice, 0, 3, 0, kDrsTargetNames, kFree, kFree},
+    {"drs_manual_fps", "AERO_DRS_MANUAL_FPS", kGraphics, kWhole, 30, 360, 60, nullptr, kFree, kFree},
+    {"drs_min_scale", "AERO_DRS_MIN_SCALE", kGraphics, kReal, 0.5f, 1, 0.6f, nullptr, kFree, kFree},
+    {"drs_max_scale", "AERO_DRS_MAX_SCALE", kGraphics, kReal, 0.75f, 2, 1, nullptr, kFree, kFree},
+    {"enhanced_craft_lighting", "AERO_CRAFT_LIGHTING", kGraphics, kChoice, 0, 2, 0, kCraftLightingNames, 0, 2},
+    {"fx_quality", "AERO_FX_QUALITY", kGraphics, kChoice, 0, 2, 0, kFxNames, 0, 2},
 };
 static_assert(std::size(kDescriptions) == AERO_SETTING_COUNT);
 

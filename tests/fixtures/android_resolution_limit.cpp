@@ -22,10 +22,13 @@ struct Shared {
     Config userConfig;
     uint32_t swapChainHeight = 1438;
     uint32_t viOriginalRate = 30;
+    float dynamicResolutionScale = 1.0f;
+    float dynamicResolutionLimit = 1.0f;
 };
 struct WorkloadConfiguration {
     float aspectRatioTarget = 2560.0f / 1438.0f;
     uint32_t targetRate = 60;
+    float resolutionReserve = 0.0f;
 };
 struct Fixture {
     Shared shared;
@@ -103,5 +106,9 @@ int main() {
     f.shared.userConfig.resolution = UserConfiguration::Resolution::Manual;
     f.shared.userConfig.resolutionMultiplier = 5;
     expect(f.select(), 5, "manual scales are not budgeted");
+    expect(f.workloadConfig.resolutionReserve, 1, "targets match the picture without dynamic resolution");
+    f.shared.dynamicResolutionScale = 0.5f;
+    expect(f.select() * 2, 5, "dynamic resolution scales the chosen resolution");
+    expect(f.workloadConfig.resolutionReserve, 2, "targets keep room for the full dynamic resolution");
     return failures ? 1 : 0;
 }

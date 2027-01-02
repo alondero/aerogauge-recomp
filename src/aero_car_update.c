@@ -309,6 +309,7 @@ static void publish_car_light(uint8_t* rdram, gpr car) {
     for (int32_t i = 0; i < LIGHT_SIZE; ++i) {
         MEM_B(RENDER_LIGHTS + i, row) = MEM_B(CAR_LIGHTS + i, car);
     }
+    aero_craft_light_published(rdram, car, ADD32(row, RENDER_LIGHTS));
 }
 
 void aero_update_car(uint8_t* rdram, recomp_context* ctx) {

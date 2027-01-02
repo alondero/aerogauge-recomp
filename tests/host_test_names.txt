@@ -1,4 +1,7 @@
 full_track_policy
+full_track_culling
+enhanced_craft_lighting
+modern_fx
 guest_byte_loads
 gyro_steering
 hud_shift_scale
@@ -26,4 +29,6 @@ action_script
 camera_modernization
 analog_and_coach
 filtering_and_haze
+modern_hud
+drs_and_perf_overlay
 postprocess_config

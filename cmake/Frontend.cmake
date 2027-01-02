@@ -39,7 +39,8 @@ foreach(frontend_target recompui recompinput rmlui_core rmlui_debugger)
     target_include_directories(${frontend_target} PRIVATE ${SDL2_INCLUDE_DIRS})
 endforeach()
 target_sources(aerogauge_modern PRIVATE src/ui/aero_flight_coach.cpp src/ui/aero_frontend_settings.cpp src/ui/aero_setting_controls.cpp
-    src/ui/aero_texture_pack_ui.cpp)
+    src/ui/aero_texture_pack_ui.cpp src/ui/aero_hud_canvas.cpp src/ui/aero_hud_view.cpp src/ui/aero_modern_hud.cpp
+    src/ui/aero_perf_overlay.cpp src/ui/aero_perf_view.cpp)
 target_link_libraries(aerogauge_modern PRIVATE ${CMAKE_DL_LIBS})
 if(WIN32)
     target_link_libraries(aerogauge_modern PRIVATE winhttp)
@@ -138,12 +139,19 @@ foreach(frontend_test test_frontend_touch_scroll test_frontend_screen_keyboard)
         ${CMAKE_CURRENT_SOURCE_DIR}/lib/RecompFrontend/recompui/src)
     target_link_libraries(${frontend_test} PRIVATE RmlUi::Core)
 endforeach()
+add_executable(test_modern_hud_rml tests/test_modern_hud_rml.cpp src/ui/aero_hud_canvas.cpp src/ui/aero_hud_view.cpp)
+target_include_directories(test_modern_hud_rml PRIVATE src)
+target_link_libraries(test_modern_hud_rml PRIVATE RmlUi::Core aero_settings)
+add_executable(test_perf_overlay_rml tests/test_perf_overlay_rml.cpp src/ui/aero_hud_canvas.cpp src/ui/aero_perf_view.cpp)
+target_include_directories(test_perf_overlay_rml PRIVATE src)
+target_link_libraries(test_perf_overlay_rml PRIVATE RmlUi::Core aero_settings)
 if(WIN32)
     target_compile_definitions(test_frontend_settings PRIVATE SDL_MAIN_HANDLED NOMINMAX)
     target_link_libraries(test_frontend_settings PRIVATE SDL2 shell32)
     target_compile_definitions(test_frontend_navigation PRIVATE SDL_MAIN_HANDLED NOMINMAX)
     target_link_libraries(test_frontend_navigation PRIVATE SDL2 shell32)
-    foreach(frontend_test test_frontend_settings test_frontend_navigation test_frontend_touch_scroll test_frontend_screen_keyboard)
+    foreach(frontend_test test_frontend_settings test_frontend_navigation test_frontend_touch_scroll test_frontend_screen_keyboard
+            test_modern_hud_rml test_perf_overlay_rml)
         add_custom_command(TARGET ${frontend_test} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 ${SDL2_WIN32_DEPS}/lib/x64/SDL2.dll
@@ -168,6 +176,8 @@ add_test(NAME frontend_navigation_grid COMMAND test_frontend_navigation grid)
 add_test(NAME frontend_navigation_removal COMMAND test_frontend_navigation remove)
 add_test(NAME frontend_touch_scroll COMMAND test_frontend_touch_scroll)
 add_test(NAME frontend_screen_keyboard COMMAND test_frontend_screen_keyboard)
+add_test(NAME modern_hud_rml COMMAND test_modern_hud_rml ${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend)
+add_test(NAME perf_overlay_rml COMMAND test_perf_overlay_rml ${CMAKE_CURRENT_SOURCE_DIR}/assets/frontend)
 endif()
 
 set(AERO_RUNTIME_ASSETS

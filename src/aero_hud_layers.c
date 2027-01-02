@@ -35,6 +35,7 @@ static void draw_scene_camera(uint8_t* rdram, recomp_context* ctx, gpr camera) {
     ctx->r4 = camera;
     AERO_CALL(aero_orient_billboards);
 
+    aero_full_track_begin_view(rdram, camera);
     for (int32_t i = 0; i < SCENE_CAMERA_NODE_COUNT; ++i) {
         const gpr node = MEM_W(SCENE_CAMERA_NODES + i * WORD_SIZE, camera);
         if (node != 0) {
@@ -42,6 +43,7 @@ static void draw_scene_camera(uint8_t* rdram, recomp_context* ctx, gpr camera) {
             AERO_CALL(aero_draw_node_tree);
         }
     }
+    aero_full_track_begin_view(rdram, 0);
     call_optional(rdram, ctx, MEM_W(SCENE_CAMERA_AFTER_NODES, camera), camera);
 }
 
@@ -62,7 +64,10 @@ static void draw_layer(uint8_t* rdram, recomp_context* ctx, gpr frame, int32_t i
         const gpr camera = MEM_W(LAYER_CAMERAS + i * WORD_SIZE, layer);
         if (camera != 0) {
             draw_scene_camera(rdram, ctx, camera);
-            if (i == COURSE_CAMERA) aero_scene_effects_finish_view(rdram, DISPLAY_LIST_HOLDER, index);
+            if (i == COURSE_CAMERA) {
+                aero_scene_overlays_finish_view(rdram, DISPLAY_LIST_HOLDER, camera, index);
+                aero_scene_effects_finish_view(rdram, DISPLAY_LIST_HOLDER, index);
+            }
         }
     }
     call_optional(rdram, ctx, MEM_W(LAYER_CALLBACK, layer), layer);

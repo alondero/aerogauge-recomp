@@ -1,0 +1,671 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -374,6 +374,7 @@
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_projection_processor.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_raster_shader.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_raster_shader_cache.cpp"
++    "${PROJECT_SOURCE_DIR}/src/render/rt64_shader_cache_file.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_render_target.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_scene_effects_renderer.cpp"
+     "${PROJECT_SOURCE_DIR}/src/render/rt64_render_target_manager.cpp"
+diff --git a/src/hle/rt64_application.cpp b/src/hle/rt64_application.cpp
+--- a/src/hle/rt64_application.cpp
++++ b/src/hle/rt64_application.cpp
+@@ -5,7 +5,9 @@
+ #include "rt64_application.h"
+ #include "rhi/rt64_render_hooks.h"
+ 
++#include <algorithm>
+ #include <cinttypes>
++#include <cstring>
+ #include <filesystem>
+ 
+ #include "common/rt64_dynamic_libraries.h"
+@@ -292,7 +294,6 @@
+         }
+ 
+         // Detect if the application should use HDR framebuffers or not.
+-        bool usesHDR;
+         switch (userConfig.internalColorFormat) {
+         case UserConfiguration::InternalColorFormat::High:
+             usesHDR = true;
+@@ -306,6 +307,17 @@
+             break;
+         }
+ 
++        // Before configuring multisampling, make sure the device actually supports it for the formats we'll use. If it doesn't, turn off antialiasing in the configuration.
++        const RenderSampleCounts colorSampleCounts = device->getSampleCountsSupported(RenderTarget::colorBufferFormat(usesHDR));
++        const RenderSampleCounts depthSampleCounts = device->getSampleCountsSupported(RenderTarget::depthBufferFormat());
++        const RenderSampleCounts commonSampleCounts = colorSampleCounts & depthSampleCounts;
++        if ((commonSampleCounts & userConfig.msaaSampleCount()) == 0) {
++            userConfig.antialiasing = UserConfiguration::Antialiasing::None;
++        }
++
++        // Restore what previous sessions compiled before anything creates a pipeline.
++        const std::vector<ShaderDescription> cachedShaders = loadShaderCache();
++
+         // Call the init hook if one was attached.
+         RenderHookInit *initHook = GetRenderHookInit();
+         if (initHook != nullptr) {
+@@ -345,14 +357,6 @@
+ 
+         swapChain = presentGraphicsWorker->commandQueue->createSwapChain(swapChainDesc);
+ 
+-        // Before configuring multisampling, make sure the device actually supports it for the formats we'll use. If it doesn't, turn off antialiasing in the configuration.
+-        const RenderSampleCounts colorSampleCounts = device->getSampleCountsSupported(RenderTarget::colorBufferFormat(usesHDR));
+-        const RenderSampleCounts depthSampleCounts = device->getSampleCountsSupported(RenderTarget::depthBufferFormat());
+-        const RenderSampleCounts commonSampleCounts = colorSampleCounts & depthSampleCounts;
+-        if ((commonSampleCounts & userConfig.msaaSampleCount()) == 0) {
+-            userConfig.antialiasing = UserConfiguration::Antialiasing::None;
+-        }
+-
+         // Create the shader library.
+         const RenderMultisampling multisampling = RasterShader::generateMultisamplingPattern(userConfig.msaaSampleCount(), device->getCapabilities().sampleLocations);
+         shaderLibrary = std::make_unique<ShaderLibrary>(usesHDR, usesHardwareResolve);
+@@ -364,6 +368,7 @@
+         const ApplicationWorkerCounts workerCounts = resolveApplicationWorkerCounts(threadsAvailable, appConfig);
+         rasterShaderCache = std::make_unique<RasterShaderCache>(workerCounts.rasterShaderThreads, workerCounts.ubershaderThreads);
+         rasterShaderCache->setup(device.get(), renderInterface->getCapabilities().shaderFormat, shaderLibrary.get(), multisampling);
++        rasterShaderCache->prewarm(cachedShaders);
+ 
+ #   if RT_ENABLED
+         if (device->getCapabilities().raytracing) {
+@@ -533,6 +538,62 @@
+         rasterShaderCache->destroyAll();
+     }
+ 
++    ShaderCacheKey Application::shaderCacheKey() const {
++        const RenderDeviceDescription &description = device->getDescription();
++        ShaderCacheKey key;
++        key.graphicsAPI = uint32_t(chosenGraphicsAPI);
++        key.vendor = uint32_t(description.vendor);
++        key.device = ShaderCacheFile::hashText(description.name);
++        key.driverVersion = description.driverVersion;
++        key.shaderLibrary = rasterShaderLibraryHash(renderInterface->getCapabilities().shaderFormat);
++        key.sampleCount = uint32_t(userConfig.msaaSampleCount());
++        key.usesHDR = usesHDR ? 1 : 0;
++        return key;
++    }
++
++    std::vector<ShaderDescription> Application::loadShaderCache() {
++        if (appConfig.shaderCachePath.empty()) {
++            return {};
++        }
++
++        ShaderCacheContents contents;
++        const ShaderCacheKey key = shaderCacheKey();
++        shaderCacheReport.path = appConfig.shaderCachePath / ShaderCacheFile::fileName(key, appConfig.shaderCacheBuild);
++        shaderCacheReport.result = ShaderCacheFile::load(shaderCacheReport.path, key, sizeof(ShaderDescription), contents);
++
++        std::vector<ShaderDescription> descs(contents.descriptions.size() / sizeof(ShaderDescription));
++        if (!descs.empty()) {
++            memcpy(descs.data(), contents.descriptions.data(), descs.size() * sizeof(ShaderDescription));
++        }
++
++        shaderCacheReport.shaderCount = uint32_t(descs.size());
++        if (!contents.pipelines.empty() && device->loadPipelineCache(contents.pipelines.data(), contents.pipelines.size())) {
++            shaderCacheReport.pipelineBytes = contents.pipelines.size();
++        }
++
++        return descs;
++    }
++
++    bool Application::saveShaderCache() {
++        if (shaderCacheReport.path.empty() || (rasterShaderCache == nullptr)) {
++            return false;
++        }
++
++        // A game only uses a few hundred shaders. The limit stops a damaged or ancient cache from growing forever.
++        const size_t MaximumShaders = 8192;
++        std::vector<ShaderDescription> descs = rasterShaderCache->knownDescriptions();
++        descs.resize(std::min(descs.size(), MaximumShaders));
++        rasterShaderCache->waitForAll();
++
++        ShaderCacheContents contents;
++        const uint8_t *descBytes = reinterpret_cast<const uint8_t *>(descs.data());
++        contents.descriptions.assign(descBytes, descBytes + descs.size() * sizeof(ShaderDescription));
++        contents.pipelines = device->getPipelineCache();
++
++        // The antialiasing may have changed since the cache was loaded, so the key must be evaluated again.
++        return ShaderCacheFile::save(shaderCacheReport.path, shaderCacheKey(), sizeof(ShaderDescription), contents);
++    }
++
+     void Application::updateMultisampling() {
+ #   if SAMPLE_LOCATIONS_REQUIRED
+         // This operation does nothing if sample locations isn't supported.
+@@ -541,6 +602,8 @@
+         }
+ #   endif
+ 
++        const std::vector<ShaderDescription> knownShaders = rasterShaderCache->knownDescriptions();
++
+         // Destroy shader cache by waiting for the queues to be idle.
+         destroyShaderCache();
+ 
+@@ -559,6 +622,7 @@
+ 
+         // Wait for all pipelines of the ubershader to be ready again.
+         rasterShaderCache->shaderUber->waitForPipelineCreation();
++        rasterShaderCache->prewarm(knownShaders);
+     }
+ 
+ #ifdef _WIN32
+@@ -691,6 +755,10 @@
+             presentQueue->join();
+         }
+ 
++        if (!saveShaderCache() && !shaderCacheReport.path.empty()) {
++            fprintf(stderr, "Unable to save the shader cache.\n");
++        }
++
+         presentQueue.reset();
+         workloadQueue.reset();
+         state.reset();
+diff --git a/src/hle/rt64_application.h b/src/hle/rt64_application.h
+--- a/src/hle/rt64_application.h
++++ b/src/hle/rt64_application.h
+@@ -19,6 +19,7 @@
+ #include "preset/rt64_preset_material.h"
+ #include "preset/rt64_preset_scene.h"
+ #include "render/rt64_render_worker.h"
++#include "render/rt64_shader_cache_file.h"
+ #include "render/rt64_shader_library.h"
+ #include "plume_render_interface.h"
+ 
+@@ -45,6 +46,20 @@
+         uint32_t rasterShaderThreads = 0;
+         uint32_t ubershaderThreads = 0;
+         uint32_t textureStreamThreads = 0;
++
++        // Directory that keeps compiled shaders between sessions. Empty disables the cache.
++        std::filesystem::path shaderCachePath;
++
++        // Version of the host, used in the name of the cache file.
++        std::string shaderCacheBuild;
++    };
++
++    // What the shader cache did when the application was set up.
++    struct ShaderCacheReport {
++        ShaderCacheFile::Result result = ShaderCacheFile::Result::Missing;
++        std::filesystem::path path;
++        uint32_t shaderCount = 0;
++        size_t pipelineBytes = 0;
+     };
+ 
+     struct ApplicationWorkerCounts {
+@@ -121,6 +136,8 @@
+         EnhancementConfiguration enhancementConfig;
+         ApplicationConfiguration appConfig;
+         UserConfiguration::GraphicsAPI chosenGraphicsAPI;
++        bool usesHDR = false;
++        ShaderCacheReport shaderCacheReport;
+         bool freeCamClearQueued;
+         UserPaths userPaths;
+         std::unique_ptr<Interpreter> interpreter;
+@@ -170,6 +187,9 @@
+         void processDisplayLists(uint8_t *memory, uint32_t dlStartAddress, uint32_t dlEndAddress, bool isHLE);
+         void updateScreen();
+         void destroyShaderCache();
++        ShaderCacheKey shaderCacheKey() const;
++        std::vector<ShaderDescription> loadShaderCache();
++        bool saveShaderCache();
+         void updateMultisampling();
+         void end();
+         bool loadConfiguration();
+diff --git a/src/render/rt64_raster_shader.cpp b/src/render/rt64_raster_shader.cpp
+--- a/src/render/rt64_raster_shader.cpp
++++ b/src/render/rt64_raster_shader.cpp
+@@ -393,6 +393,40 @@
+         return multisampling;
+     }
+ 
++    uint64_t rasterShaderLibraryHash(RenderShaderFormat shaderFormat) {
++        uint64_t hash = 0;
++        const auto add = [&hash](const auto &blob) {
++            hash = XXH3_64bits_withSeed(blob, sizeof(blob), hash);
++        };
++
++        if (shaderFormat == RenderShaderFormat::SPIRV) {
++            add(RasterVSSpecConstantBlobSPIRV);
++            add(RasterVSSpecConstantFlatBlobSPIRV);
++            add(RasterPSSpecConstantBlobSPIRV);
++            add(RasterPSSpecConstantMSBlobSPIRV);
++            add(RasterPSSpecConstantFlatBlobSPIRV);
++            add(RasterPSSpecConstantFlatMSBlobSPIRV);
++        }
++#   if defined(_WIN32)
++        else if (shaderFormat == RenderShaderFormat::DXIL) {
++            add(RasterVSLibraryBlobDXIL);
++            add(RasterPSLibraryBlobDXIL);
++            add(RasterPSLibraryMSBlobDXIL);
++        }
++#   elif defined(__APPLE__)
++        else if (shaderFormat == RenderShaderFormat::METAL) {
++            add(RasterVSSpecConstantBlobMSL);
++            add(RasterVSSpecConstantFlatBlobMSL);
++            add(RasterPSSpecConstantBlobMSL);
++            add(RasterPSSpecConstantMSBlobMSL);
++            add(RasterPSSpecConstantFlatBlobMSL);
++            add(RasterPSSpecConstantFlatMSBlobMSL);
++        }
++#   endif
++
++        return hash;
++    }
++
+     // RasterShaderUber
+ 
+ #if defined(_WIN32)
+diff --git a/src/render/rt64_raster_shader.h b/src/render/rt64_raster_shader.h
+--- a/src/render/rt64_raster_shader.h
++++ b/src/render/rt64_raster_shader.h
+@@ -74,6 +74,9 @@
+         static RenderMultisampling generateMultisamplingPattern(uint32_t sampleCount, bool sampleLocationsSupported);
+     };
+ 
++    // Identifies the shader code that specialized shaders are generated from.
++    uint64_t rasterShaderLibraryHash(RenderShaderFormat shaderFormat);
++
+     struct RasterShaderUber {
+         static const uint64_t RasterVSLibraryHash;
+         static const uint64_t RasterPSLibraryHash;
+diff --git a/src/render/rt64_raster_shader_cache.cpp b/src/render/rt64_raster_shader_cache.cpp
+--- a/src/render/rt64_raster_shader_cache.cpp
++++ b/src/render/rt64_raster_shader_cache.cpp
+@@ -4,6 +4,9 @@
+ 
+ #include "rt64_raster_shader_cache.h"
+ 
++#include <algorithm>
++#include <unordered_set>
++
+ #include "common/rt64_thread.h"
+ 
+ #define ENABLE_OPTIMIZED_SHADER_GENERATION
+@@ -48,7 +51,7 @@
+                 std::unique_lock<std::mutex> queueLock(shaderCache->descQueueMutex);
+                 shaderCache->descQueueActiveCount--;
+                 shaderCache->descQueueChanged.wait(queueLock, [this]() {
+-                    return !threadRunning || !shaderCache->descQueue.empty();
++                    return !threadRunning || !shaderCache->descQueue.empty() || !shaderCache->prewarmQueue.empty();
+                 });
+ 
+                 shaderCache->descQueueActiveCount++;
+@@ -57,6 +60,11 @@
+                     shaderCache->descQueue.pop();
+                     fromPriorityQueue = true;
+                 }
++                else if (threadRunning && !shaderCache->prewarmQueue.empty()) {
++                    shaderDesc = shaderCache->prewarmQueue.front();
++                    shaderCache->prewarmQueue.pop();
++                    fromPriorityQueue = shaderCache->claim(shaderDesc);
++                }
+             }
+             
+             // Compile the shader at the top of the queue.
+@@ -115,18 +123,56 @@
+         }
+     }
+ 
+-    void RasterShaderCache::submit(const ShaderDescription &desc) {
++    bool RasterShaderCache::claim(const ShaderDescription &desc) {
++        std::unique_lock<std::mutex> queueLock(submissionMutex);
++
++        // Verify if an entry with the same hash was already submitted before.
++        const uint64_t shaderHash = desc.hash();
++        bool &found = shaderHashes[shaderHash];
++        if (found) {
++            return false;
++        }
++
++        found = true;
++        submittedDescs.push_back(desc);
++        return true;
++    }
++
++    void RasterShaderCache::prewarm(const std::vector<ShaderDescription> &descs) {
++#ifdef ENABLE_OPTIMIZED_SHADER_GENERATION
+         {
+-            std::unique_lock<std::mutex> queueLock(submissionMutex);
++            const std::unique_lock<std::mutex> queueLock(descQueueMutex);
++            for (const ShaderDescription &desc : descs) {
++                prewarmQueue.push(desc);
++            }
++        }
++
++        descQueueChanged.notify_all();
++#endif
++    }
+ 
+-            // Verify if an entry with the same hash was already submitted before.
+-            const uint64_t shaderHash = desc.hash();
+-            bool &found = shaderHashes[shaderHash];
+-            if (found) {
+-                return;
++    std::vector<ShaderDescription> RasterShaderCache::knownDescriptions() {
++        std::vector<ShaderDescription> known;
++        std::unordered_set<uint64_t> hashes;
++        const auto add = [&](const ShaderDescription &desc) {
++            if (hashes.insert(desc.hash()).second) {
++                known.push_back(desc);
+             }
++        };
+ 
+-            found = true;
++        const std::unique_lock<std::mutex> queueLock(descQueueMutex);
++        const std::unique_lock<std::mutex> submissionLock(submissionMutex);
++        std::for_each(submittedDescs.begin(), submittedDescs.end(), add);
++        for (std::queue<ShaderDescription> waiting = prewarmQueue; !waiting.empty(); waiting.pop()) {
++            add(waiting.front());
++        }
++
++        return known;
++    }
++
++    void RasterShaderCache::submit(const ShaderDescription &desc) {
++        if (!claim(desc)) {
++            return;
+         }
+ 
+         // Push a new shader compilation to the queue.
+@@ -142,6 +188,7 @@
+         {
+             std::unique_lock<std::mutex> queueLock(descQueueMutex);
+             descQueue = std::queue<ShaderDescription>();
++            prewarmQueue = std::queue<ShaderDescription>();
+         }
+ 
+         bool keepWaiting = false;
+@@ -160,6 +207,7 @@
+         {
+             std::unique_lock<std::mutex> queueLock(submissionMutex);
+             shaderHashes.clear();
++            submittedDescs.clear();
+         }
+     }
+ 
+diff --git a/src/render/rt64_raster_shader_cache.h b/src/render/rt64_raster_shader_cache.h
+--- a/src/render/rt64_raster_shader_cache.h
++++ b/src/render/rt64_raster_shader_cache.h
+@@ -31,6 +31,8 @@
+         std::unique_ptr<RasterShaderUber> shaderUber;
+         OptimizerCacheSPIRV optimizerCacheSPIRV;
+         std::mutex submissionMutex;
++        std::vector<ShaderDescription> submittedDescs;
++        std::queue<ShaderDescription> prewarmQueue;
+         std::queue<ShaderDescription> descQueue;
+         std::mutex descQueueMutex;
+         int32_t descQueueActiveCount = 0;
+@@ -50,7 +52,14 @@
+         ~RasterShaderCache();
+         void setup(RenderDevice *device, RenderShaderFormat shaderFormat, const ShaderLibrary *shaderLibrary, const RenderMultisampling &multisampling);
+         void submit(const ShaderDescription &desc);
++
++        // Compiles shaders known from a previous session whenever no shader is needed by the current workload.
++        void prewarm(const std::vector<ShaderDescription> &descs);
++
++        // Every shader that was submitted or is still waiting to be prewarmed.
++        std::vector<ShaderDescription> knownDescriptions();
+         void waitForAll();
++        bool claim(const ShaderDescription &desc);
+         void destroyAll();
+         RasterShader *getGPUShader(const ShaderDescription &desc);
+         RasterShaderUber *getGPUShaderUber() const;
+diff --git a/src/render/rt64_shader_cache_file.cpp b/src/render/rt64_shader_cache_file.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/render/rt64_shader_cache_file.cpp
+@@ -0,0 +1,194 @@
++//
++// RT64
++//
++
++#include "rt64_shader_cache_file.h"
++
++#include <cctype>
++#include <cinttypes>
++#include <cstdio>
++#include <cstring>
++#include <fstream>
++#include <random>
++#include <system_error>
++
++#include "xxHash/xxh3.h"
++
++namespace RT64 {
++    static const char ShaderCacheMagic[8] = { 'R', 'T', '6', '4', 'S', 'H', 'D', 'R' };
++    static const uint32_t ShaderCacheVersion = 1;
++    static const uint64_t ShaderCacheMaximumSize = 512ULL * 1024 * 1024;
++
++    struct ShaderCacheHeader {
++        char magic[8];
++        uint32_t version;
++        uint32_t descriptionSize;
++        ShaderCacheKey key;
++        uint64_t descriptionsSize;
++        uint64_t pipelinesSize;
++        uint64_t payloadHash;
++        uint64_t headerHash;
++    };
++
++    static_assert(sizeof(ShaderCacheKey) == 40);
++    static_assert(sizeof(ShaderCacheHeader) == 88);
++
++    static uint64_t hashPayload(const ShaderCacheContents &contents) {
++        const uint64_t descriptions = XXH3_64bits(contents.descriptions.data(), contents.descriptions.size());
++        return XXH3_64bits_withSeed(contents.pipelines.data(), contents.pipelines.size(), descriptions);
++    }
++
++    static uint64_t hashHeader(const ShaderCacheHeader &header) {
++        return XXH3_64bits(&header, offsetof(ShaderCacheHeader, headerHash));
++    }
++
++    static ShaderCacheFile::Result validateHeader(const ShaderCacheHeader &header, const ShaderCacheKey &key, uint32_t descriptionSize, uint64_t fileSize) {
++        if (memcmp(header.magic, ShaderCacheMagic, sizeof(ShaderCacheMagic)) != 0) {
++            return ShaderCacheFile::Result::Corrupt;
++        }
++
++        if (header.version != ShaderCacheVersion) {
++            return ShaderCacheFile::Result::Outdated;
++        }
++
++        const uint64_t payloadSize = fileSize - sizeof(ShaderCacheHeader);
++        const bool sizesMatch = (header.descriptionsSize <= payloadSize) && (header.pipelinesSize == (payloadSize - header.descriptionsSize));
++        if ((header.headerHash != hashHeader(header)) || !sizesMatch) {
++            return ShaderCacheFile::Result::Corrupt;
++        }
++
++        if (!(header.key == key) || (header.descriptionSize != descriptionSize)) {
++            return ShaderCacheFile::Result::Outdated;
++        }
++
++        return ((header.descriptionsSize % descriptionSize) == 0) ? ShaderCacheFile::Result::Loaded : ShaderCacheFile::Result::Corrupt;
++    }
++
++    ShaderCacheFile::Result ShaderCacheFile::load(const std::filesystem::path &path, const ShaderCacheKey &key, uint32_t descriptionSize, ShaderCacheContents &contents) {
++        contents = ShaderCacheContents();
++
++        std::error_code error;
++        if (!std::filesystem::exists(path, error)) {
++            return error ? Result::Unreadable : Result::Missing;
++        }
++
++        const uint64_t fileSize = std::filesystem::file_size(path, error);
++        if (error) {
++            return Result::Unreadable;
++        }
++
++        if ((fileSize < sizeof(ShaderCacheHeader)) || (fileSize > ShaderCacheMaximumSize)) {
++            return Result::Corrupt;
++        }
++
++        std::ifstream stream(path, std::ios::binary);
++        ShaderCacheHeader header;
++        if (!stream.read(reinterpret_cast<char *>(&header), sizeof(header))) {
++            return Result::Unreadable;
++        }
++
++        const Result headerResult = validateHeader(header, key, descriptionSize, fileSize);
++        if (headerResult != Result::Loaded) {
++            return headerResult;
++        }
++
++        ShaderCacheContents read;
++        read.descriptions.resize(size_t(header.descriptionsSize));
++        read.pipelines.resize(size_t(header.pipelinesSize));
++        stream.read(reinterpret_cast<char *>(read.descriptions.data()), std::streamsize(read.descriptions.size()));
++        stream.read(reinterpret_cast<char *>(read.pipelines.data()), std::streamsize(read.pipelines.size()));
++        if (!stream) {
++            return Result::Unreadable;
++        }
++
++        if (hashPayload(read) != header.payloadHash) {
++            return Result::Corrupt;
++        }
++
++        contents = std::move(read);
++        return Result::Loaded;
++    }
++
++    static bool writeFile(const std::filesystem::path &path, const ShaderCacheHeader &header, const ShaderCacheContents &contents) {
++        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
++        stream.write(reinterpret_cast<const char *>(&header), sizeof(header));
++        stream.write(reinterpret_cast<const char *>(contents.descriptions.data()), std::streamsize(contents.descriptions.size()));
++        stream.write(reinterpret_cast<const char *>(contents.pipelines.data()), std::streamsize(contents.pipelines.size()));
++        stream.close();
++        return !stream.fail();
++    }
++
++    bool ShaderCacheFile::save(const std::filesystem::path &path, const ShaderCacheKey &key, uint32_t descriptionSize, const ShaderCacheContents &contents) {
++        const uint64_t totalSize = sizeof(ShaderCacheHeader) + contents.descriptions.size() + contents.pipelines.size();
++        if ((descriptionSize == 0) || ((contents.descriptions.size() % descriptionSize) != 0) || (totalSize > ShaderCacheMaximumSize)) {
++            return false;
++        }
++
++        ShaderCacheHeader header = {};
++        memcpy(header.magic, ShaderCacheMagic, sizeof(ShaderCacheMagic));
++        header.version = ShaderCacheVersion;
++        header.descriptionSize = descriptionSize;
++        header.key = key;
++        header.descriptionsSize = contents.descriptions.size();
++        header.pipelinesSize = contents.pipelines.size();
++        header.payloadHash = hashPayload(contents);
++        header.headerHash = hashHeader(header);
++
++        std::error_code error;
++        if (path.has_parent_path()) {
++            std::filesystem::create_directories(path.parent_path(), error);
++            if (error) {
++                return false;
++            }
++        }
++
++        std::filesystem::path temporary = path;
++        temporary += "." + std::to_string(std::random_device()()) + ".tmp";
++        if (writeFile(temporary, header, contents)) {
++            std::filesystem::rename(temporary, path, error);
++            if (!error) {
++                return true;
++            }
++        }
++
++        std::filesystem::remove(temporary, error);
++        return false;
++    }
++
++    uint64_t ShaderCacheFile::hashText(const std::string &text) {
++        return XXH3_64bits(text.data(), text.size());
++    }
++
++    std::filesystem::path ShaderCacheFile::fileName(const ShaderCacheKey &key, const std::string &build) {
++        static const char *apiNames[] = { "d3d12", "vulkan", "metal" };
++        const char *api = (key.graphicsAPI < 3) ? apiNames[key.graphicsAPI] : "unknown";
++
++        char identity[128];
++        snprintf(identity, sizeof(identity), "shaders_%s_%04x_%016" PRIx64 "_%" PRIx64 "_", api, key.vendor, key.device, key.driverVersion);
++
++        std::string name = identity;
++        for (char c : build) {
++            const bool plain = isalnum(static_cast<unsigned char>(c)) || (c == '.') || (c == '-');
++            name += plain ? c : '-';
++        }
++
++        return name + ".bin";
++    }
++
++    const char *ShaderCacheFile::resultText(Result result) {
++        switch (result) {
++        case Result::Loaded:
++            return "loaded";
++        case Result::Missing:
++            return "missing";
++        case Result::Unreadable:
++            return "unreadable";
++        case Result::Corrupt:
++            return "corrupt";
++        case Result::Outdated:
++            return "outdated";
++        default:
++            return "unknown";
++        }
++    }
++};
+diff --git a/src/render/rt64_shader_cache_file.h b/src/render/rt64_shader_cache_file.h
+new file mode 100644
+--- /dev/null
++++ b/src/render/rt64_shader_cache_file.h
+@@ -0,0 +1,53 @@
++//
++// RT64
++//
++
++#pragma once
++
++#include <cstdint>
++#include <filesystem>
++#include <string>
++#include <vector>
++
++namespace RT64 {
++    // Everything that decides whether shaders compiled in a previous session are still usable.
++    struct ShaderCacheKey {
++        uint32_t graphicsAPI = 0;
++        uint32_t vendor = 0;
++        uint64_t device = 0;
++        uint64_t driverVersion = 0;
++        uint64_t shaderLibrary = 0;
++        uint32_t sampleCount = 1;
++        uint32_t usesHDR = 0;
++
++        bool operator==(const ShaderCacheKey &other) const {
++            return (graphicsAPI == other.graphicsAPI) && (vendor == other.vendor) && (device == other.device) && (driverVersion == other.driverVersion) &&
++                (shaderLibrary == other.shaderLibrary) && (sampleCount == other.sampleCount) && (usesHDR == other.usesHDR);
++        }
++    };
++
++    struct ShaderCacheContents {
++        std::vector<uint8_t> descriptions;
++        std::vector<uint8_t> pipelines;
++    };
++
++    struct ShaderCacheFile {
++        enum class Result {
++            Loaded,
++            Missing,
++            Unreadable,
++            Corrupt,
++            Outdated
++        };
++
++        // Leaves the contents empty unless the whole file passes validation.
++        static Result load(const std::filesystem::path &path, const ShaderCacheKey &key, uint32_t descriptionSize, ShaderCacheContents &contents);
++
++        // Writes a temporary file and renames it over the previous one. Returns false and keeps the previous file on any failure.
++        static bool save(const std::filesystem::path &path, const ShaderCacheKey &key, uint32_t descriptionSize, const ShaderCacheContents &contents);
++
++        static uint64_t hashText(const std::string &text);
++        static std::filesystem::path fileName(const ShaderCacheKey &key, const std::string &build);
++        static const char *resultText(Result result);
++    };
++};

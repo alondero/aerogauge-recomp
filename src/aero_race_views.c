@@ -1,6 +1,7 @@
 #include "aero_atmosphere.h"
 #include "aero_display_list.h"
 #include "aero_guest_math.h"
+#include "aero_hud_telemetry.h"
 #include "aero_race.h"
 
 enum {
@@ -424,7 +425,7 @@ void aero_draw_panel_markers(uint8_t* rdram, recomp_context* ctx) {
     const gpr caller_stack = aero_guest_enter(ctx, FRAME);
     const gpr list = ADD32(ctx->r29, LIST_SLOT);
     POINTEE_W(list) = POINTEE_W(holder);
-    if ((MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_PAUSABLE) != 0) {
+    if (aero_hud_is_classic() && (MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_PAUSABLE) != 0) {
         const gpr first = player_panel(rdram, 0);
         draw_panel_marker(rdram, ctx, list, ADD32(first, HUD_SPEEDOMETER), first);
         if (aero_race_mode(rdram) == RACE_MODE_VERSUS) {

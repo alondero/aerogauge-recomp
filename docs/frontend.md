@@ -35,8 +35,8 @@ The shared frontend has these pages:
 
 | Page | Options | Save behavior |
 | --- | --- | --- |
-| Graphics | Experience preset, Display (window, aspect ratio, frame rate), Graphics quality, Track visibility, and Effects (post-processing and haze). Show advanced settings reveals resolution, supersampling, anti-aliasing, colour precision, distant craft detail, HUD position, texture and picture filtering, and troubleshooting options | Apply saves the edited graphics fields. Discard restores the page snapshot. Graphics API, anisotropic filtering, the developer overlay, and the texture dump folder take effect after restart. |
-| Camera | Field of view, chase distance and height, speed effect, shake, and lean | Immediate; the port saves them in `enhancements.json`. |
+| Graphics | Experience preset, Display (window, aspect ratio, frame rate), Graphics quality, Track visibility, Effects (post-processing, haze, craft lighting, trails and sparks), and Performance (dynamic resolution and the performance overlay). Show advanced settings reveals resolution, supersampling, anti-aliasing, colour precision, distant craft detail, HUD position, texture and picture filtering, and troubleshooting options | Apply saves the edited graphics fields. Discard restores the page snapshot. Graphics API, anisotropic filtering, the developer overlay, and the texture dump folder take effect after restart. |
+| Camera & HUD | Field of view, chase distance and height, speed effect, shake, and lean; race display style, speed unit, size, opacity and split times | Immediate; the port saves them in `enhancements.json`. |
 | Gameplay | Easy Turbo for each player, simulation rate, race options, analog triggers, auto-accelerate, flight coach, and the Player 1 cheats | Immediate. The port saves these in `enhancements.json`; cheats are session-only. See [Cheats](cheats.md). |
 | Audio | Volume, Mute, Soundtrack, and separate Music, Engines, Effects and Announcer volumes | Immediate; the port saves them in `enhancements.json`. The volume slider is disabled while muted. |
 | Controls | Assign up to two players and edit each player's keyboard or controller profile for driving and menu actions | The frontend saves bindings to `controls.json` when the page closes. |
@@ -47,6 +47,67 @@ F11 and Alt+Enter still switch fullscreen. The shared General page is hidden
 because this port does not implement all of its audio, mouse, and gyro services.
 The Controls page provides Assign players and a separate profile editor for
 each player. See [Controllers](controllers.md) for setup and disconnection behavior.
+
+### Race display
+
+**Style** on the Camera & HUD page picks the race display:
+
+- **Classic** is the game's own display, drawn by the recovered panel code. This
+  path is unchanged.
+- **Modern** is drawn by the frontend at the window's full resolution: place,
+  lap and race clock, split times, hull damage with a green pulse while it
+  repairs, a speed dial with Turbo and heat gauges, height while airborne, the
+  circuit map and a wrong-way banner. Split screen gives each player a panel and
+  shares one map.
+- **Minimal** keeps the numbers, the damage bar, the speed arc and the heat ring,
+  without panels or the map.
+- **Off** removes the gauges.
+
+Countdown, announcements, pause and results are always the game's own.
+
+`src/aero_hud_capture.c` reads the race state where the original panels are
+drawn. `src/aero_hud_telemetry.cpp` adds splits and shares a complete frame with
+the renderer's present thread through a double buffer. `src/ui/aero_modern_hud.cpp`
+shows the document while frames keep arriving and hides it when the game pauses,
+leaves the race or the settings open. It never takes input.
+
+The layout is `assets/frontend/hud/hud_modern.rml` and `.rcss`. Plates, gauges
+and the map are vector shapes drawn by the `hud-canvas` element in
+`src/ui/aero_hud_canvas.cpp`, so they stay sharp at any resolution. Sizes are in
+`em`, so one font size scales everything. Display size is limited on narrow
+windows so that the panels never meet.
+
+The look comes from the original: the sheared teal plates, amber digits and
+worn stencil lettering of the 1997 panels, with hazard stripes, barcodes, bolts
+and grime added. Keep new elements in that style. Avoid clean rounded cards.
+
+### Performance overlay and dynamic resolution
+
+**F3** steps the performance overlay through Off, Minimal, Detailed and Graph.
+Minimal shows the presented frame rate. Detailed adds the 50th, 95th and 99th
+percentile frame times, the 3D render and GPU times, the game's refresh rate,
+the 3D resolution and scale, the textures and shaders still loading, and audio
+gaps. Graph adds the last 240 frame times. It can sit in any corner.
+
+**Dynamic resolution** lowers the resolution of the 3D picture when frames take
+longer than the target allows and raises it again when there is room. Only the
+3D picture changes; the Modern race display, the overlay and menus stay sharp.
+The Classic race display is part of the 3D picture, so it softens with it.
+
+### Craft lighting and effects
+
+**Craft lighting** changes only the light the game has already chosen for each
+craft. Standard adds a coloured edge for the circuit, a stronger tint from
+coloured tunnels, an amber or cyan glow from Turbo and a flash on impact.
+Reflective also draws a reflection over each craft's bodywork and canopy. The
+reflection is strongest at edges and along a horizon line, so paint and decals
+that face the camera stay clear. Off is the original lighting.
+
+**Trails and sparks** adds to the game's own flames, sparks and spray: exhaust
+ribbons that turn from amber on the ground to cyan in the air and burn brighter
+with Turbo, wingtip trails in fast banked turns, sparks that fall and bounce,
+and spray over water. High uses longer ribbons and twice the sparks of Enhanced.
+Original adds nothing. Both options need the RT64 renderer.
 
 ### Layout rules
 

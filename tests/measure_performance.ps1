@@ -24,19 +24,29 @@ function Receive-AvailableLines($process, $state) {
         if ($line -match '\[state\]') {
             $state.InRace = $line -match 'scene=5 req=5 phase=3 race_mode=4'
         }
+        if ($state.Sampling -and $line -match '\[perf\] present_fps=([\d.]+) vi_hz=([\d.]+) frame_ms=([\d.]+)') {
+            $state.Frames += [pscustomobject]@{
+                fps = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+                vi = [double]::Parse($Matches[2], [Globalization.CultureInfo]::InvariantCulture)
+                ms = [double]::Parse($Matches[3], [Globalization.CultureInfo]::InvariantCulture)
+            }
+        }
         $state.NextLine = $process.StandardError.ReadLineAsync()
     }
 }
 
 $results = @()
 foreach ($repeat in 1..$Repeats) {
-    foreach ($scenario in @('baseline','updated','low-power')) {
+    foreach ($scenario in @('baseline','updated','low-power','overlay-off','overlay-detailed')) {
         $runRoot = Join-Path $outputRoot ("perf-$scenario-$repeat-" + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
         $config = @{ window_width=1600; window_height=900; full_track=$true; draw_distance_scale=100; developer_mode=$false }
         if ($scenario -eq 'low-power') {
             $config.res_option='Original'; $config.ds_option=1; $config.msaa_option='None'
             $config.rr_option='Original'; $config.hpfb_option='Off'
+        }
+        if ($scenario -like 'overlay-*') {
+            $config.perf_overlay = if ($scenario -eq 'overlay-detailed') { 'Detailed' } else { 'Off' }
         }
         $configPath = Join-Path $runRoot 'graphics.json'
         [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
@@ -60,10 +70,11 @@ foreach ($repeat in 1..$Repeats) {
         $ps.EnvironmentVariables['AERO_HEADLESS'] = '0'
         $ps.EnvironmentVariables['AERO_WARP_AT'] = '360:1:1'
         $ps.EnvironmentVariables['AERO_MODERN_MAX_VIS'] = [string](60 * ($WarmupSeconds + $SampleSeconds + 10))
+        if ($scenario -like 'overlay-*') { $ps.EnvironmentVariables['AERO_PERF_TRACE'] = '1' }
         Write-Output "Starting $scenario repeat $repeat"
         $p = [Diagnostics.Process]::Start($ps)
         try {
-            $state = @{ Log=[Text.StringBuilder]::new(); NextLine=$p.StandardError.ReadLineAsync(); InRace=$false }
+            $state = @{ Log=[Text.StringBuilder]::new(); NextLine=$p.StandardError.ReadLineAsync(); InRace=$false; Sampling=$false; Frames=@() }
             $stdout = $p.StandardOutput.ReadToEndAsync()
             for ($second = 0; $second -lt $WarmupSeconds; ++$second) {
                 Start-Sleep -Seconds 1
@@ -77,11 +88,13 @@ foreach ($repeat in 1..$Repeats) {
             $mainStart = $main.TotalProcessorTime.TotalMilliseconds
             $cpuStart = $p.TotalProcessorTime.TotalMilliseconds
             $clock = [Diagnostics.Stopwatch]::StartNew()
+            $state.Sampling = $true
             for ($second = 0; $second -lt $SampleSeconds; ++$second) {
                 Start-Sleep -Seconds 1
                 Receive-AvailableLines $p $state
                 if ($p.HasExited -or !$state.InRace) { throw "Run left the live race during sampling: $scenario" }
             }
+            $state.Sampling = $false
             $p.Refresh()
             $wall = $clock.Elapsed.TotalMilliseconds
             $cpu = $p.TotalProcessorTime.TotalMilliseconds - $cpuStart
@@ -105,6 +118,14 @@ foreach ($repeat in 1..$Repeats) {
                 throw "Run did not render and reach a live race cleanly: $scenario; $log"
             }
             $result = [pscustomobject]@{scenario=$scenario; repeat=$repeat; wall_ms=[math]::Round($wall,1); process_cpu_ms=[math]::Round($cpu,1); main_cpu_ms=[math]::Round($mainEnd-$mainStart,1); working_set_mib=[math]::Round($workingSet,1); exit=$p.ExitCode}
+            if ($scenario -like 'overlay-*') {
+                if ($state.Frames.Count -eq 0) { throw "No performance samples: $scenario" }
+                $fps = ($state.Frames.fps | Measure-Object -Average).Average
+                $vi = ($state.Frames.vi | Measure-Object -Average).Average
+                $ms = ($state.Frames.ms | Measure-Object -Average).Average
+                if ($fps -le 0 -or $vi -le 0) { throw "No frames were presented: $scenario" }
+                $result | Add-Member -NotePropertyMembers @{present_fps=[math]::Round($fps,2); vi_hz=[math]::Round($vi,2); frame_ms=[math]::Round($ms,3)}
+            }
             $results += $result
             $result | ConvertTo-Json -Compress | Write-Output
         } finally {
@@ -113,4 +134,9 @@ foreach ($repeat in 1..$Repeats) {
         }
     }
 }
+$off = ($results | Where-Object scenario -eq 'overlay-off' | Measure-Object frame_ms -Average).Average
+$detailed = ($results | Where-Object scenario -eq 'overlay-detailed' | Measure-Object frame_ms -Average).Average
+$overhead = [math]::Round(100 * ($detailed - $off) / $off, 2)
+Write-Output "Detailed overlay overhead: $overhead percent of the frame time"
 $results | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputRoot 'performance-results.json') -Encoding UTF8
+if ($overhead -ge 2) { throw "The Detailed overlay costs $overhead percent of the frame time; the limit is 2 percent" }

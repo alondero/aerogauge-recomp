@@ -217,7 +217,7 @@ The port relies on these ROM-specific game boundaries:
 The race scene is scene 5. Its phase values include setup, countdown, and
 playing. The course row describes a three-zone visibility window. Full-course
 geometry bypasses that window by building synthetic display lists in the
-reserved guest range 0x80700000 through 0x807FFFFF. See the guest-memory
+reserved guest range 0x80700000 through 0x8077FFFF. See the guest-memory
 boundary in [Architecture](../architecture.md).
 
 ## Developer race warp evidence
@@ -440,7 +440,7 @@ Releasing the stick or crossing the center stores zero immediately.
 The current course reference derives course rows from
 0x8008B290, with a 0x14-byte stride per track. The original course code uses a
 three-zone visibility row. The native full-track path builds synthetic display
-lists in the reserved guest range 0x80700000 through 0x807FFFFF and links them
+lists in the reserved guest range 0x80700000 through 0x8077FFFF and links them
 into game-owned node lists. See the
 [full-track architecture section](../architecture.md#guest-memory-writes-are-transitional).
 
@@ -529,7 +529,7 @@ These are object entries, rather than section display lists.
 The same captures contain 123 type-0/8 objects for Chinatown and 150 for
 Chinatown Jam. Each full-track object list now has 128 side slots in addition
 to the original 47, so the late-course objects fit. The side arenas remain
-inside the reserved 0x80700000..0x807FFFFF range, ahead of the two synthetic-DL
+inside the reserved 0x80700000..0x8077FFFF range, ahead of the two synthetic-DL
 banks. The [registration test](../../tests/test_full_track_registration.cpp)
 exercises sparse zone IDs, the 150-object case, and repeated registration at
 the native ROM-helper boundary with synthetic data in both regional layouts.

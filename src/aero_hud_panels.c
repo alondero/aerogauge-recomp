@@ -1,5 +1,7 @@
 #include "aero_hud_draw.h"
 #include "aero_guest_math.h"
+#include "aero_hud_capture.h"
+#include "aero_hud_telemetry.h"
 #include "aero_race.h"
 #include "aero_race_options.h"
 
@@ -66,8 +68,12 @@ void aero_draw_race_hud(uint8_t* rdram, recomp_context* ctx) {
     }
     if ((MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_PAUSABLE) != 0) {
         const int versus = aero_race_mode(rdram) == RACE_MODE_VERSUS;
-        draw_player_panel(&draw, 0, !versus);
-        if (versus) draw_player_panel(&draw, 1, 0);
+        if (aero_hud_is_classic()) {
+            draw_player_panel(&draw, 0, !versus);
+            if (versus) draw_player_panel(&draw, 1, 0);
+        } else {
+            aero_hud_capture(rdram);
+        }
     } else if (shows_demo_position(rdram)) {
         aero_guest_call(rdram, ctx, AERO_ENTRY_US(aero_draw_final_position), draw.holder, 0, 0, 0);
     }
@@ -93,6 +99,7 @@ static void draw_split_clock(HudDraw* draw, const HudTimeSlots* time) {
 void aero_draw_race_clock(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x58, HOLDER = 0x54, TEXT = 0x3C, LABEL_LEFT = 63, LABEL_DOWN = 7 };
     static const HudTimeSlots slots = {0x50, 0x4C, 0x48};
+    if (!aero_hud_is_classic()) return;
     HudDraw draw = hud_begin(rdram, ctx, ctx->r4, FRAME, HOLDER);
     hud_split_time(&draw, &slots, MEM_W(RACE_ELAPSED, RACE_STATE));
     if ((MEM_HU(RACE_FLAGS, RACE_STATE) & RACE_FLAG_TIME_WARNING) != 0) {
@@ -122,6 +129,7 @@ void aero_draw_race_clock(uint8_t* rdram, recomp_context* ctx) {
 
 void aero_draw_minimap(uint8_t* rdram, recomp_context* ctx) {
     enum { FRAME = 0x50, HOLDER = 0x48 };
+    if (!aero_hud_is_classic()) return;
     HudDraw draw = hud_begin(rdram, ctx, ctx->r4, FRAME, HOLDER);
     hud_pipe_sync(&draw);
     hud_render_mode(&draw, RENDER_BLENDED_FIRST_CYCLE);

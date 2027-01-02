@@ -32,6 +32,7 @@ struct RasterShaderCache {
     uint32_t threads, ubershaderThreads;
     RasterShaderCache(uint32_t threads, uint32_t ubershaderThreads) : threads(threads), ubershaderThreads(ubershaderThreads) {}
     void setup(Interface *, int, ShaderLibrary *, int) {}
+    void prewarm(int) {}
 };
 struct TextureCache {
     uint32_t threads;
@@ -46,7 +47,7 @@ static void expectSetup(uint32_t threadsAvailable, RT64::ApplicationConfiguratio
     auto textureDirectWorker = std::make_unique<int>(), textureCopyWorker = std::make_unique<int>();
     std::unique_ptr<RasterShaderCache> rasterShaderCache;
     std::unique_ptr<TextureCache> textureCache;
-    const int multisampling = 0;
+    const int multisampling = 0, cachedShaders = 0;
     @PRODUCTION_SETUP@
     if (rasterShaderCache->threads != raster || rasterShaderCache->ubershaderThreads != uber ||
         textureCache->threads != texture) {

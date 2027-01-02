@@ -16,6 +16,10 @@ void aero_scene_effects_set_supported(int supported) {
     atomic_store_explicit(&renderer_support, supported, memory_order_relaxed);
 }
 
+int aero_scene_effects_supported(void) {
+    return atomic_load_explicit(&renderer_support, memory_order_relaxed);
+}
+
 static AeroPostProcessTelemetry read_telemetry(uint8_t* rdram, int view) {
     const int32_t phase = GLOBAL_W(SCENE_PHASE);
     const gpr car = aero_car(view);
@@ -29,7 +33,7 @@ static AeroPostProcessTelemetry read_telemetry(uint8_t* rdram, int view) {
 }
 
 void aero_scene_effects_finish_view(uint8_t* rdram, gpr holder, int view) {
-    if (!atomic_load_explicit(&renderer_support, memory_order_relaxed)) return;
+    if (!aero_scene_effects_supported()) return;
     if (view < 0 || view >= VIEW_COUNT || GLOBAL_W(SCENE_CURRENT) != SCENE_RACE) return;
     const AeroPostProcess effects = aero_post_process_for(read_telemetry(rdram, view));
     if (aero_post_process_is_off(effects)) return;
